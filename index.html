@@ -4481,8 +4481,8 @@ function renderAddTxModal(){
           </div>`;
         })()}
 
-        ${txFormState.category==='epargne' && !txFormState.editingId && !txFormState.previewException && (state.data.goals||[]).length ? `
-          <label class="field-label">Pour quel objectif ?</label>
+        ${(txFormState.category==='epargne' || txFormState.category==='epargne_retour') && !txFormState.editingId && !txFormState.previewException && (state.data.goals||[]).length ? `
+          <label class="field-label">${txFormState.category==='epargne_retour' ? 'De quel objectif ?' : 'Pour quel objectif ?'}</label>
           <div class="cat-grid" style="margin-bottom:13px;">
             ${[{ id:'', name:'Aucun', color:'var(--slate, #7C89A6)' }, ...state.data.goals].map(g=>`
               <button data-tx-goal="${g.id}" class="cat-opt" style="border-color:${(txFormState.goalId||'')===g.id ? g.color : 'var(--line)'};">
@@ -5001,7 +5001,10 @@ function bindEvents(){
       rerender();
       return;
     }
+    const wasGoal = /^epargne(_retour)?$/.test(txFormState.category||'');
     txFormState.category = txCategorySelect.value;
+    // Epargne / retrait d'epargne : on affiche (ou on retire) le choix de l'objectif.
+    if(wasGoal || /^epargne(_retour)?$/.test(txFormState.category)) rerender();
   });
   app.querySelectorAll('[data-tx-cat-quick]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.category = el.dataset.txCatQuick; rerender(); }));
   app.querySelectorAll('[data-tx-goal]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.goalId = el.dataset.txGoal || null; rerender(); }));
@@ -5086,17 +5089,20 @@ function bindEvents(){
     mutateData(d=>{
       const newTxId = uid();
       // Depot sur epargne rattache a un objectif : l'objectif monte avec la depense (et redescend si on la supprime).
-      const goal = txFormState.category==='epargne' && txFormState.goalId ? (d.goals||[]).find(g=>g.id===txFormState.goalId) : null;
+      const isWithdraw = txFormState.category==='epargne_retour';
+      const goal = (txFormState.category==='epargne' || isWithdraw) && txFormState.goalId ? (d.goals||[]).find(g=>g.id===txFormState.goalId) : null;
+      // Retrait d'epargne rattache a un objectif : l'objectif baisse (et remonte si on supprime le retrait).
+      const goalMove = (g)=>{ if(g) g.current = isWithdraw ? Math.max(0, g.current - amount) : g.current + amount; };
       if(txFormState.recurring){
         const newRuleId = uid();
         // Premiere echeance dans le futur : elle reste PRÉVU jusqu'a sa date (comme les autres recurrences),
         // et devient une vraie transaction ce jour-la.
         const future = new Date(isoDate) > new Date(new Date().setHours(23,59,59,999));
         d.recurring.push({ id:newRuleId, type:txFormState.type, amount, category:txFormState.category, note, frequency:txFormState.frequency, accountId, nextDate: future ? isoDate : addPeriod(isoDate, txFormState.frequency).toISOString(), anchorDay: new Date(isoDate).getUTCDate(), ...(goal ? { goalId: goal.id } : {}) });
-        if(!future){ d.transactions.unshift({ id:newTxId, type:txFormState.type, amount, category:txFormState.category, note, date: isoDate, photo, accountId, recurringId:newRuleId, ...(goal ? { goalId: goal.id } : {}) }); if(goal) goal.current += amount; }
+        if(!future){ d.transactions.unshift({ id:newTxId, type:txFormState.type, amount, category:txFormState.category, note, date: isoDate, photo, accountId, recurringId:newRuleId, ...(goal ? { goalId: goal.id } : {}) }); goalMove(goal); }
       } else {
         d.transactions.unshift({ id:newTxId, type:txFormState.type, amount, category:txFormState.category, note, date: isoDate, photo, accountId, ...(goal ? { goalId: goal.id } : {}) });
-        if(goal) goal.current += amount;
+        goalMove(goal);
       }
     });
     state.txDuplicateWarning = false;
