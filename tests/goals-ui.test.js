@@ -275,3 +275,11 @@ test('G13 Retrait d’épargne saisi en revenu : on choisit l’objectif et il b
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('G14 « Le 5 » : pas de carte du 1er au 3, elle arrive le 4', async () => {
+  const data = baseData({ caTracker:{ months:{ '2026-11':4000 } } });
+  let app = await openApp({ now:'2026-12-01T08:00:00+01:00', data });
+  try{ assert.equal(await app.page.$('.day5-card'), null); assert.deepEqual(app.errors, []); } finally { await app.close(); }
+  app = await openApp({ now:'2026-12-04T08:00:00+01:00', data });
+  try{ assert.ok(await app.page.$('.day5-card')); } finally { await app.close(); }
+});

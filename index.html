@@ -1486,6 +1486,8 @@ function renderDay5(now = new Date()){
   const y = now.getFullYear(), m = now.getMonth();
   const key = caMonthKey(y, m);
   if(key < '2026-12') return '';
+  // La carte n'apparait qu'a partir du 4 (CA definitif, puis virements du 5) : avant, elle prendrait la place de l'accueil pour rien.
+  if(now.getDate() < 4) return '';
   const st = (ct.day5||{})[key] || {};
   const paidRaw = (ct.surplusPaid||{})[key];
   const paid = paidRaw && (!paidRaw.txId || state.data.transactions.some(t=>t.id===paidRaw.txId)) ? paidRaw : null;
