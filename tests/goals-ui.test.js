@@ -133,7 +133,9 @@ test('G6 Liste « Le 5 » sur l’accueil : virements du mois, surplus au-dessus
     goals:[{ id:'g1', name:'Voyage au Pérou', target:10000, current:1515, color:'#6FA287', accountId:'main', deadline:'2027-08-31T00:00:00.000Z' }] }) });
   const { page, errors } = app;
   try{
-    const card = await page.textContent('.day5-card');
+    assert.match(await page.textContent('.day5-banner'), /Le 5 décembre[\s\S]*CA de novembre/);
+    await page.click('[data-day5-open]');
+    const card = await page.textContent('.panel-day5');
     assert.match(card, /Le 5 décembre/);
     assert.match(card, /CA final de novembre/);
     const plan = await page.evaluate(() => shineTransferPlan(2026, 11));
@@ -148,6 +150,7 @@ test('G6 Liste « Le 5 » sur l’accueil : virements du mois, surplus au-dessus
     await page.click('[data-pay-surplus="2026-12"]');
     assert.equal(await page.evaluate(() => state.data.goals[0].current), 1765);
     assert.equal(await page.$('.day5-card'), null);                 // tout est fait
+    assert.equal(await page.$('.day5-banner'), null);
     // Objectifs (novembre) : le surplus du 5 déc. apparaît comme versé
     await page.evaluate(() => setState({ toast:null, tab:'goals', viewY:2026, viewM:10 }));
     assert.match(await page.textContent('.surplus-box'), /Surplus versé\s*250\s€/);
@@ -160,14 +163,16 @@ test('G7 « Le 5 » : « Rien ce mois-ci » valide l’étape, pas de liste avan
     caTracker:{ months:{ '2026-11':4000 }, day5:{ '2026-12':{ update:true, transfers:true } } },
     goals:[{ id:'g1', name:'Pérou', target:10000, current:1515, color:'#6FA287', accountId:'main' }] }) });
   try{
+    await app.page.click('[data-day5-open]');
     await app.page.click('[data-day5-check="skip"]');
     assert.equal(await app.page.$('.day5-card'), null);
+    assert.equal(await app.page.$('.day5-banner'), null);
     assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
   app = await openApp({ now:'2026-11-22T10:00:00+01:00', data: baseData({ caTracker:{ months:{ '2026-11':4000 } } }) });
-  try{ assert.equal(await app.page.$('.day5-card'), null); } finally { await app.close(); }
+  try{ assert.equal(await app.page.$('.day5-banner'), null); } finally { await app.close(); }
   app = await openApp({ now:'2026-12-05T10:00:00+01:00', data: baseData({}) });
-  try{ assert.equal(await app.page.$('.day5-card'), null); } finally { await app.close(); }
+  try{ assert.equal(await app.page.$('.day5-banner'), null); } finally { await app.close(); }
 });
 
 test('G8 Objectifs de même couleur : couleurs différentes au chargement, et la pastille permet d’en choisir une', async () => {
@@ -279,12 +284,34 @@ test('G13 Retrait d’épargne saisi en revenu : on choisit l’objectif et il b
 test('G14 « Le 5 » : pas de carte du 1er au 3, elle arrive le 4', async () => {
   const data = baseData({ caTracker:{ months:{ '2026-11':4000 } } });
   let app = await openApp({ now:'2026-12-01T08:00:00+01:00', data });
-  try{ assert.equal(await app.page.$('.day5-card'), null); assert.deepEqual(app.errors, []); } finally { await app.close(); }
+  try{ assert.equal(await app.page.$('.day5-banner'), null); assert.deepEqual(app.errors, []); } finally { await app.close(); }
   app = await openApp({ now:'2026-12-04T08:00:00+01:00', data });
-  try{ assert.ok(await app.page.$('.day5-card')); } finally { await app.close(); }
+  try{ assert.ok(await app.page.$('.day5-banner')); } finally { await app.close(); }
 });
 
 test('G15 « Le 5 » : visible avant le 4 si Skoot a déjà payé (solde Shine saisi « Déjà reçu »)', async () => {
   const app = await openApp({ now:'2026-12-01T18:30:00+01:00', data: baseData({ caTracker:{ months:{ '2026-11':5204 }, shineMonths:{ '2026-12':{ amount:3200, after:true, date:'2026-12-01' } } } }) });
-  try{ assert.ok(await app.page.$('.day5-card')); assert.deepEqual(app.errors, []); } finally { await app.close(); }
+  try{ assert.ok(await app.page.$('.day5-banner')); assert.deepEqual(app.errors, []); } finally { await app.close(); }
+});
+
+test('G16 « Le 5 » : bandeau compact qui déplie la liste ; « Rien ce mois-ci » coche le rond, et on peut le décocher', async () => {
+  const app = await openApp({ now:'2026-12-05T10:00:00+01:00', data: baseData({
+    caTracker:{ months:{ '2026-11':4000 }, day5:{ '2026-12':{ update:true } } },
+    goals:[{ id:'g1', name:'Pérou', target:10000, current:1515, color:'#6FA287', accountId:'main' }] }) });
+  const { page, errors } = app;
+  try{
+    const banner = await page.textContent('.day5-banner');
+    assert.match(banner, /À faire : virements/);
+    assert.equal(await page.$$eval('.day5-banner .day5-steps .on', e=>e.length), 1);
+    assert.equal(await page.$('.panel-day5'), null);
+    await page.click('[data-day5-open]');
+    await page.click('[data-day5-check="skip"]');
+    assert.ok(await page.$('.panel-day5 [data-day5-check="skip"]'));          // rond coché, toujours là
+    await page.click('.panel-day5 [data-day5-check="skip"]');                   // décocher
+    assert.match(await page.textContent('.panel-day5'), /Rien ce mois-ci/);
+    await page.click('[data-close-x-panel="day5"]');
+    assert.equal(await page.$('.panel-day5'), null);
+    assert.ok(await page.$('.day5-banner'));
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
 });
