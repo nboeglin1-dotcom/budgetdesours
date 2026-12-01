@@ -283,3 +283,8 @@ test('G14 « Le 5 » : pas de carte du 1er au 3, elle arrive le 4', async () => 
   app = await openApp({ now:'2026-12-04T08:00:00+01:00', data });
   try{ assert.ok(await app.page.$('.day5-card')); } finally { await app.close(); }
 });
+
+test('G15 « Le 5 » : visible avant le 4 si Skoot a déjà payé (solde Shine saisi « Déjà reçu »)', async () => {
+  const app = await openApp({ now:'2026-12-01T18:30:00+01:00', data: baseData({ caTracker:{ months:{ '2026-11':5204 }, shineMonths:{ '2026-12':{ amount:3200, after:true, date:'2026-12-01' } } } }) });
+  try{ assert.ok(await app.page.$('.day5-card')); assert.deepEqual(app.errors, []); } finally { await app.close(); }
+});
