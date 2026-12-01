@@ -147,6 +147,14 @@
   .day5-banner{display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:13px 14px; border-color:var(--gold); color:var(--paper);
     background-image:linear-gradient(100deg, color-mix(in srgb, var(--gold) 13%, transparent), transparent 75%);}
   .day5-banner:active{transform:scale(.985);}
+  .nudge-banner{display:flex; align-items:center; gap:12px; padding:11px 12px 11px 14px; border-color:color-mix(in srgb, var(--gold) 55%, var(--line));
+    background-image:linear-gradient(100deg, color-mix(in srgb, var(--gold) 9%, transparent), transparent 75%);}
+  .has-dot::after{content:''; position:absolute; top:6px; right:6px; width:8px; height:8px; border-radius:50%; background:var(--gold); box-shadow:0 0 0 2px var(--bg);}
+  .dash-tight .day5-banner, .dash-tight .nudge-banner{padding-top:9px; padding-bottom:9px;}
+  .dash-tight .day5-icon{width:32px; height:32px;}
+  .nudge-btn{flex-shrink:0; padding:8px 12px; font-size:12px; gap:5px;}
+  .nudge-x{flex-shrink:0; width:28px; height:28px; border-radius:50%; border:none; background:none; color:var(--paperDim); display:inline-flex; align-items:center; justify-content:center; margin-left:-4px;}
+  .panel-sheet.panel-day5{height:auto; max-height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 8px);}
   .day5-icon{width:38px; height:38px; border-radius:50%; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; color:var(--gold); background:color-mix(in srgb, var(--gold) 18%, transparent);}
   .day5-text{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
   .day5-title{font-family:'Fraunces',serif; font-size:16px; font-weight:600;}
@@ -2158,7 +2166,7 @@ function renderHeader(){
           </div>
         </div>
         <div style="display:flex; gap:8px;">
-          <button data-open-backup="1" class="btn-ghost" style="padding:9px; display:flex;" aria-label="Sauvegarde">${icon('shield',16)}</button>
+          <button data-open-backup="1" class="btn-ghost${exportReminderMsg() ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>
           <button data-open-security="1" class="btn-ghost" style="padding:9px; display:flex;" aria-label="Sécurité">${icon('lock',16)}</button>
         </div>
       </div>
@@ -3062,7 +3070,8 @@ function isBackupDay(d = new Date()){
   const last = new Date(d.getFullYear(), d.getMonth()+1, 0).getDate();
   return d.getDate() === 5 || d.getDay() === 3 || d.getDate() === last;
 }
-function renderExportReminder(){
+// Message du rappel de sauvegarde, ou null s'il n'y a pas lieu (sert au bandeau et a la pastille du bouclier).
+function exportReminderMsg(){
   const last = state.data.lastExportDate;
   const days = last ? Math.floor((Date.now() - new Date(last).getTime()) / 86400000) : null;
   const todayKey = localYMD(new Date());
@@ -3070,17 +3079,24 @@ function renderExportReminder(){
   // Beaucoup de changements (ex. import du releve, virements du 5) : on n'attend pas le prochain jour prevu.
   const changes = state.data.changesSinceExport || 0;
   const many = changes >= 25;
-  if(days!==null && days < 7 && !backupDay && !many) return '';
+  if(days!==null && days < 7 && !backupDay && !many) return null;
   const snooze = state.data.exportReminderSnooze;
-  if(snooze && localYMD(new Date()) <= snooze) return '';
-  if((state.data.transactions||[]).length < 5) return '';
+  if(snooze && localYMD(new Date()) <= snooze) return null;
+  if((state.data.transactions||[]).length < 5) return null;
+  return days===null ? 'Jamais faite'
+    : (many && !backupDay && days < 7) ? `${changes} changements`
+    : days < 7 ? 'Jour de sauvegarde' : `Dernière il y a ${days} jours`;
+}
+function renderExportReminder(){
+  // Bandeau compact, meme forme que « Le 5 » : une ligne, un bouton, une croix pour « plus tard ».
+  const msg = exportReminderMsg();
+  if(!msg) return '';
   return `
-    <div class="card" style="border:1px solid rgba(212,169,79,.4); background:rgba(212,169,79,.10); padding:12px 14px; margin-bottom:14px;">
-      <div style="font-size:13px; color:var(--paper); line-height:1.45; margin-bottom:10px;">${icon('shield',14)} ${days===null ? "Tu n'as encore jamais sauvegardé tes données hors de l'iPhone." : (many && !backupDay && days < 7 ? `${changes} modifications depuis ta dernière sauvegarde.` : days < 7 ? 'Jour de sauvegarde.' : `Dernière sauvegarde il y a ${days} jours.`)} Enregistre-la dans iCloud Drive (dossier Budget) pour ne rien perdre et recevoir le contrôle du soir.</div>
-      <div style="display:flex; gap:8px;">
-        <button class="btn-primary" data-export-backup="1" style="flex:1; justify-content:center; font-size:12.5px;">${icon('download',13)} Sauvegarder</button>
-        <button class="btn-ghost" data-snooze-export="1" style="font-size:12.5px;">Plus tard</button>
-      </div>
+    <div class="card nudge-banner backup-nudge" role="group" aria-label="Sauvegarde">
+      <span class="day5-icon">${icon('shield',16)}</span>
+      <span class="day5-text"><span class="day5-title">Sauvegarde</span><span class="day5-next">${msg}</span></span>
+      <button class="btn-primary nudge-btn" data-export-backup="1">${icon('download',13)} Sauvegarder</button>
+      <button class="nudge-x" data-snooze-export="1" aria-label="Plus tard">${icon('x',14)}</button>
     </div>`;
 }
 // Solde jour par jour jusqu'a la fin du mois en cours : detecte un passage sous 0 avant la fin du mois.
@@ -6152,6 +6168,7 @@ function fitDashboard(){
   const page = document.querySelector('#app .page');
   if(!page || state.tab !== 'dashboard') return;
   page.classList.remove('dash-tight', 'dash-tighter');
+  page.querySelectorAll(':scope > .backup-nudge').forEach(n=>{ n.style.display = ''; });
   page.querySelectorAll(':scope > .card').forEach(c=>{ c.style.marginBottom = ''; });
   // Les cartes suivantes (ex. « Mes objectifs ») ne doivent pas depasser sous la carte : elles commencent
   // sous la barre d'onglets et n'apparaissent qu'en faisant defiler.
@@ -6178,6 +6195,9 @@ function fitDashboard(){
   if(fits()) return pushBelow();
   page.classList.add('dash-tighter');
   if(fits()) return pushBelow();
+  // Puis le bandeau de sauvegarde (la pastille du bouclier, en haut, rappelle qu'elle est a faire).
+  const nudge = page.querySelector(':scope > .backup-nudge');
+  if(nudge){ nudge.style.display = 'none'; if(fits()) return pushBelow(); }
   // Dernier recours : on n'affiche que les enveloppes qui tiennent (les plus entamees d'abord), avec un lien vers les autres.
   const items = [...document.querySelectorAll('[data-envelopes] .env-item')];
   const more = document.querySelector('[data-envelopes] .env-more');

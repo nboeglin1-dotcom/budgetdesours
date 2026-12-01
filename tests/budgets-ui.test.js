@@ -182,7 +182,7 @@ test('B7 Rappel de sauvegarde : après 25 modifications ou un import de relevé,
   try{
     assert.equal(await page.$('[data-export-backup]'), null);
     await page.evaluate(() => { for(let i=0;i<25;i++) mutateData(d=>{ d.transactions[0].amount += 1; }); rerender(); });
-    assert.match(await page.textContent('#app'), /25 modifications depuis ta dernière sauvegarde/);
+    assert.match(await page.textContent('#app'), /Sauvegarde\s*25 changements/);
     await page.evaluate(() => { mutateData(d=>{ d.lastExportDate = new Date().toISOString(); }); rerender(); });
     assert.equal(await page.evaluate(() => state.data.changesSinceExport), 0);
     assert.equal(await page.$('[data-export-backup]'), null);
