@@ -1628,3 +1628,61 @@ test.describe('1re échéance future : PRÉVU jusqu’à sa date (création et d
     } finally { await app.close(); }
   });
 });
+
+test.describe('Retrait d’épargne rattaché à un objectif : récurrences, fins de mois, 29 février', () => {
+  const goalsOf = (current) => [{ id:'g2', name:'Réserve test', target:5000, current, color:'#7FB685', accountId:'main' }];
+  // Saisie par le formulaire (comme PV3) : revenu « Retrait d’épargne » pris sur l’objectif g2.
+  const submitWithdraw = (page, o) => page.evaluate((o) => {
+    txFormState = { type:'income', category:'epargne_retour', date:o.date, recurring:!!o.recurring, frequency:'monthly', note:'Retrait test', amount:String(o.amount), editingId:null, photo:null, accountId:'main', goalId:'g2' };
+    state.txAdvancedOpen = true; setState({ modal:'addTx' });
+    txFormState.amount = o.amount; document.querySelector('[data-submit-tx]').click();
+  }, o);
+  const snap = (page) => page.evaluate(() => ({ goal: state.data.goals[0].current,
+    tx: state.data.transactions.filter(t=>t.category==='epargne_retour').map(t=>t.date.slice(0,10)+'/'+t.amount+'/'+(t.goalId||'-')).sort() }));
+
+  test('RE1 Retrait mensuel créé le 31 janvier : l’échéance du 28 février (2027) baisse aussi l’objectif', async () => {
+    let app = await openApp({ now:'2027-01-31T21:00:00+01:00', data: baseData({ goals: goalsOf(3000) }) });
+    let saved;
+    try{
+      await submitWithdraw(app.page, { date:'2027-01-31', amount:300, recurring:true });
+      assert.deepEqual(await snap(app.page), { goal:2700, tx:['2027-01-31/300/g2'] });
+      assert.equal(await app.page.evaluate(() => state.data.recurring[0].nextDate.slice(0,10)), '2027-02-28');
+      assert.deepEqual(app.errors, []);
+      saved = await app.page.evaluate(() => state.data);
+    } finally { await app.close(); }
+    app = await openApp({ now:'2027-03-01T08:00:00+01:00', data: saved });   // 1er du mois, mois précédent rempli
+    try{
+      assert.deepEqual(await snap(app.page), { goal:2400, tx:['2027-01-31/300/g2', '2027-02-28/300/g2'] });
+      assert.equal(await app.page.evaluate(() => state.data.recurring[0].nextDate.slice(0,10)), '2027-03-31');
+      assert.deepEqual(app.errors, []);
+    } finally { await app.close(); }
+  });
+
+  test('RE2 Changement d’année : retrait du 31 décembre puis du 31 janvier ; l’objectif ne passe jamais sous zéro', async () => {
+    let app = await openApp({ now:'2026-12-31T23:30:00+01:00', data: baseData({ goals: goalsOf(500) }) });
+    let saved;
+    try{
+      await submitWithdraw(app.page, { date:'2026-12-31', amount:300, recurring:true });
+      assert.deepEqual(await snap(app.page), { goal:200, tx:['2026-12-31/300/g2'] });
+      saved = await app.page.evaluate(() => state.data);
+    } finally { await app.close(); }
+    app = await openApp({ now:'2027-02-01T10:00:00+01:00', data: saved });
+    try{
+      assert.deepEqual(await snap(app.page), { goal:0, tx:['2026-12-31/300/g2', '2027-01-31/300/g2'] });
+      assert.deepEqual(app.errors, []);
+    } finally { await app.close(); }
+  });
+
+  test('RE3 Retrait ponctuel le 29 février 2028 (0h30, heure de Paris) : montant modifié, l’objectif suit l’écart', async () => {
+    await withApp({ now:'2028-02-29T00:30:00+01:00', data: baseData({ goals: goalsOf(1000) }) }, async ({ page, errors }) => {
+      await submitWithdraw(page, { date:'2028-02-29', amount:250 });
+      assert.deepEqual(await snap(page), { goal:750, tx:['2028-02-29/250/g2'] });
+      const id = await page.evaluate(() => state.data.transactions[0].id);
+      await page.evaluate((id) => openEditTx(id), id);
+      await page.fill('#txAmount', '400');
+      await page.click('[data-submit-tx]');
+      assert.deepEqual(await snap(page), { goal:600, tx:['2028-02-29/400/g2'] });
+      assert.deepEqual(errors, []);
+    });
+  });
+});

@@ -1039,12 +1039,12 @@ function processRecurring(){
           note: (ex && ex.note!=null) ? ex.note : rule.note,
           date: effDate.toISOString(),
           accountId: rule.accountId || 'main',
-          ...(rule.goalId && (state.data.goals||[]).some(g=>g.id===rule.goalId) && ((ex && ex.category) || rule.category)==='epargne' ? { goalId: rule.goalId } : {}),
+          ...(rule.goalId && (state.data.goals||[]).some(g=>g.id===rule.goalId) && /^epargne(_retour)?$/.test((ex && ex.category) || rule.category) ? { goalId: rule.goalId } : {}),
           recurringId: rule.id
         });
-        // Depot sur epargne rattache a un objectif : l'objectif monte d'autant.
+        // Depot sur epargne rattache a un objectif : l'objectif monte d'autant (un retrait d'epargne le fait baisser).
         const tNew = state.data.transactions[0];
-        if(tNew.goalId){ const g = state.data.goals.find(g=>g.id===tNew.goalId); if(g) g.current += tNew.amount; }
+        if(tNew.goalId){ const g = state.data.goals.find(g=>g.id===tNew.goalId); if(g) g.current = tNew.category==='epargne_retour' ? Math.max(0, g.current - tNew.amount) : g.current + tNew.amount; }
       }
       if(ex){ delete rule.exceptions[occKey]; }
       next = addPeriod(next, rule.frequency, rule.anchorDay);
