@@ -248,3 +248,35 @@ test('T9 Import du relevé LCL : montants arrondis corrigés, saisies groupées 
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('T10 Import : salaire versé en avance gardé au 1er (écart expliqué), allers-retours mis à part', async () => {
+  const csv = [
+    '﻿01/11/2026;500,00;;00594 691922P',
+    '09/11/2026;-1000;Virement;;VIR SEPA CODEVI NICOLAS ET;;;',
+    '13/11/2026;1000;Virement;;VIR MLLE JULIE CEPITELLI;;;',
+    '26/11/2026;2300;Virement;;VIREMENT SALAIRE JULIE;;;',
+    '30/11/2026;2800,00;;00594 691922P',
+  ].join('\r\n');
+  const fs = require('fs'), path = require('path'), os = require('os');
+  const file = path.join(os.tmpdir(), 'releve-test-2.csv'); fs.writeFileSync(file, csv, 'utf8');
+  const app = await openApp({ now:'2026-12-01T09:00:00+01:00', data: baseData({ transactions:[
+    { id:'start', type:'income', amount:500, category:'ajustement', note:'', accountId:'main', date:D('2026-10-31') },
+    { id:'jul', type:'income', amount:2300, category:'salaire', note:'Salaire Julie', accountId:'main', date:D('2026-12-01') } ] }) });
+  const { page, errors } = app;
+  try{
+    await page.click('[data-tab="transactions"]');
+    await page.click('[data-open-bankimport]');
+    await page.setInputFiles('#bankImportFile', file);
+    await page.waitForSelector('[data-apply-bankimport]');
+    const txt = (await page.textContent('.bank-import')).replace(/\s+/g,' ');
+    assert.match(txt, /Retrouvées 1 À corriger 0 Manquantes 0/);
+    assert.match(txt, /Allers-retours\s*1/);
+    assert.doesNotMatch(txt, /date →/);
+    assert.match(txt, /dont versé en avance \(mois suivant\)\s*\+2 300,00/);
+    assert.match(txt, /Écart restant\s*0 €/);
+    await page.click('[data-apply-bankimport]');
+    const d = await page.evaluate(() => state.data.transactions.find(t=>t.id==='jul').date);
+    assert.equal(new Date(d).getDate(), 1);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});

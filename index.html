@@ -1890,7 +1890,13 @@ function reconcileBank(parsed, accountId, data = state.data){
   ops.forEach((o, i)=>{
     const c = pool.filter(t=>!used.has(t.id) && Math.abs(sv(t)-o.amount) < 0.005 && days(t.date, o.opDate) <= 12)
       .sort((a,b)=> days(a.date, o.opDate) - days(b.date, o.opDate))[0];
-    if(c){ used.add(c.id); done.add(i); matches.push({ ops:[i], txIds:[c.id], diff:0, ...(days(c.date, o.opDate) > 3 ? { moveDate: o.opDate } : {}) }); }
+    if(c){
+      used.add(c.id); done.add(i);
+      // Revenu verse en avance (ex. salaire du 1er credite le 26) : il appartient au mois suivant, on garde sa date.
+      const td = new Date(c.date), od = new Date(o.opDate);
+      const early = c.type==='income' && td.getDate() <= 5 && (td.getMonth() !== od.getMonth() || td.getFullYear() !== od.getFullYear()) && od < td;
+      matches.push({ ops:[i], txIds:[c.id], diff:0, ...(early ? { early:true } : days(c.date, o.opDate) > 3 ? { moveDate: o.opDate } : {}) });
+    }
   });
   // 2) montant arrondi (saisie au plus proche), paires les plus proches d'abord
   const pairs = [];
@@ -1921,11 +1927,17 @@ function reconcileBank(parsed, accountId, data = state.data){
     for(let a=0;a<c.length;a++) for(let b=a+1;b<c.length;b++){ tryIs([c[a],c[b]]); for(let k=b+1;k<c.length;k++) tryIs([c[a],c[b],c[k]]); }
     if(best){ used.add(t.id); best.is.forEach(i=>done.add(i)); matches.push({ ops:best.is, txIds:[t.id], diff: Math.round((best.s - sv(t))*100)/100 }); }
   });
-  const missing = ops.map((o,i)=>i).filter(i=>!done.has(i));
+  let missing = ops.map((o,i)=>i).filter(i=>!done.has(i));
+  // Allers-retours qui s'annulent (ex. −1 000 vers le Codevi puis +1 000 en retour) : mis a part, rien a ajouter.
+  const wash = [];
+  missing.forEach(i=>{ if(wash.flat().includes(i)) return;
+    const j = missing.find(j=>j!==i && !wash.flat().includes(j) && Math.abs(ops[i].amount + ops[j].amount) < 0.005 && days(ops[i].opDate, ops[j].opDate) <= 7);
+    if(j !== undefined) wash.push([i, j]); });
+  missing = missing.filter(i=>!wash.flat().includes(i));
   const firstBooked = Math.min(...parsed.ops.map(o=>+new Date(o.date)));
   const upTo = parsed.closing ? +new Date(parsed.closing.date) + DAY - 1 : last;
   const appOnly = pool.filter(t=>!used.has(t.id) && +new Date(t.date) >= firstBooked && +new Date(t.date) <= upTo).map(t=>t.id);
-  return { ops, already, matches, missing, appOnly };
+  return { ops, already, matches, missing, appOnly, wash };
 }
 // Solde de l'appli a la fin d'un jour donne (pour comparer avec le solde de cloture du releve).
 function appBalanceAt(iso, accountId, data = state.data){
@@ -4282,7 +4294,10 @@ function renderBankImportModal(){
   // Saisies des derniers jours du releve, pas encore debitees : elles expliquent une partie de l'ecart.
   const lastBooked = Math.max(...ops.map(o=>+new Date(o.date)));
   const pending = r.appOnly.map(txById).filter(t=>t && +new Date(t.date) >= lastBooked - 2*864e5).reduce((a,t)=>a+sv(t), 0);
-  const rest = gap === null ? null : Math.round((gap + pending)*100)/100;
+  // Revenus credites avant la cloture mais comptes le mois suivant dans l'appli (ex. salaire de Julie).
+  const earlySum = imp.closing ? r.matches.filter(m=>m.early).reduce((a,m)=>{ const t = txById(m.txIds[0]); const c = new Date(imp.closing.date); c.setHours(23,59,59,999);
+    return t && new Date(t.date) > c && new Date(ops[m.ops[0]].opDate) <= c ? a + sv(t) : a; }, 0) : 0;
+  const rest = gap === null ? null : Math.round((gap + pending - earlySum)*100)/100;
   const sec = (t, n, extra='') => `<div class="row" style="margin:16px 0 6px; font-size:12px; color:var(--paperDim); text-transform:uppercase; letter-spacing:.06em;"><span>${t}</span><span style="text-transform:none; letter-spacing:0;">${n}${extra}</span></div>`;
   const catOpts = (type, sel) => catsForType(type).map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${escapeHtml(c.label)}</option>`).join('');
   return `<div class="modal-overlay" data-close-bankimport="1"><div class="modal-sheet bank-import" onclick="event.stopPropagation()">${head}
@@ -4309,14 +4324,18 @@ function renderBankImportModal(){
         ${on ? `<select data-bankcat="${i}" class="field-input" style="margin:8px 0 0 28px; width:calc(100% - 28px); padding:8px 10px; font-size:12.5px;">${catOpts(type, imp.add[i])}</select>` : ''}
       </div>`;
     }).join('') : ''}
+    ${(r.wash||[]).length ? sec('Allers-retours', r.wash.length, ' · s\'annulent, rien à ajouter') + r.wash.map(([i,j])=>`<div class="row" style="margin:0; padding:7px 0; border-top:1px solid var(--line); font-size:12.5px; flex-wrap:nowrap; color:var(--paperDim);">
+        <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cleanBankLabel(ops[i].label))} · ${d(ops[i].opDate)} ⇄ ${escapeHtml(cleanBankLabel(ops[j].label))} · ${d(ops[j].opDate)}</span>
+        <span class="mono">±${fmt2(Math.abs(ops[i].amount))}</span></div>`).join('') : ''}
     ${r.appOnly.length ? sec('Dans l\'appli, pas à la banque', r.appOnly.length) + `<div style="font-size:11.5px; color:var(--paperDim); margin-bottom:4px;">Pas encore débitées, ou saisies en double : à vérifier. Rien n'est supprimé.</div>` + r.appOnly.map(id=>{ const t = txById(id); return t ? `<div class="row" style="margin:0; padding:7px 0; border-top:1px solid var(--line); font-size:12.5px; flex-wrap:nowrap;"><span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(t.note || catInfo(t.category).label)} <span style="color:var(--paperDim);">· ${d(t.date)}</span></span><span class="mono">${sgn(sv(t))}</span></div>` : ''; }).join('') : ''}
     ${gap !== null ? `<div style="margin-top:16px; padding:11px 14px; border-radius:14px; background:var(--surfaceHi); font-size:12.5px; line-height:1.5;">
       <div class="row" style="margin:0;"><span style="color:var(--paperDim);">Solde banque au ${d(imp.closing.date)}</span><span class="mono">${fmt2(imp.closing.amount)}</span></div>
       <div class="row" style="margin:0;"><span style="color:var(--paperDim);">Solde appli après import</span><span class="mono">${fmt2(after)}</span></div>
       <div class="row" style="margin:4px 0 0;"><span>Écart</span><span class="mono" style="font-weight:700; color:${Math.abs(gap)<1?'var(--sage)':'var(--gold)'};">${Math.abs(gap)<0.005 ? '0 €' : sgn(gap)}</span></div>
-      ${Math.abs(pending) >= 0.005 ? `<div class="row" style="margin:0;"><span style="color:var(--paperDim);">dont pas encore débité</span><span class="mono">${sgn(-pending)}</span></div>
+      ${Math.abs(earlySum) >= 0.005 ? `<div class="row" style="margin:0;"><span style="color:var(--paperDim);">dont versé en avance (mois suivant)</span><span class="mono">${sgn(earlySum)}</span></div>` : ''}
+      ${Math.abs(pending) >= 0.005 || Math.abs(earlySum) >= 0.005 ? `${Math.abs(pending) >= 0.005 ? `<div class="row" style="margin:0;"><span style="color:var(--paperDim);">dont pas encore débité</span><span class="mono">${sgn(-pending)}</span></div>` : ''}
       <div class="row" style="margin:2px 0 0;"><span>Écart restant</span><span class="mono" style="font-weight:700; color:${Math.abs(rest)<5?'var(--sage)':'var(--gold)'};">${Math.abs(rest)<0.005 ? '0 €' : sgn(rest)}</span></div>` : ''}
-      ${Math.abs(pending) < 0.005 && Math.abs(gap) >= 1 ? `<div style="font-size:11.5px; color:var(--paperDim); margin-top:4px;">Regarde les opérations « dans l'appli, pas à la banque » ci-dessus.</div>` : ''}
+      ${Math.abs(pending) < 0.005 && Math.abs(earlySum) < 0.005 && Math.abs(gap) >= 1 ? `<div style="font-size:11.5px; color:var(--paperDim); margin-top:4px;">Regarde les opérations « dans l'appli, pas à la banque » ci-dessus.</div>` : ''}
     </div>` : ''}
     <button class="btn-primary" data-apply-bankimport="1" style="width:100%; justify-content:center; margin-top:16px;">Appliquer</button>
   </div></div>`;
