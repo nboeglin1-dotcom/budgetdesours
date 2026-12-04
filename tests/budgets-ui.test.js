@@ -364,3 +364,30 @@ test('B15 Enveloppes : dernières dépenses en liste qui défile dans sa zone, l
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B16 Pavé : reste après en direct, Hier, Annuler juste après l’ajout', async () => {
+  const app = await openApp({ now:'2026-10-21T10:00:00+02:00', data: baseData({
+    budgets:{ alimentation:100 }, lastRolloverCheck:'2026-9',
+    transactions:[ tx({ id:'a', amount:80, category:'alimentation', note:'Costco', date:D('2026-10-05') }) ] }) });
+  const { page, errors } = app;
+  try {
+    await page.click('[data-tab="budgets"]');
+    await page.click('[data-env-pad="alimentation"]');
+    assert.match(await page.textContent('.env-pad-left'), /^reste 20,00\s€$/);
+    for(const k of ['2','5']) await page.click(`[data-pad-key="${k}"]`);
+    assert.match(await page.textContent('.env-pad-left'), /reste après : −5,00\s€/);   // passe dans le rouge
+    assert.ok(await page.$eval('[data-pad-day="today"]', b => b.classList.contains('active')));
+    await page.click('[data-pad-day="yesterday"]');
+    await page.click('[data-envpad-add]');
+    const t = await page.evaluate(() => state.data.transactions[0]);
+    assert.equal(t.amount, 25); assert.equal(t.date, '2026-10-20T00:00:00.000Z');
+    assert.match(await page.textContent('.toast'), /Dépense ajoutée\s*Annuler/);
+    await page.click('[data-toast-undo]');
+    assert.equal(await page.evaluate(() => state.data.transactions.length), 1);
+    assert.equal(await page.evaluate(() => state.data.transactions[0].id), 'a');
+    // nouvelle ouverture : retour sur Aujourd'hui
+    await page.click('[data-env-pad="alimentation"]');
+    assert.ok(await page.$eval('[data-pad-day="today"]', b => b.classList.contains('active')));
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});

@@ -4482,7 +4482,13 @@ function renderGoalDeadlineModal(){
 let txFormState = { type:'expense', category:EXPENSE_CATS[0].id, date:localYMD(new Date()), recurring:false, frequency:'monthly', note:'', amount:'', editingId:null, photo:null, accountId:'main' };
 let quickTxFormState = { category:'', type:'expense', date:'', amount:'', note:'', photo:null };
 // Pave numerique de l'onglet Enveloppes : toucher une enveloppe, taper le montant, Ajouter (date du jour).
-let envPadState = { category:'', amount:'', note:'' };
+let envPadState = { category:'', amount:'', note:'', day:'today' };
+function envPadDate(){
+  const d = defaultTxDate();
+  if(envPadState.day !== 'yesterday') return d;
+  const y = new Date(d+'T12:00:00'); y.setDate(y.getDate()-1);
+  return localYMD(y);
+}
 function envPadAmount(){ const v = parseFloat(String(envPadState.amount||'').replace(',', '.')); return v>0 ? Math.round(v*100)/100 : 0; }
 function renderEnvPadModal(){
   const info = catInfo(envPadState.category);
@@ -4498,10 +4504,14 @@ function renderEnvPadModal(){
         <div style="display:flex; align-items:center; gap:8px;">
           <span style="width:10px; height:10px; border-radius:50%; background:${info.color};"></span>
           <span class="modal-title" style="flex:1;">${escapeHtml(info.label)}</span>
-          <span style="font-size:12px; color:var(--paperDim);">reste ${lft<0?'−':''}${fmt2(Math.abs(lft))}</span>
+          ${has ? `<span class="env-pad-left" style="font-size:12px; color:${lft-envPadAmount()<0?'var(--coral)':'var(--paperDim)'};">reste après : ${lft-envPadAmount()<0?'−':''}${fmt2(Math.abs(lft-envPadAmount()))}</span>`
+            : `<span class="env-pad-left" style="font-size:12px; color:var(--paperDim);">reste ${lft<0?'−':''}${fmt2(Math.abs(lft))}</span>`}
           <button data-close-x-envpad="1" aria-label="Fermer" style="width:36px; height:36px; display:flex; align-items:center; justify-content:center; color:var(--paperDim);">${icon('x',18)}</button>
         </div>
         <div class="mono env-pad-amount" style="font-size:42px; font-weight:600; text-align:center; color:${has?'var(--paper)':'var(--paperDim)'};">${escapeHtml(envPadState.amount || '0')} €</div>
+        <div class="filter-pills tx-listbtns env-pad-day" style="background:var(--surfaceHi); width:100%; margin:0;">
+          ${[['today','Aujourd’hui'],['yesterday','Hier']].map(([id,l])=>`<button data-pad-day="${id}" class="${(envPadState.day||'today')===id ? 'active' : ''}">${l}</button>`).join('')}
+        </div>
         <label class="field-label" style="margin:0;">Note (facultatif)
           <input id="envPadNote" class="field-input" placeholder="ex. Carrefour" value="${escapeHtml(envPadState.note || '')}" style="margin-top:4px; margin-bottom:0;">
         </label>
@@ -6013,7 +6023,7 @@ function bindEvents(){
 
   // Pave numerique de l'onglet Enveloppes
   app.querySelectorAll('[data-env-pad]').forEach(el=>el.addEventListener('click', ()=>{
-    envPadState = { category: el.dataset.envPad, amount:'', note:'' };
+    envPadState = { category: el.dataset.envPad, amount:'', note:'', day:'today' };
     state.txDuplicateWarning = false;
     state.envPadOpen = true; rerender();
   }));
@@ -6022,6 +6032,7 @@ function bindEvents(){
   app.querySelectorAll('[data-close-x-envpad]').forEach(el=>el.addEventListener('click', ()=> closeEnvPad()));
   const envPadNote = app.querySelector('#envPadNote');
   if(envPadNote) envPadNote.addEventListener('input', ()=>{ envPadState.note = envPadNote.value; });
+  app.querySelectorAll('[data-pad-day]').forEach(el=>el.addEventListener('click', ()=>{ envPadState.day = el.dataset.padDay; state.txDuplicateWarning = false; rerender(); }));
   app.querySelectorAll('[data-pad-key]').forEach(el=>el.addEventListener('click', ()=>{
     const k = el.dataset.padKey; let a = envPadState.amount || '';
     if(k==='del') a = a.slice(0,-1);
@@ -6038,7 +6049,7 @@ function bindEvents(){
   if(envPadAdd) envPadAdd.addEventListener('click', ()=>{
     const amount = envPadAmount();
     if(!amount) return;
-    const date = defaultTxDate();
+    const date = envPadDate();
     if(!state.txDuplicateWarning){
       const dayStart = new Date(date+'T00:00:00'), dayEnd = new Date(date+'T23:59:59');
       const dup = state.data.transactions.some(t=> t.type==='expense' && t.category===envPadState.category && t.amount===amount && new Date(t.date)>=dayStart && new Date(t.date)<=dayEnd);
@@ -6047,10 +6058,11 @@ function bindEvents(){
     if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
     state.envPadOpen = false; state.txDuplicateWarning = false;
     const note = (envPadState.note || '').trim();
+    const newId = uid();
     mutateData(d=>{
-      d.transactions.unshift({ id:uid(), type:'expense', amount, category:envPadState.category, note, date: new Date(date).toISOString(), photo:null, accountId: state.activeAccountFilter || 'main' });
+      d.transactions.unshift({ id:newId, type:'expense', amount, category:envPadState.category, note, date: new Date(date).toISOString(), photo:null, accountId: state.activeAccountFilter || 'main' });
     });
-    showToast('Dépense ajoutée');
+    showUndoToast('Dépense ajoutée', ()=>{ mutateData(d=>{ d.transactions = d.transactions.filter(t=>t.id!==newId); }); showToast('Dépense annulée'); });
   });
 
   app.querySelectorAll('[data-quick-tx-cat]').forEach(el=>el.addEventListener('click', ()=>{
