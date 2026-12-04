@@ -20,7 +20,7 @@ test('B1 Budgets : total avec tuiles, limite modifiable, détail, sans bouton D�
     await page.click('[data-tab="budgets"]');
     const total = await page.textContent('.budgets-total-card');
     assert.match(total, /Reste à dépenser[\s\S]*150,00\s€/);
-    assert.match(total, /sur 400,00\s€ · 11 jours · ≈ 14\s€\/jour/);   // 150 € sur 11 jours (21 → 31 oct.)
+    assert.match(total, /sur 400\s€ · 11 jours · ≈ 14\s€\/jour/);   // 150 € sur 11 jours (21 → 31 oct.)
     assert.equal(await page.$eval('.env-total-bar .catbar-fill', e => e.style.width), '63%');   // 250 / 400
     assert.equal(await page.$$eval('.env-page [data-envlist]', els => els.map(e => e.textContent.trim()).join('|')), 'Régler');   // filtres seulement dans la feuille « Régler »
     const tiles = await page.$$eval('.env-tile', els => els.map(e => e.textContent.replace(/\s+/g,' ')));
@@ -60,7 +60,7 @@ test('B2 Budgets : cartes = enveloppes, rien d’autre, onglet « Enveloppes »'
     await page.click('[data-tab="budgets"]');
     const total = await page.textContent('.budgets-total-card');
     assert.match(total, /375,00\s€/);              // 900 − (417 + 108), sans épargne, impôts ni cadeau hors enveloppe
-    assert.match(total, /sur 900,00\s€/);
+    assert.match(total, /sur 900\s€/);
     assert.equal(await page.$$eval('.env-tile', els => els.length), 2);
     await page.click('[data-envlist="all"]');
     assert.equal(await page.$$eval('.budget-card', els => els.length), 2);
