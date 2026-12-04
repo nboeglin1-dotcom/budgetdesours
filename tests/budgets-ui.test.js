@@ -420,3 +420,20 @@ test('B17 Enveloppes : supprimer une dépense depuis la liste (glisser), avec An
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B18 Accueil avec activité : cases Prélèvement (prochaine sortie) et Pour le Pérou (fin de mois − coussin)', async () => {
+  const app = await openApp({ now:'2026-11-24T12:00:00+01:00', data: baseData({ caTracker:{ enabled:true, months:{ '2026-11':3000 } },
+    goals:[{ id:'p', name:'Voyage au Pérou', target:10000, current:1500, color:'#5FB4C4', accountId:'main' }],
+    recurring:[{ id:'r1', type:'expense', amount:40, category:'abonnements', note:'Free internet', frequency:'monthly', accountId:'main', nextDate:D('2026-11-28'), anchorDay:28 },
+               { id:'r2', type:'expense', amount:12, category:'abonnements', note:'Plus tard', frequency:'monthly', accountId:'main', nextDate:D('2026-11-29'), anchorDay:29 }],
+    transactions:[tx({ type:'income', amount:1000, category:'salaire', date:D('2026-11-02') })] }) });
+  const { page, errors } = app;
+  try{
+    assert.match(await page.textContent('[data-home-go="upcoming"]'), /Prélèvement\s*−40,00\s€\s*Free internet · 28 nov\./);
+    const end = await page.evaluate(() => displayedEndOfMonth(computeForecast(), state.viewY, state.viewM));
+    const amt = Math.max(0, Math.floor((end - 500) / 10) * 10);
+    const fr = n => new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2}).format(n).replace(/\s/g,'\\s');
+    assert.match(await page.textContent('.home-tile[data-home-go="goals"]'), new RegExp(`Pour le Pérou\\s*≈ ${fr(amt)}\\s€\\s*fin de mois − 500\\s€`));
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
