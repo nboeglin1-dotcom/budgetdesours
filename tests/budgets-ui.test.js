@@ -20,7 +20,7 @@ test('B1 Budgets : total avec tuiles, limite modifiable, détail, sans bouton D�
     await page.click('[data-tab="budgets"]');
     const total = await page.textContent('.budgets-total-card');
     assert.match(total, /Reste à dépenser[\s\S]*150,00\s€/);
-    assert.match(total, /sur 400,00\s€ · 11 jours restants/);   // 21 → 31 oct.
+    assert.match(total, /sur 400,00\s€ · 11 jours · ≈ 14\s€\/jour/);   // 150 € sur 11 jours (21 → 31 oct.)
     assert.equal(await page.$eval('.env-total-bar .catbar-fill', e => e.style.width), '63%');   // 250 / 400
     assert.equal(await page.$$eval('.env-page [data-envlist]', els => els.map(e => e.textContent.trim()).join('|')), 'Régler');   // filtres seulement dans la feuille « Régler »
     const tiles = await page.$$eval('.env-tile', els => els.map(e => e.textContent.replace(/\s+/g,' ')));
@@ -128,7 +128,10 @@ test('B5 Fenêtre Catégories : Dépenses / Revenus, toucher une ligne pour la m
   const { page, errors } = app;
   try{
     await page.click('.tabbar [data-tab="budgets"]');
-    await page.click('[data-open-managecat]');
+    assert.equal(await page.$('.budgets-total-card [data-open-managecat]'), null);   // plus dans la carte : dans « Régler »
+    await page.click('.budgets-total-card [data-envlist="all"]');
+    await page.click('.panel-env [data-open-managecat]');
+    assert.equal(await page.$('.panel-env'), null);
     let txt = await page.textContent('.modal-sheet');
     assert.match(txt, /Alimentation\s*Enveloppe\s*600\s€/);
     assert.match(txt, /Cadeaux/);

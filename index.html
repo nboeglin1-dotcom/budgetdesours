@@ -3661,9 +3661,7 @@ function renderBudgets(){
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div style="font-size:13.5px; font-weight:500;">Reste à dépenser</div>
             <div style="display:flex; gap:6px;">
-              ${hiddenCount ? `<button data-open-hiddencat="1" aria-label="Catégories masquées" style="${iconBtn}">${icon('x',11)} ${hiddenCount}</button>` : ''}
               <button data-envlist="all" aria-label="Régler les enveloppes" style="${iconBtn}">Régler</button>
-              <button data-open-managecat="1" aria-label="Catégories" style="${iconBtn}">${icon('tag',14)}</button>
             </div>
           </div>
           ${totalLimit<=0 ? `
@@ -3673,7 +3671,7 @@ function renderBudgets(){
             </div>` : `
           <div class="mono env-total-left" style="font-size:32px; font-weight:600; letter-spacing:-.5px; color:${left<0?'var(--coral)':'var(--paper)'};">${left<0?'−':''}${fmt2(Math.abs(left))}</div>
           <div class="catbar-track env-total-bar" style="margin-top:8px;"><div class="catbar-fill" style="width:${totalLimit>0 ? Math.min(100, Math.round(totalSpent/totalLimit*100)) : 0}%; background:${left<0?'var(--coral)':totalSpent>totalLimit*0.8?'var(--gold)':'var(--mint)'};"></div></div>
-          <div style="font-size:12.5px; color:var(--paperDim); margin-top:6px;">sur ${fmt2(totalLimit)}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''} restant${daysLeft>1?'s':''}` : ' · mois terminé'}</div>`}
+          <div style="font-size:12.5px; color:var(--paperDim); margin-top:6px;">sur ${fmt2(totalLimit)}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''}${left>0 ? ` · ≈ ${fmt0(left/daysLeft)}/jour` : ''}` : ' · mois terminé'}</div>`}
         </div>
         ${allExpenseCats.length ? `
         <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; ${allExpenseCats.length>6 ? 'max-height:52%; overflow-y:auto;' : ''}">
@@ -3724,7 +3722,11 @@ function renderBudgets(){
     })()}
     ${!envListActive ? '' : setPanel('env', { all:'Toutes les enveloppes', watch:'À surveiller', over:'Dépassées' }[envListActive] || 'Enveloppes',
       `<div class="filter-pills tx-listbtns" style="background:var(--surfaceHi); width:100%;">${[['all','Toutes'],['watch','À surveiller'],['over','Dépassées']].map(([id,l])=>`<button data-envlist="${id}" class="${envListActive===id ? 'active' : ''}">${l}</button>`).join('')}</div>
-      <button class="btn-primary env-new-btn" data-open-newcat-standalone="1" style="width:100%; justify-content:center; margin-top:10px;">${icon('plus',14)} Nouvelle enveloppe</button>`,
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button class="btn-primary env-new-btn" data-open-newcat-standalone="1" style="flex:1; justify-content:center;">${icon('plus',14)} Nouvelle enveloppe</button>
+        <button class="btn-ghost env-cats-btn" data-open-managecat="1" style="display:inline-flex; align-items:center; gap:6px; justify-content:center; font-size:13.5px; font-weight:600; padding:0 14px;">${icon('tag',14)} Catégories</button>
+        ${hiddenCount ? `<button class="btn-ghost" data-open-hiddencat="1" aria-label="Catégories masquées" style="display:inline-flex; align-items:center; gap:4px;">${icon('x',11)} ${hiddenCount}</button>` : ''}
+      </div>`,
       (()=>{ const shown = allExpenseCats.filter(c=>{
         const lim = effectiveLimit(c.id), sp = byCat[c.id]||0;
         return envListActive==='all' ? true : envListActive==='over' ? sp > lim : sp >= lim*0.8;
@@ -5350,7 +5352,7 @@ function bindEvents(){
     showToast('Catégorie créée');
   });
 
-  app.querySelectorAll('[data-open-managecat]').forEach(el=>el.addEventListener('click', ()=>{ state.manageCatOpen = true; rerender(); }));
+  app.querySelectorAll('[data-open-managecat]').forEach(el=>el.addEventListener('click', ()=>{ state.envListFilter = null; state.manageCatOpen = true; rerender(); }));
   app.querySelectorAll('[data-close-managecat]').forEach(el=>el.addEventListener('click', (e)=>{ if(e.target===el){ state.manageCatOpen=false; rerender(); } }));
   app.querySelectorAll('[data-close-x-managecat]').forEach(el=>el.addEventListener('click', ()=>{ state.manageCatOpen=false; rerender(); }));
   app.querySelectorAll('[data-del-cat]').forEach(el=>el.addEventListener('click', ()=>{ state.categoryModalOpen = false; mutateWithUndo('Catégorie supprimée', d=>{ d.customCategories = d.customCategories.filter(c=>c.id!==el.dataset.delCat); }); }));
