@@ -1295,7 +1295,7 @@ test.describe('Nouvelle page d’accueil', () => {
 
   test('A3 Les derniers mois sont dans l’onglet Transactions, plus sur l’accueil', () =>
     withApp({ now:NOW, data: data() }, async ({ page }) => {
-      const r = await page.evaluate(() => ({ dash: /trend-scroll|hbars/.test(renderDashboard()), tx: renderTransactions().includes('class="trend-rows"') }));   // lignes facon enveloppes depuis le 24/11/2026
+      const r = await page.evaluate(() => { const dash = /trend-scroll|hbars/.test(renderDashboard()); state.txTrendOpen = true; renderTransactions(); const tx = _panelSheet.includes('class="trend-rows"'); state.txTrendOpen = false; return { dash, tx }; });   // depuis le 04/12/2026 : dans la feuille de la tuile « Gagné »
       assert.equal(r.dash, false);
       assert.equal(r.tx, true);
     }));

@@ -101,12 +101,13 @@ test('B3 Nouvelle catégorie avec une limite : elle devient tout de suite une en
   } finally { await app.close(); }
 });
 
-test('B4 Bouton + flottant dans Transactions seulement ; nouvelle enveloppe depuis « Régler »', async () => {
+test('B4 Plus de + flottant : + dans la carte de Transactions, nouvelle enveloppe depuis « Régler »', async () => {
   const app = await openApp({ now:'2026-11-22T10:00:00+01:00', data: baseData({ budgets:{ alimentation:600 }, lastRolloverCheck:'2026-10' }) });
   const { page, errors } = app;
   try{
     await page.click('.tabbar [data-tab="transactions"]');
-    await page.click('.fab-add');
+    assert.equal(await page.$('.fab-add'), null);           // le + est dans la carte du haut, plus flottant
+    await page.click('.tx-summary-card [data-open="addTx"]');
     assert.equal(await page.evaluate(() => state.modal), 'addTx');
     await page.evaluate(() => { state.modal = null; rerender(); });
     await page.click('.tabbar [data-tab="budgets"]');

@@ -20,20 +20,20 @@ test('T1 Transactions : tuiles du mois justes même passées masquées, recherch
   const { page, errors } = app;
   try{
     await page.click('[data-tab="transactions"]');
-    let sum = await page.textContent('.tx-summary-card');
-    assert.match(sum, /Revenus\s*2\s000\s€/);
-    assert.match(sum, /Dépenses\s*748\s€/);
-    // 3e case : le solde à ce jour, comme les deux autres cases
-    assert.match(sum, /Solde\s*1\s252\s€\s*à ce jour/);                // 2 000 − 748
+    let sum = await page.textContent('.env-page');
+    assert.match(sum, /Revenus\s*2\s000,00\s€\s*1 à ce jour/);
+    assert.match(sum, /Dépenses\s*748,00\s€\s*2 à ce jour/);
+    assert.match(sum, /Solde à ce jour[\s\S]*1\s252,00\s€/);          // 2 000 − 748
+    assert.match(sum, /Gagné\s*\+1\s252,00\s€/);
     assert.equal(await page.$('#txSearch'), null);                   // la recherche est derrière la loupe
     assert.equal(await page.$('.tx-list-card'), null);               // la liste est repliée
     await page.click('[data-toggle-txsearch]');
     await page.click('#txSearch');
     await page.keyboard.type('Cost');
     assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.id), 'txSearch');
-    sum = await page.textContent('.tx-summary-card');
-    assert.match(sum, /Selon ta recherche/);
-    assert.match(sum, /Dépenses\s*688\s€/);
+    sum = await page.textContent('.env-page');
+    assert.match(sum, /Selon ta recherche[\s\S]*−688,00\s€/);
+    assert.match(sum, /Dépenses\s*688,00\s€/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
@@ -56,10 +56,11 @@ test('T2 Dépenses du mois : même total sur l’accueil, dans Transactions et s
     const bref = await page.evaluate(() => [...document.querySelectorAll('.card')].find(c=>/Le mois en bref/.test(c.innerText)).innerText);
     assert.doesNotMatch(bref, /à venir|Solde au 1er|ajustement/);
     await page.click('[data-tab="transactions"]');
-    const tiles = await page.$$eval('.tx-summary-card .mono', els => els.map(e => e.textContent));
-    const paid = num(tiles[1]), up = stats.up;
+    const tiles = await page.$$eval('.tx-tile .mono', els => els.map(e => e.textContent));
+    const paid = num(tiles[1]) / 100, up = stats.up;
     assert.equal(paid, 200);                                  // l'épargne n'est pas une dépense
     assert.equal(paid + up, stats.expense);                   // payé + à venir = dépenses de l'accueil
+    await page.click('[data-txtrend]');                          // la tuile « Gagné » ouvre les derniers mois
     const chart = (await page.textContent('.trend-rows')).replace(/\s+/g,' ');   // ligne du mois : revenus − mêmes dépenses
     const net = 3000 - stats.expense;
     assert.match(chart, new RegExp(`Novembre\\s*· estimé \\+${net.toLocaleString('fr-FR').replace(/\s/g,'\\s')}\\s€`));
@@ -133,9 +134,10 @@ test('T5 Transactions : une carte résumé, la liste s’ouvre dans une feuille 
     txt = await page.textContent('.tx-list-card');
     assert.match(txt, /Costco/); assert.doesNotMatch(txt, /Salaire/);
     await page.click('[data-close-x-panel="tx"]');
-    // Toucher un mois du graphique y emmène
+    // Toucher un mois des derniers mois (tuile « Gagné ») y emmène et referme la feuille
+    await page.click('[data-txtrend]');
     await page.click('[data-trend-month="2026-8"]');
-    assert.deepEqual(await page.evaluate(() => [state.viewY, state.viewM]), [2026, 8]);
+    assert.deepEqual(await page.evaluate(() => [state.viewY, state.viewM, !!state.txTrendOpen]), [2026, 8, false]);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
@@ -277,6 +279,29 @@ test('T10 Import : salaire versé en avance gardé au 1er (écart expliqué), al
     await page.click('[data-apply-bankimport]');
     const d = await page.evaluate(() => state.data.transactions.find(t=>t.id==='jul').date);
     assert.equal(new Date(d).getDate(), 1);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
+
+test('T8 Transactions au style des Enveloppes : tuiles, mois passé / futur, dernières opérations glissables', async () => {
+  const app = await openApp({ now:'2026-10-21T10:00:00+02:00', data: baseData({ lastRolloverCheck:'2026-9',
+    transactions:[
+      tx({ id:'s', amount:2000, type:'income', category:'salaire', note:'Salaire', date:D('2026-10-01') }),
+      tx({ id:'c', amount:688, category:'alimentation', note:'Costco', date:D('2026-10-20') }),
+      tx({ id:'o', amount:50, category:'alimentation', note:'Marché', date:D('2026-09-10') }),
+    ] }) });
+  const { page, errors } = app;
+  try{
+    await page.click('[data-tab="transactions"]');
+    assert.equal(await page.$$eval('.tx-tile', els => els.length), 4);
+    const rows = await page.$$eval('.env-recent [data-swipe-row]', els => els.map(e => e.dataset.swipeRow));
+    assert.deepEqual(rows, ['c', 's']);                                   // la plus récente en haut, ce mois seulement
+    assert.match(await page.textContent('.env-recent'), /Salaire[\s\S]*\+2\s000,00\s€/);
+    await page.evaluate(() => setState({ viewY: 2026, viewM: 8 }));
+    assert.match(await page.textContent('.env-page'), /Solde fin de mois[\s\S]*Dépenses\s*50,00\s€\s*1 sur le mois/);
+    await page.evaluate(() => setState({ viewY: 2026, viewM: 11 }));
+    assert.match(await page.textContent('.env-page'), /0 rien encore/);
+    assert.match(await page.textContent('.env-recent'), /Aucune opération pour l’instant/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
