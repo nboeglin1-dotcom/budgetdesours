@@ -338,3 +338,29 @@ test('B14 Enveloppes : la flèche d’une tuile déplie le détail du mois à la
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B15 Enveloppes : dernières dépenses en liste qui défile dans sa zone, la page reste fixe', async () => {
+  const many = Array.from({ length:12 }, (_, i) => tx({ id:'m'+i, amount:10+i, category: i%2 ? 'alimentation' : 'loisirs', note:'Achat '+i, date:D(`2026-10-${String(2+i).padStart(2,'0')}`) }));
+  const app = await openApp({ now:'2026-10-21T10:00:00+02:00', storage:{ 'solde-ui-prefs':'{}' }, data: baseData({
+    budgets:{ alimentation:300, loisirs:100, autres_d:150, transport:100 }, lastRolloverCheck:'2026-9', transactions: many }) });
+  const { page, errors } = app;
+  try {
+    for(const [w,h] of [[393,852],[430,932]]){
+      await page.setViewportSize({ width:w, height:h });
+      await page.click('.tabbar [data-tab="budgets"]'); await page.evaluate(() => rerender()); await page.waitForTimeout(150);
+      const r = await page.evaluate(() => {
+        const sc = document.querySelector('.env-recent .env-scroll'), grid = document.querySelector('.env-grid'), title = document.querySelector('.env-recent .section-title');
+        window.scrollTo(0, 400); sc.scrollTop = 200;
+        return { rows: sc.querySelectorAll('.env-recent-row').length, scrolls: sc.scrollHeight > sc.clientHeight, scTop: sc.scrollTop, sy: window.scrollY,
+          gap: title.getBoundingClientRect().top - grid.getBoundingClientRect().bottom,
+          bottom: sc.getBoundingClientRect().bottom, tab: document.querySelector('.tabbar').getBoundingClientRect().top };
+      });
+      assert.equal(r.rows, 12, `${w}`);
+      assert.ok(r.scrolls && r.scTop > 0, `${w} ${JSON.stringify(r)}`);
+      assert.equal(r.sy, 0);
+      assert.ok(r.gap >= 20, `${w} ${JSON.stringify(r)}`);      // espace net entre les tuiles et la liste
+      assert.ok(r.bottom <= r.tab, `${w} ${JSON.stringify(r)}`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
