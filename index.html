@@ -3193,7 +3193,7 @@ function renderDashboard(){
             ${(()=>{ const mf = monthFigures(state.viewY, state.viewM); const bt = balanceToday(); return `
             ${tile('transactions','Aujourd’hui','var(--mint)', `${bt<0?'−':''}${fmt2(Math.abs(bt))}`, bt<0?'var(--coral)':'var(--paper)', 'solde du compte')}
             ${tile('upcoming','À venir','var(--gold)', mf.upCount ? `${mf.upNet>=0?'+':'−'}${fmt2(Math.abs(mf.upNet))}` : '—', 'var(--paper)', `${mf.upCount} prévue${mf.upCount>1?'s':''} + enveloppes`)}
-            ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', 'ce mois · estimé')}
+            ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
           </div>
           ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:1; min-height:0; display:flex; flex-direction:column;">
