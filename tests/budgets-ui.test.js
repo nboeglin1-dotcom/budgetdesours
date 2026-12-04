@@ -310,3 +310,28 @@ test('B13 Enveloppes : toucher une enveloppe ouvre le pavé, Ajouter crée la d�
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B14 Enveloppes : la flèche d’une tuile déplie le détail du mois à la place des dernières dépenses', async () => {
+  const app = await openApp({ now:'2026-10-21T10:00:00+02:00', data: baseData({
+    budgets:{ alimentation:300, loisirs:100 }, lastRolloverCheck:'2026-9',
+    transactions:[
+      tx({ id:'a', amount:120, category:'alimentation', note:'Costco', date:D('2026-10-05') }),
+      tx({ id:'a2', amount:30.5, category:'alimentation', note:'Boulangerie', date:D('2026-10-12') }),
+      tx({ id:'b', amount:130, category:'loisirs', note:'Cinéma', date:D('2026-10-08') }),
+    ] }) });
+  const { page, errors } = app;
+  try {
+    await page.click('[data-tab="budgets"]');
+    assert.equal(await page.$('.env-detail'), null);
+    await page.click('.env-tile-chev[data-envtab-open="alimentation"]');
+    assert.equal(await page.$('.env-pad'), null);                      // la flèche n'ouvre pas le pavé
+    const d = await page.textContent('.env-detail');
+    assert.match(d, /Alimentation · ce mois-ci[\s\S]*Boulangerie[\s\S]*30,50[\s\S]*Costco[\s\S]*120,00/);
+    assert.doesNotMatch(d, /Cinéma/);
+    assert.equal(await page.$('.env-recent'), null);
+    await page.click('.env-tile-chev[data-envtab-open="alimentation"]');  // replie
+    assert.equal(await page.$('.env-detail'), null);
+    assert.ok(await page.$('.env-recent'));
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
