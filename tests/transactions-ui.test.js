@@ -176,7 +176,7 @@ test('T7 Clavier ouvert : la fenêtre de saisie se colle en haut de la zone visi
     assert.ok(['flex-end','flow-end'].includes(pos), pos);            // sans clavier : en bas (selon la version de Chromium)
     await page.evaluate(() => { const h=document.documentElement; h.classList.add('kb-open'); h.style.setProperty('--vvh','480px'); h.style.setProperty('--vvt','0px'); });
     const r = await page.evaluate(() => { const o=document.querySelector('.modal-overlay'), sh=document.querySelector('.modal-sheet'); return { a:getComputedStyle(o).alignItems, h:Math.round(o.getBoundingClientRect().height), top:Math.round(sh.getBoundingClientRect().top), bottom:Math.round(sh.getBoundingClientRect().bottom) }; });
-    assert.equal(r.a, 'flex-start');
+    assert.ok(['flex-start','flow-start'].includes(r.a), r.a);
     assert.equal(r.h, 480);
     assert.equal(r.top, 0);
     assert.ok(r.bottom <= 480, JSON.stringify(r));                     // rien sous le clavier
