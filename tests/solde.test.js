@@ -1232,8 +1232,9 @@ test.describe('Nouvelle page d’accueil', () => {
       });
       assert.equal(r.n, r.rows);
       assert.equal(r.total, false);
-      const head = await page.$eval('[data-envelopes] [data-env-head-left]', el => el.textContent.trim());
-      assert.equal(head, 'Reste');
+      assert.match(r.txt, /^\s*Il me reste/);                         // titre explicite (04/12/2026)
+      const names = await page.$$eval('[data-envelopes] [data-env-pad]', els => els.map(e => e.textContent.trim().split(/\s{2,}|\n/)[0]));
+      assert.deepEqual(names, [...names].sort((a,b)=>a.localeCompare(b,'fr')));   // même ordre que l'onglet Enveloppes
       assert.doesNotMatch(r.txt, /Reste au total|Reste à dépenser|Dépassée|Pleine|Pas encore entamées| \/ /);
     }));
 

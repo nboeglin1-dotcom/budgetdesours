@@ -3169,7 +3169,7 @@ function renderDashboard(){
         </button>`;
       const est = usingEstimate ? 'estimé' : 'sur le mois';
       const savedLabel = savedThisMonth>=0 ? (stats.isFuture || stats.plannedSaving>0 ? 'Épargne' : 'Épargné') : 'Repris';
-      const rows = started.concat(untouched);
+      const rows = env.rows.slice().sort((a,b)=>a.label.localeCompare(b.label,'fr'));   // meme ordre que l'onglet Enveloppes
       return `<div class="home-wrap" style="display:flex; flex-direction:column; gap:10px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         ${renderExportReminder()}${renderDay5()}${renderPlannedDue()}
         ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45; margin:0;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
@@ -3199,7 +3199,7 @@ function renderDashboard(){
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
           </div>
           ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
-            <div class="row" style="margin:0 0 18px; align-items:baseline;"><div class="section-title" style="font-size:16px; margin:0;">Mes enveloppes</div><span data-env-head-left style="font-size:12px; color:var(--paperDim);">Reste</span></div>
+            <div class="row" style="margin:0 0 18px; align-items:baseline;"><div class="section-title" style="font-size:16px; margin:0;">Il me reste</div></div>
             <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
               ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
                 <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
