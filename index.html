@@ -3542,8 +3542,8 @@ function renderTransactions(){
         <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
           ${tile('income','Revenus','var(--sage)', fmt2(inDone), 'var(--paper)', `${nIn} ${when}`)}
           ${tile('expense','Dépenses','var(--coral)', fmt2(outDone), 'var(--paper)', `${nOut} ${when}`)}
-          ${tile('upcoming','À venir','var(--gold)', upCount ? `${upNet>=0?'+':'−'}${fmt2(Math.abs(upNet))}` : '—', upNet<0?'var(--coral)':'var(--paper)', `${upCount} prévue${upCount>1?'s':''} + enveloppes`)}
-          ${tile('trend','Gagné','var(--violet)', `${net>=0?'+':'−'}${fmt2(Math.abs(net))}`, net<0?'var(--coral)':'var(--mint)', `${when} · derniers mois`)}
+          ${tile('upcoming','À venir','var(--gold)', upCount ? `${upNet>=0?'+':'−'}${fmt2(Math.abs(upNet))}` : '—', 'var(--paper)', `${upCount} prévue${upCount>1?'s':''} + enveloppes`)}
+          ${(()=>{ const est = net + upNet; return tile('trend','Gagné','var(--violet)', `${est>=0?'+':'−'}${fmt2(Math.abs(est))}`, est<0?'var(--coral)':'var(--mint)', when==='sur le mois' ? 'sur le mois' : 'estimé fin de mois'); })()}
         </div>
         <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières opérations</div>
