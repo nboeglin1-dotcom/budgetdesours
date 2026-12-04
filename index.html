@@ -3696,7 +3696,7 @@ function renderBudgets(){
           }).join('')}
         </div>
         ${openCat ? `<div class="env-detail" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column; margin-top:auto; padding-top:12px;">
-          <div class="row" style="margin:0 0 4px; align-items:center;">
+          <div class="row" style="margin:0 0 14px; align-items:center;">
             <div class="section-title" style="font-size:16px; margin:0; display:flex; align-items:center; gap:7px;"><span style="width:9px; height:9px; border-radius:50%; background:${openCat.color};"></span>${escapeHtml(openCat.label)}</div>
             <button data-envtab-open="${openCat.id}" style="font-size:12.5px; color:var(--paperDim); background:none; border:none; padding:8px 0 8px 8px;">Fermer</button>
           </div>
@@ -3710,7 +3710,7 @@ function renderBudgets(){
           </div>
         </div>` : `
         <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column; margin-top:auto; padding-top:12px;">
-          <div class="section-title" style="font-size:16px; margin:0 0 4px;">Dernières dépenses</div>
+          <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières dépenses</div>
           <div class="env-scroll" style="flex:0 1 auto; min-height:0; max-height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
           ${recent.length ? recent.map(t=>{ const c = catInfo(t.category); return `<button class="env-recent-row" data-view-tx="${t.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
               <span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>
