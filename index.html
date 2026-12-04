@@ -3616,6 +3616,19 @@ function envTxDropdown(c, tx){
   </div>`;
 }
 
+// Ligne de l'onglet Enveloppes : glisser vers la gauche pour Dupliquer / Modifier / Supprimer (comme dans
+// Transactions), toucher pour ouvrir. La suppression propose « Annuler ».
+function envSwipeRow(t, content){
+  return `<div class="swipe-wrap env-swipe" style="position:relative; overflow:hidden;">
+      <div class="swipe-actions" style="position:absolute; inset:0; display:flex; align-items:stretch; justify-content:flex-end;">
+        <button data-duplicate-tx="${t.id}" aria-label="Dupliquer" style="width:56px; background:var(--surfaceHi); color:var(--paperDim); display:flex; align-items:center; justify-content:center;">${icon('copy',16)}</button>
+        <button data-edit-tx="${t.id}" aria-label="Modifier" style="width:56px; background:var(--gold); color:var(--ink); display:flex; align-items:center; justify-content:center;">${icon('pencil',16)}</button>
+        <button data-del-tx="${t.id}" aria-label="Supprimer" style="width:56px; background:var(--coral); color:var(--ink); display:flex; align-items:center; justify-content:center;">${icon('trash',16)}</button>
+      </div>
+      <div class="swipe-content" data-swipe-row="${t.id}" data-view-tx-click="${t.id}" style="background:var(--bg); position:relative; touch-action:pan-y; cursor:pointer;">${content}</div>
+    </div>`;
+}
+
 function renderBudgets(){
   const tx = monthTx();
   const byCat = {};
@@ -3701,22 +3714,22 @@ function renderBudgets(){
             <button data-envtab-open="${openCat.id}" style="font-size:12px; font-weight:500; color:var(--paperDim); background:none; border:none; padding:8px 0 8px 8px;">Fermer</button>
           </div>
           <div class="env-scroll" style="flex:0 1 auto; min-height:0; max-height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
-          ${openList.length ? openList.map(t=>{ const fut = new Date(t.date) > endToday; return `<button class="env-recent-row" data-view-tx="${t.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
+          ${openList.length ? openList.map(t=>{ const fut = new Date(t.date) > endToday; return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
               <span style="width:52px; font-size:12px; color:var(--paperDim); flex-shrink:0;">${fmtD(t.date)}</span>
               <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || openCat.label)}${fut ? ' <span style="color:var(--gold); font-size:11px;">· prévu</span>' : ''}</span>
               <span class="mono" style="font-size:14px; font-weight:600;">−${fmt2(t.amount)}</span>
-            </button>`; }).join('')
+            </div>`); }).join('')
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
           </div>
         </div>` : `
         <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières dépenses</div>
           <div class="env-scroll" style="flex:0 1 auto; min-height:0; max-height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
-          ${recent.length ? recent.map(t=>{ const c = catInfo(t.category); return `<button class="env-recent-row" data-view-tx="${t.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
+          ${recent.length ? recent.map(t=>{ const c = catInfo(t.category); return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
               <span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>
               <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)} · ${fmtD(t.date)}</span></span>
               <span class="mono" style="font-size:14px; font-weight:600;">−${fmt2(t.amount)}</span>
-            </button>`; }).join('')
+            </div>`); }).join('')
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
           </div>
         </div>`}` : ''}
@@ -4943,6 +4956,11 @@ function bindEvents(){
     setState({modal:'addTx'});
   }));
   app.querySelectorAll('[data-view-tx]').forEach(el=>el.addEventListener('click', ()=>{ openEditTx(el.dataset.viewTx); }));
+  // Lignes glissables de l'onglet Enveloppes : au doigt, le toucher est gere par le glissement ; a la souris, un clic ouvre.
+  app.querySelectorAll('[data-view-tx-click]').forEach(el=>{
+    el.addEventListener('touchstart', ()=>{ window.__envLastTouch = Date.now(); }, { passive:true });
+    el.addEventListener('click', ()=>{ if(Date.now() - (window.__envLastTouch||0) < 800) return; if(el.dataset.open==='1') return; openEditTx(el.dataset.viewTxClick); });
+  });
   app.querySelectorAll('[data-envtab-open]').forEach(el=>el.addEventListener('click', ()=>{ const id = el.dataset.envtabOpen; setState({ envTabOpen: state.envTabOpen===id ? null : id }); }));
   (function(){
     const REVEAL = 168;

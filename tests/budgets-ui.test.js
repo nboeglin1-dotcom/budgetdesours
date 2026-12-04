@@ -391,3 +391,28 @@ test('B16 Pavé : reste après en direct, Hier, Annuler juste après l’ajout',
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B17 Enveloppes : supprimer une dépense depuis la liste (glisser), avec Annuler', async () => {
+  const app = await openApp({ now:'2026-10-21T10:00:00+02:00', data: baseData({
+    budgets:{ alimentation:300 }, lastRolloverCheck:'2026-9',
+    transactions:[ tx({ id:'a', amount:120, category:'alimentation', note:'Costco', date:D('2026-10-05') }),
+                   tx({ id:'b', amount:30, category:'alimentation', note:'Marché', date:D('2026-10-12') }) ] }) });
+  const { page, errors } = app;
+  try {
+    await page.click('[data-tab="budgets"]');
+    assert.equal(await page.$$eval('.env-recent [data-swipe-row]', els => els.length), 2);
+    await page.$eval('.env-recent [data-del-tx="b"]', b => b.click());       // bouton révélé par le glissement
+    assert.deepEqual(await page.evaluate(() => state.data.transactions.map(t => t.id)), ['a']);
+    assert.match(await page.textContent('.env-tile'), /180,00\s€/);
+    await page.click('[data-toast-undo]');
+    assert.equal(await page.evaluate(() => state.data.transactions.length), 2);
+    // même chose dans le détail d'une enveloppe
+    await page.click('.env-tile-chev[data-envtab-open="alimentation"]');
+    await page.$eval('.env-detail [data-del-tx="a"]', b => b.click());
+    assert.deepEqual(await page.evaluate(() => state.data.transactions.map(t => t.id)), ['b']);
+    // un clic (souris) sur une ligne ouvre la dépense
+    await page.click('.env-detail [data-view-tx-click="b"]');
+    assert.equal(await page.evaluate(() => state.modal), 'addTx');
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
