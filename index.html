@@ -3173,20 +3173,22 @@ function renderDashboard(){
       return `<div class="home-wrap" style="display:flex; flex-direction:column; gap:10px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         ${renderExportReminder()}${renderDay5()}${renderPlannedDue()}
         ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45; margin:0;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
-        <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; gap:10px;">
-          <div class="card home-balance" style="padding:14px 16px; margin:0;">
+        <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+          <div class="card home-balance" style="padding:14px 16px; margin:0; display:flex; align-items:center; gap:12px;">
+           <div style="flex:1; min-width:0;">
             <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
               <div class="section-title" style="font-size:16px; margin:0; white-space:nowrap; display:flex; align-items:center; gap:8px;">${showToday ? 'Aujourd’hui' : 'Fin de mois'}<span class="home-bear" title="Humeur du mois" style="display:inline-flex; margin:-8px 0;">${bearMascot(bearMoodFromEnd(endShown), 30)}</span></div>
             </div>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
               <div class="mono home-end" style="font-size:${Math.abs(shown)>=10000 ? 26 : 32}px; font-weight:600; letter-spacing:-.5px; white-space:nowrap; min-width:0; color:${shown<0?'var(--coral)':'var(--paper)'};">${shown<0?'−':''}${fmt2(Math.abs(shown))}</div>
-              <div class="bal-actions" style="display:flex; gap:8px; flex-shrink:0;">
-                <button data-open="addTx" data-tx-type="expense" style="background:var(--coral); color:var(--ink); font-weight:800; font-size:20px; width:40px; height:40px; border-radius:12px; border:none;" aria-label="Ajouter une dépense">−</button>
-                <button data-open="addTx" data-tx-type="income" style="background:var(--sage); color:var(--ink); font-weight:800; font-size:20px; width:40px; height:40px; border-radius:12px; border:none;" aria-label="Ajouter un revenu">+</button>
-              </div>
             </div>
             ${(()=>{ const cushion = (state.data.caTracker && state.data.caTracker.communCushion) ?? 500; const warn = endShown < 0 || (hasCaActivity() && endShown < cushion);
               return (showToday || warn) ? `<div class="bear-line" style="font-size:12px; color:${!showToday && endShown < 0 ? 'var(--coral)' : 'var(--paperDim)'}; margin-top:6px;">${showToday ? `Fin de mois estimée : ${fmt0(endShown)} · touche pour revenir` : bearLineFromEnd(endShown, monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()))}</div>` : ''; })()}
+           </div>
+           <div class="bal-actions" style="display:flex; gap:10px; flex-shrink:0; align-self:center;">
+             <button data-open="addTx" data-tx-type="expense" style="background:var(--coral); color:var(--ink); font-weight:800; font-size:26px; width:52px; height:52px; border-radius:14px; border:none;" aria-label="Ajouter une dépense">−</button>
+             <button data-open="addTx" data-tx-type="income" style="background:var(--sage); color:var(--ink); font-weight:800; font-size:26px; width:52px; height:52px; border-radius:14px; border:none;" aria-label="Ajouter un revenu">+</button>
+           </div>
 
           </div>
           <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
@@ -3196,9 +3198,9 @@ function renderDashboard(){
             ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
           </div>
-          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:1; min-height:0; display:flex; flex-direction:column;">
-            <div class="row" style="margin:0 0 4px; align-items:baseline;"><div class="section-title" style="font-size:16px; margin:0;">Mes enveloppes</div><span data-env-head-left style="font-size:12px; color:var(--paperDim);">Reste</span></div>
-            <div class="env-scroll" style="flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain;">
+          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
+            <div class="row" style="margin:0 0 18px; align-items:baseline;"><div class="section-title" style="font-size:16px; margin:0;">Mes enveloppes</div><span data-env-head-left style="font-size:12px; color:var(--paperDim);">Reste</span></div>
+            <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
               ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
                 <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
                 <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
