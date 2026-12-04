@@ -19,11 +19,12 @@ test('B1 Budgets : total avec tuiles, limite modifiable, détail, sans bouton D�
   try{
     await page.click('[data-tab="budgets"]');
     const total = await page.textContent('.budgets-total-card');
-    assert.match(total, /250\s€/);
-    assert.match(total, /sur 400\s€/);
-    assert.match(total, /Reste\s*150\s€/);
-    assert.match(total, /≈ 14\s€\s*11 jours/);        // 150 € sur 11 jours (21 → 31 oct.)
-    assert.match(total, /1 \/ 2/);                       // loisirs dépassé
+    assert.match(total, /Reste à dépenser[\s\S]*150,00\s€/);
+    assert.match(total, /sur 400,00\s€ · 11 jours restants/);   // 21 → 31 oct.
+    const tiles = await page.$$eval('.env-tile', els => els.map(e => e.textContent.replace(/\s+/g,' ')));
+    assert.equal(tiles.length, 2);
+    assert.ok(tiles.some(t => /Loisirs −30,00\s€ dépassé · limite 100\s€/.test(t)));
+    assert.ok(tiles.some(t => /Alimentation 180,00\s€ sur 300\s€/.test(t)));
     assert.equal(await page.$('.budget-card'), null);                 // détail replié par défaut
     await page.click('[data-envlist="all"]');
     const cards = await page.$$eval('.budget-card', els => els.map(e => e.textContent));
@@ -56,10 +57,9 @@ test('B2 Budgets : cartes = enveloppes, rien d’autre, onglet « Enveloppes »'
   try{
     await page.click('[data-tab="budgets"]');
     const total = await page.textContent('.budgets-total-card');
-    assert.match(total, /525\s€/);                 // 417 + 108, sans épargne, impôts ni cadeau hors enveloppe
-    assert.match(total, /sur 900\s€/);
-    assert.match(total, /Reste\s*375\s€/);
-    assert.match(total, /0 \/ 2/);
+    assert.match(total, /375,00\s€/);              // 900 − (417 + 108), sans épargne, impôts ni cadeau hors enveloppe
+    assert.match(total, /sur 900,00\s€/);
+    assert.equal(await page.$$eval('.env-tile', els => els.length), 2);
     await page.click('[data-envlist="all"]');
     assert.equal(await page.$$eval('.budget-card', els => els.length), 2);
     assert.equal(await page.$('[data-toggle-budget-detail="epargne"]'), null);
@@ -147,7 +147,7 @@ test('B5 Fenêtre Catégories : Dépenses / Revenus, toucher une ligne pour la m
   } finally { await app.close(); }
 });
 
-test('B6 Enveloppes : Toutes / À surveiller / Dépassées s’ouvrent dans une feuille par-dessus la carte', async () => {
+test('B6 Enveloppes : « Régler » ouvre Toutes / À surveiller / Dépassées dans une feuille par-dessus', async () => {
   const app = await openApp({ now:'2026-10-21T10:00:00+02:00', data: baseData({
     budgets:{ alimentation:300, loisirs:100, transport:100 }, lastRolloverCheck:'2026-9',
     transactions:[
@@ -159,8 +159,10 @@ test('B6 Enveloppes : Toutes / À surveiller / Dépassées s’ouvrent dans une 
   try{
     await page.click('[data-tab="budgets"]');
     const ids = () => page.$$eval('[data-toggle-budget-detail]', els => els.map(e => e.dataset.toggleBudgetDetail).sort());
-    await page.click('[data-envlist="over"]');                        // ouvre la feuille par-dessus
+    await page.click('.budgets-total-card [data-envlist="all"]');      // « Régler » ouvre la feuille par-dessus
     assert.ok(await page.$('.panel-sheet.panel-env'));
+    assert.equal((await ids()).length, 3);
+    await page.click('.panel-sheet [data-envlist="over"]');
     assert.deepEqual(await ids(), ['loisirs']);
     await page.click('.panel-sheet [data-envlist="watch"]');
     assert.deepEqual(await ids(), ['loisirs', 'transport']);
@@ -255,7 +257,7 @@ test('B12 Pages fixes : aucun onglet ne défile, tout tient au-dessus de la barr
     await page.setViewportSize({ width:430, height:840 });
     for(const tab of ['dashboard','transactions','budgets','goals']){
       await page.click(`.tabbar [data-tab="${tab}"]`); await page.evaluate(() => rerender()); await page.waitForTimeout(120);
-      const r = await page.evaluate(() => { const cards = [...document.querySelectorAll('#app .page > .card')]; const last = cards[cards.length-1];
+      const r = await page.evaluate(() => { const cards = [...document.querySelectorAll('#app .page > .card, #app .page > .env-page')]; const last = cards[cards.length-1];
         window.scrollTo(0, 500);
         return { ov: getComputedStyle(document.body).overflowY, sy: window.scrollY, bottom: last.getBoundingClientRect().bottom, tab: document.querySelector('.tabbar').getBoundingClientRect().top }; });
       assert.equal(r.ov, 'hidden', tab);
@@ -266,7 +268,7 @@ test('B12 Pages fixes : aucun onglet ne défile, tout tient au-dessus de la barr
   } finally { await app.close(); }
 });
 
-test('B13 Enveloppes : toucher une enveloppe déroule ses dépenses du mois', async () => {
+test('B13 Enveloppes : toucher une enveloppe ouvre le pavé, Ajouter crée la dépense du jour', async () => {
   const app = await openApp({ now:'2026-10-21T10:00:00+02:00', data: baseData({
     budgets:{ alimentation:300, loisirs:100 }, lastRolloverCheck:'2026-9',
     transactions:[
@@ -277,14 +279,30 @@ test('B13 Enveloppes : toucher une enveloppe déroule ses dépenses du mois', as
   const { page, errors } = app;
   try {
     await page.click('[data-tab="budgets"]');
-    assert.equal(await page.$('.env-drop'), null);
-    await page.click('[data-envtab-open="alimentation"]');
-    const drop = await page.textContent('.env-drop');
-    assert.match(drop, /Boulangerie[\s\S]*30,50[\s\S]*Costco[\s\S]*120,00/);   // la plus récente en haut
-    assert.doesNotMatch(drop, /Cinéma/);
-    assert.ok(await page.$('.env-drop [data-quick-tx-cat="alimentation"]'));
-    await page.click('[data-envtab-open="alimentation"]');
-    assert.equal(await page.$('.env-drop'), null);
+    const recent = await page.textContent('.env-recent');
+    assert.match(recent, /Boulangerie[\s\S]*Cinéma[\s\S]*Costco/);          // les plus récentes en haut
+    await page.click('[data-env-pad="alimentation"]');
+    assert.ok(await page.$('.env-pad'));
+    assert.match(await page.textContent('.env-pad'), /reste 149,50\s€/);
+    assert.ok(await page.$eval('[data-envpad-add]', b => b.disabled));      // rien tapé : bouton inactif
+    for(const k of ['4','2','del','5',',','9','0','1']) await page.click(`[data-pad-key="${k}"]`);   // 45,90 (3e décimale refusée)
+    assert.match(await page.textContent('.env-pad-amount'), /45,90\s€/);
+    await page.fill('#envPadNote', 'Marché');
+    await page.click('[data-envpad-add]');
+    assert.equal(await page.$('.env-pad'), null);
+    const t = await page.evaluate(() => state.data.transactions[0]);
+    assert.equal(t.amount, 45.9); assert.equal(t.category, 'alimentation'); assert.equal(t.note, 'Marché');
+    assert.equal(t.date, '2026-10-21T00:00:00.000Z');
+    assert.match(await page.textContent('.budgets-total-card'), /73,60\s€/);
+    assert.match(await page.textContent('.env-recent'), /^\s*Dernières dépenses\s*Marché/);
+    // Même montant le même jour : confirmation demandée
+    await page.click('[data-env-pad="alimentation"]');
+    for(const k of ['4','5',',','9']) await page.click(`[data-pad-key="${k}"]`);
+    await page.click('[data-envpad-add]');
+    assert.match(await page.textContent('.env-pad'), /identique/);
+    await page.click('[data-close-x-envpad]');
+    assert.equal(await page.$('.env-pad'), null);
+    assert.equal(await page.evaluate(() => state.data.transactions.filter(x => x.amount===45.9).length), 1);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
