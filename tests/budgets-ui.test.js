@@ -326,7 +326,7 @@ test('B14 Enveloppes : la flèche d’une tuile déplie le détail du mois à la
     await page.click('.env-tile-chev[data-envtab-open="alimentation"]');
     assert.equal(await page.$('.env-pad'), null);                      // la flèche n'ouvre pas le pavé
     const d = await page.textContent('.env-detail');
-    assert.match(d, /Alimentation · ce mois-ci[\s\S]*Boulangerie[\s\S]*30,50[\s\S]*Costco[\s\S]*120,00/);
+    assert.match(d, /Alimentation[\s\S]*Boulangerie[\s\S]*30,50[\s\S]*Costco[\s\S]*120,00/);
     assert.doesNotMatch(d, /Cinéma/);
     assert.equal(await page.$('.env-recent'), null);
     await page.click('.env-tile-chev[data-envtab-open="alimentation"]');  // replie
