@@ -3656,7 +3656,7 @@ function renderBudgets(){
       const openCat = allExpenseCats.find(c=>c.id===state.envTabOpen) || null;
       const endToday = new Date(); endToday.setHours(23,59,59,999);
       const openList = openCat ? tx.filter(t=>t.type==='expense' && t.category===openCat.id && !isTxStrictlyRecurring(t)).sort((a,b)=> new Date(b.date) - new Date(a.date)) : [];
-      return `<div class="env-page" style="display:flex; flex-direction:column; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         <div class="card budgets-total-card" style="padding:14px 16px; margin:0;">
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div class="section-title" style="font-size:16px; margin:0;">Reste à dépenser</div>
@@ -3695,7 +3695,7 @@ function renderBudgets(){
             </div>`;
           }).join('')}
         </div>
-        ${openCat ? `<div class="env-detail" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column; margin-top:auto; padding-top:12px;">
+        ${openCat ? `<div class="env-detail" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
           <div class="row" style="margin:0 0 14px; align-items:center;">
             <div class="section-title" style="font-size:16px; margin:0; display:flex; align-items:center; gap:8px;"><span style="width:9px; height:9px; border-radius:50%; background:${openCat.color};"></span>${escapeHtml(openCat.label)}</div>
             <button data-envtab-open="${openCat.id}" style="font-size:12px; font-weight:500; color:var(--paperDim); background:none; border:none; padding:8px 0 8px 8px;">Fermer</button>
@@ -3709,7 +3709,7 @@ function renderBudgets(){
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
           </div>
         </div>` : `
-        <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column; margin-top:auto; padding-top:12px;">
+        <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières dépenses</div>
           <div class="env-scroll" style="flex:0 1 auto; min-height:0; max-height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
           ${recent.length ? recent.map(t=>{ const c = catInfo(t.category); return `<button class="env-recent-row" data-view-tx="${t.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
