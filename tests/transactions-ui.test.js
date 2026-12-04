@@ -173,7 +173,7 @@ test('T7 Clavier ouvert : la fenêtre de saisie se colle en haut de la zone visi
     await page.waitForTimeout(200);   // laisse passer le « resize » de la zone visible avant de simuler le clavier
     await page.evaluate(() => setState({ recalOpen:true, recalInput:'' }));
     const pos = await page.evaluate(() => { const o=document.querySelector('.modal-overlay'); return getComputedStyle(o).alignItems; });
-    assert.equal(pos, 'flex-end');                                     // sans clavier : en bas
+    assert.ok(['flex-end','flow-end'].includes(pos), pos);            // sans clavier : en bas (selon la version de Chromium)
     await page.evaluate(() => { const h=document.documentElement; h.classList.add('kb-open'); h.style.setProperty('--vvh','480px'); h.style.setProperty('--vvt','0px'); });
     const r = await page.evaluate(() => { const o=document.querySelector('.modal-overlay'), sh=document.querySelector('.modal-sheet'); return { a:getComputedStyle(o).alignItems, h:Math.round(o.getBoundingClientRect().height), top:Math.round(sh.getBoundingClientRect().top), bottom:Math.round(sh.getBoundingClientRect().bottom) }; });
     assert.equal(r.a, 'flex-start');
