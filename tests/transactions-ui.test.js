@@ -54,8 +54,6 @@ test('T2 Dépenses du mois : même total sur l’accueil, dans Transactions et s
   const num = s => Number(String(s).replace(/[^\d]/g, ''));
   try{
     const stats = await page.evaluate(() => { const s = computeMonthStats(); return { expense: Math.round(s.expense), up: Math.round(s.expenseUpcoming) }; });
-    const bref = await page.evaluate(() => [...document.querySelectorAll('.card')].find(c=>/Le mois en bref/.test(c.innerText)).innerText);
-    assert.doesNotMatch(bref, /à venir|Solde au 1er|ajustement/);
     await page.click('[data-tab="transactions"]');
     const tiles = await page.$$eval('.tx-tile .mono', els => els.map(e => e.textContent));
     const paid = num(tiles[1]) / 100, up = stats.up;
@@ -96,12 +94,12 @@ test('T4 Ajout depuis une enveloppe de l’accueil : la page reste en place', as
   try{
     await page.setViewportSize({ width:390, height:600 });
     const y0 = 0;                                                     // page fixe : rien ne défile
-    await page.evaluate(() => document.querySelector('[data-envelopes] .env-main[data-quick-tx-cat="alimentation"]').click());
-    await page.evaluate(() => window.scrollTo(0, 0));                 // le clavier décale la page
-    await page.fill('#quickTxAmount', '12');
-    await page.click('[data-submit-quicktx]');
+    await page.evaluate(() => document.querySelector('[data-envelopes] [data-env-pad="alimentation"]').click());
+    for(const k of ['1','2']) await page.click(`[data-pad-key="${k}"]`);
+    await page.click('[data-envpad-add]');
     await page.waitForTimeout(450);
-    assert.equal(await page.evaluate(() => state.quickTxOpen), false);
+    assert.equal(await page.evaluate(() => state.envPadOpen), false);
+    assert.equal(await page.evaluate(() => state.data.transactions.filter(t => t.amount===12).length), 1);
     assert.equal(await page.evaluate(() => window.scrollY), y0);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
@@ -157,14 +155,6 @@ test('T6 Accueil : changer de mois (flèches, Aujourd’hui) remet la page en ha
       await page.waitForTimeout(80);
       assert.deepEqual(await page.evaluate(() => ({ sy: window.scrollY, env: state.envOpen })), { sy:0, env:null }, sel);
     }
-    // Mois futur : « tout à venir » sur une ligne, pour que « Le mois en bref » garde la même hauteur
-    const brefH = () => page.evaluate(() => { const c=[...document.querySelectorAll('.card')].find(c=>/Le mois en bref/.test(c.innerText)); return [Math.round(c.getBoundingClientRect().height), c.innerText]; });
-    await page.setViewportSize({ width:430, height:1100 }); await page.evaluate(() => rerender());   // assez haut pour ne pas resserrer
-    const [hNow] = await brefH();
-    await page.click('[data-move="1"]');
-    const [hNext, txt] = await brefH();
-    assert.doesNotMatch(txt, /à venir/);
-    assert.equal(hNext, hNow);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });

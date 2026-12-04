@@ -77,6 +77,7 @@
   .page{padding:0 18px 18px;} /* pas de marge en haut : chaque onglet commence par le sélecteur de mois collant */
   .row{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;}
   .card{background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:18px; margin-bottom:14px;}
+  .home-wrap > .card, .home-wrap > .alert{margin:0 !important;}
   .section-title{font-family:'Fraunces',serif; font-weight:600; font-size:19px; margin:0 0 14px; color:var(--paper) !important;}
   .eyebrow{font-family:'Inter',sans-serif; font-size:13.5px; font-weight:500; letter-spacing:normal; text-transform:none; color:var(--paper); margin-bottom:6px;}
   .month-nav{display:flex; align-items:center; gap:6px; width:100%;}
@@ -3154,43 +3155,60 @@ function renderDashboard(){
     <div class="row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
       ${monthNav()}
     </div>
-    ${renderExportReminder()}
-    ${renderDay5()}
-    ${renderPlannedDue()}
-    <div class="card">${renderBalanceContent(stats, true)}</div>
+    ${(()=>{
+      // Prototype : accueil au style des Enveloppes / Transactions.
+      const endShown = displayedEndOfMonth(f, state.viewY, state.viewM);
+      const isNow = monthIndex(state.viewY, state.viewM) === monthIndex(new Date().getFullYear(), new Date().getMonth());
+      const showToday = false;
+      const shown = endShown;
+      const ratio = income>0 ? Math.min(1, expense/income) : (expense>0 ? 1 : 0);
+      const tile = (go, label, dot, value, valueColor, sub) => `<button data-home-go="${go}" class="env-tile home-tile" style="text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:18px; padding:11px 13px; display:flex; flex-direction:column; gap:6px; color:var(--paper); min-width:0;">
+          <span style="display:flex; align-items:center; gap:7px; justify-content:space-between;"><span style="display:flex; align-items:center; gap:7px;"><span style="width:10px; height:10px; border-radius:50%; background:${dot};"></span><span style="font-size:14px; font-weight:600;">${label}</span></span><span style="color:var(--paperDim); display:flex;">${icon('chevronR',14)}</span></span>
+          <span class="mono" style="font-size:18px; font-weight:600; color:${valueColor};">${value}</span>
+          <span style="font-size:12px; color:var(--paperDim);">${sub}</span>
+        </button>`;
+      const est = usingEstimate ? 'estimé' : 'sur le mois';
+      const savedLabel = savedThisMonth>=0 ? (stats.isFuture || stats.plannedSaving>0 ? 'Épargne' : 'Épargné') : 'Repris';
+      const rows = started.concat(untouched);
+      return `<div class="home-wrap" style="display:flex; flex-direction:column; gap:10px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+        ${renderExportReminder()}${renderDay5()}${renderPlannedDue()}
+        ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45; margin:0;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
+        <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; gap:10px;">
+          <div class="card home-balance" style="padding:14px 16px; margin:0;">
+            <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
+              <div class="section-title" style="font-size:16px; margin:0; white-space:nowrap;">${showToday ? 'Aujourd’hui' : 'Fin de mois'}</div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <div class="mono home-end" style="font-size:${Math.abs(shown)>=10000 ? 26 : 32}px; font-weight:600; letter-spacing:-.5px; white-space:nowrap; min-width:0; color:${shown<0?'var(--coral)':'var(--paper)'};">${shown<0?'−':''}${fmt2(Math.abs(shown))}</div>
+              <div class="bal-actions" style="display:flex; gap:8px; flex-shrink:0;">
+                <button data-open="addTx" data-tx-type="expense" style="background:var(--coral); color:var(--ink); font-weight:800; font-size:20px; width:40px; height:40px; border-radius:12px; border:none;" aria-label="Ajouter une dépense">−</button>
+                <button data-open="addTx" data-tx-type="income" style="background:var(--sage); color:var(--ink); font-weight:800; font-size:20px; width:40px; height:40px; border-radius:12px; border:none;" aria-label="Ajouter un revenu">+</button>
+              </div>
+            </div>
+            ${(()=>{ const cushion = (state.data.caTracker && state.data.caTracker.communCushion) ?? 500; const warn = endShown < 0 || (hasCaActivity() && endShown < cushion);
+              return (showToday || warn) ? `<div class="bear-line" style="font-size:12px; color:${!showToday && endShown < 0 ? 'var(--coral)' : 'var(--paperDim)'}; margin-top:6px;">${showToday ? `Fin de mois estimée : ${fmt0(endShown)} · touche pour revenir` : bearLineFromEnd(endShown, monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()))}</div>` : ''; })()}
 
-    ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
-
-    ${env.rows.length ? `
-    <div class="card env-card" data-envelopes>
-      <div class="env-head"><div class="section-title" style="margin:0; font-size:15px;">Mes enveloppes</div><div class="env-head-right"><div class="section-title env-head-left" data-env-head-left style="margin:0; font-size:15px;">Reste</div></div></div>
-      ${started.concat(untouched).map(r=>{
-        const pct = Math.min(100, Math.round(r.spent/r.limit*100));
-        const bar = r.over>0 ? 'var(--coral)' : r.color;
-        return `
-        <div class="env-item">
-          <div class="env-row">
-            <button class="env-main" data-quick-tx-cat="${r.id}" data-quick-tx-type="expense">
-              <div class="env-name"><span class="env-dot" style="background:${r.color};"></span><span style="overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span></div>
-              <div class="env-track"><div class="catbar-fill" style="width:${pct}%; background:${bar};"></div></div>
-            </button>
-            <button class="env-toggle" data-quick-tx-cat="${r.id}" data-quick-tx-type="expense" aria-label="Ajouter une dépense ${escapeHtml(r.label)}">
-              <span data-env-left class="mono env-left" style="color:${r.over>0?'var(--coral)':(r.left>0?'var(--mint)':'var(--paperDim)')};">${r.over>0 ? `−${fmt0(r.over)}` : fmt0(r.left)}</span>
-            </button>
           </div>
-        </div>`;
-      }).join('')}
-      <button class="env-more" data-goto-budgets="1" style="display:none; background:none; border:none; color:var(--gold); font-size:12px; font-weight:600; padding:6px 0 4px;"></button>
-    </div>` : ''}
-
-    <div class="card">
-      <div class="section-title" data-bref-title="1" style="margin:0 0 10px; font-size:15px;">Le mois en bref</div>
-      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
-        ${[['Revenus', income, 'var(--sage)'], ['Dépenses', expense, 'var(--coral)'], [savedThisMonth>=0 ? (stats.isFuture || stats.plannedSaving>0 ? 'Épargne prévue' : 'Épargné') : 'Repris', Math.abs(savedThisMonth), 'var(--gold)']].map(([l,v,c,sub])=>`
-          <div style="background:var(--surfaceHi); border-radius:12px; padding:10px; min-width:0;"><div style="font-size:11.5px; color:var(--paperDim);">${l}</div><div class="mono" style="font-size:14px; font-weight:600; margin-top:3px; color:${c};">${fmt0(v)}</div>${sub ? `<div style="font-size:10.5px; color:var(--paperDim); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sub}</div>` : ''}</div>`).join('')}
-      </div>
-    </div>
-
+          <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
+            ${(()=>{ const mf = monthFigures(state.viewY, state.viewM); const bt = balanceToday(); return `
+            ${tile('transactions','Aujourd’hui','var(--mint)', `${bt<0?'−':''}${fmt2(Math.abs(bt))}`, bt<0?'var(--coral)':'var(--paper)', 'solde du compte')}
+            ${tile('upcoming','À venir','var(--gold)', mf.upCount ? `${mf.upNet>=0?'+':'−'}${fmt2(Math.abs(mf.upNet))}` : '—', 'var(--paper)', `${mf.upCount} prévue${mf.upCount>1?'s':''} + enveloppes`)}
+            ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', 'ce mois · estimé')}
+            ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
+          </div>
+          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:1; min-height:0; display:flex; flex-direction:column;">
+            <div class="row" style="margin:0 0 4px; align-items:baseline;"><div class="section-title" style="font-size:16px; margin:0;">Mes enveloppes</div><span data-env-head-left style="font-size:12px; color:var(--paperDim);">Reste</span></div>
+            <div class="env-scroll" style="flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain;">
+              ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
+                <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
+                <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
+                <span data-env-left class="mono" style="font-size:14px; font-weight:600; color:${lft<0?'var(--coral)':'var(--paper)'};">${lft<0?'−':''}${fmt2(Math.abs(lft))}</span>
+              </button>`; }).join('')}
+            </div>
+          </div>` : ''}
+        </div>
+      </div>`;
+    })()}
 
     ${false && goals.length && state.data.dashboardSettings.showGoals ? `
     <div class="card">
@@ -3462,6 +3480,18 @@ function txRow(t, delBtn){
 }
 
 /* ---------------- Transactions ---------------- */
+// Chiffres du mois partages par l'accueil et Transactions (memes noms = memes chiffres) :
+// revenus / depenses deja passes, net a venir (prevus + reste des enveloppes), gagne estime du mois.
+function monthFigures(y, m){
+  const endToday = new Date(); endToday.setHours(23,59,59,999);
+  const monthReal = visibleTransactions().filter(t => sameMonth(t.date, y, m));
+  const done = monthReal.filter(t=> new Date(t.date) <= endToday);
+  const up = [...monthReal.filter(t=> new Date(t.date) > endToday), ...recurringPreviewForMonth(y, m)];
+  const sumOf = (arr, type)=> arr.filter(t=>t.type===type && isRealIncExp(t)).reduce((a,t)=>a+t.amount,0);
+  const inDone = sumOf(done,'income'), outDone = sumOf(done,'expense');
+  const upNet = sumOf(up,'income') - sumOf(up,'expense') - envelopeRestForMonth(y, m);
+  return { inDone, outDone, upNet, upCount: up.length, gain: inDone - outDone + upNet };
+}
 function renderTransactions(){
   const q = state.txQuery.trim().toLowerCase();
   const todayStart = new Date(); todayStart.setHours(0,0,0,0);
@@ -5088,6 +5118,12 @@ function bindEvents(){
   // Boutons de liste : ouvrent la liste filtree ; re-toucher le bouton actif la referme.
   app.querySelectorAll('[data-close-panel]').forEach(el=>el.addEventListener('click', (e)=>{ if(e.target===el) closePanel(el.dataset.closePanel); }));
   app.querySelectorAll('[data-close-x-panel]').forEach(el=>el.addEventListener('click', ()=>closePanel(el.dataset.closeXPanel)));
+  app.querySelectorAll('[data-home-go]').forEach(el=>el.addEventListener('click', ()=>{
+    const g = el.dataset.homeGo;
+    if(g==='upcoming') setState({ tab:'transactions', txListOpen:true, txFilter:'all', hidePastTx:true });
+    else if(g==='trend') setState({ tab:'transactions', txTrendOpen:true });
+    else setState({ tab:g });
+  }));
   app.querySelectorAll('[data-txtrend]').forEach(el=>el.addEventListener('click', ()=> setState({ txTrendOpen:true })));
   app.querySelectorAll('[data-txlist]').forEach(el=>el.addEventListener('click', ()=>{
     const id = el.dataset.txlist;

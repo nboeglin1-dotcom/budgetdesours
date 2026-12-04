@@ -213,19 +213,21 @@ test('B8 Ours de l’accueil : humeur selon la fin de mois et le coussin, avec u
   } finally { await app.close(); }
 });
 
-test('B9 Accueil : toucher la fin de mois affiche le solde d’aujourd’hui, puis revient', async () => {
+test('B9 Accueil : la case Aujourd’hui donne le solde du jour, la carte la fin de mois (plus de bascule au toucher)', async () => {
   const app = await openApp({ now:'2026-11-24T12:00:00+01:00', data: baseData({ budgets:{ alimentation:300 }, lastRolloverCheck:'2026-10',
     transactions:[tx({ type:'income', amount:1000, category:'salaire', date:D('2026-11-02') }), tx({ amount:100, category:'alimentation', date:D('2026-11-03') })] }) });
   const { page, errors } = app;
   try{
-    const txt = () => page.evaluate(() => document.querySelector('.card').innerText.replace(/\s+/g,' '));
-    assert.match(await txt(), /Fin de mois · estimé/);
-    await page.click('[data-toggle-baltoday]'); await page.waitForTimeout(800);
-    let t = await txt();
-    assert.match(t, /Solde · aujourd'hui 900\s€/);                      // 1 000 − 100
-    assert.match(t, /Fin de mois estimée : 700\s€/);                    // − 200 restant dans l'enveloppe
-    await page.click('[data-toggle-baltoday]'); await page.waitForTimeout(800);
-    assert.match(await txt(), /Fin de mois · estimé 700\s€/);
+    assert.equal(await page.$('[data-toggle-baltoday]'), null);
+    assert.match(await page.textContent('.home-balance'), /Fin de mois\s*700,00\s€/);   // − 200 restant dans l'enveloppe
+    assert.match(await page.textContent('[data-home-go="transactions"]'), /Aujourd’hui\s*900,00\s€\s*solde du compte/);   // 1 000 − 100
+    // mêmes chiffres que Transactions (mêmes noms = mêmes chiffres)
+    const home = await page.$$eval('.home-tile .mono', els => els.map(e => e.textContent));
+    await page.click('.tabbar [data-tab="transactions"]');
+    const tx = await page.$$eval('.tx-tile .mono', els => els.map(e => e.textContent));
+    assert.equal(home[1], tx[2]);                                             // À venir
+    assert.equal(home[2], tx[3]);                                             // Gagné
+    assert.match(await page.textContent('.tx-summary-card'), new RegExp(home[0].replace(/\s/g,'\\s')));   // Aujourd'hui = Solde à ce jour
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
@@ -237,20 +239,21 @@ test('B10 Ours sans activité suivie (budget d’un enfant) : pas de coussin, il
     const r = await page.evaluate(() => [-20, 60, 250].map(e => [bearMoodFromEnd(e), bearLineFromEnd(e, false)]));
     assert.deepEqual(r.map(x=>x[0]), ['worried','content','happy']);
     assert.match(r[1][1], /Dans le vert : \+60\s€ de marge/);
-    assert.doesNotMatch(await page.textContent('.bear-line'), /coussin/);
+    assert.equal(await page.$('.bear-line'), null);                     // dans le vert : pas de phrase qui répète le chiffre (04/12/2026)
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
 
-test('B11 Accueil : sur un écran court, les cartes se resserrent pour que « Le mois en bref » tienne au-dessus des onglets', async () => {
+test('B11 Accueil : la page tient au-dessus des onglets sur tout écran, les enveloppes défilent si besoin', async () => {
   const app = await openApp({ now:'2026-11-24T12:00:00+01:00', data: baseData({ budgets:{ alimentation:600, loisirs:150, transport:100, sante:100, shopping:100, autres_d:150 }, lastRolloverCheck:'2026-10',
     transactions:[tx({ type:'income', amount:2000, category:'salaire', date:D('2026-11-02') }), tx({ amount:100, category:'alimentation', date:D('2026-11-03') })] }) });
   const { page, errors } = app;
   try{
     for(const h of [932, 800, 740]){
       await page.setViewportSize({ width:430, height:h }); await page.evaluate(() => rerender()); await page.waitForTimeout(150);
-      const r = await page.evaluate(() => { const c = document.querySelector('[data-bref-title]').closest('.card'); return { bottom: c.getBoundingClientRect().bottom, top: document.querySelector('.tabbar').getBoundingClientRect().top, cls: document.querySelector('#app .page').className }; });
+      const r = await page.evaluate(() => { const sc = document.querySelector('[data-envelopes] .env-scroll'); return { bottom: sc.getBoundingClientRect().bottom, top: document.querySelector('.tabbar').getBoundingClientRect().top, rows: sc.querySelectorAll('[data-env-pad]').length, sy: (window.scrollTo(0,300), window.scrollY) }; });
       assert.ok(r.bottom <= r.top, `${h} : ${JSON.stringify(r)}`);
+      assert.equal(r.rows, 6); assert.equal(r.sy, 0);
     }
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
@@ -265,7 +268,7 @@ test('B12 Pages fixes : aucun onglet ne défile, tout tient au-dessus de la barr
     await page.setViewportSize({ width:430, height:840 });
     for(const tab of ['dashboard','transactions','budgets','goals']){
       await page.click(`.tabbar [data-tab="${tab}"]`); await page.evaluate(() => rerender()); await page.waitForTimeout(120);
-      const r = await page.evaluate(() => { const cards = [...document.querySelectorAll('#app .page > .card, #app .page > .env-page')]; const last = cards[cards.length-1];
+      const r = await page.evaluate(() => { const cards = [...document.querySelectorAll('#app .page > .card, #app .page > .env-page, #app .page > .home-wrap')]; const last = cards[cards.length-1];
         window.scrollTo(0, 500);
         return { ov: getComputedStyle(document.body).overflowY, sy: window.scrollY, bottom: last.getBoundingClientRect().bottom, tab: document.querySelector('.tabbar').getBoundingClientRect().top }; });
       assert.equal(r.ov, 'hidden', tab);

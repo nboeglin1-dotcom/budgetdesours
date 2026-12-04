@@ -1193,7 +1193,7 @@ test.describe('Nouvelle page d’accueil', () => {
         const s = computeMonthStats(); const env = envelopeStatus(2026, 10);
         const app = document.getElementById('app').innerHTML;
         return { bal:s.bal, after:s.balAfterEnv, rem:env.remaining, tr:env.rows.find(x=>x.id==='transport'),
-          hasReste: app.includes('Fin de mois') && !!document.getElementById('balanceNum') && !app.includes('Reste estimé'), hasAfter: !document.querySelector('[data-after-env]'),
+          hasReste: app.includes('Fin de mois') && !!document.querySelector('.home-end') && !app.includes('Reste estimé'), hasAfter: !document.querySelector('[data-after-env]'),
           envCard: !!document.querySelector('[data-envelopes]'), goal: !app.includes('Objectif test') };   // carte objectifs masquée par défaut (24/11/2026)
       });
       assert.equal(r.tr.spent, 100);
@@ -1209,19 +1209,17 @@ test.describe('Nouvelle page d’accueil', () => {
       const r = await page.evaluate(() => {
         const s = computeMonthStats(); const f = computeForecast();
         return { after: s.balAfterEnv, shown: displayedEndOfMonth(f, state.viewY, state.viewM),
-          txt: document.getElementById('balanceNum').textContent };
+          txt: document.querySelector('.home-end').textContent };
       });
       assert.ok(Math.abs(r.shown - r.after) < 0.01);
-      await page.waitForTimeout(1200);
-      const txt = await page.evaluate(() => document.getElementById('balanceNum').textContent);
-      assert.equal(txt.replace(/\D/g,''), String(Math.round(Math.abs(r.after))));
+      assert.equal(r.txt.replace(/\D/g,''), String(Math.round(Math.abs(r.after)*100)));   // au centime, sans animation (04/12/2026)
       assert.deepEqual(errors, []);
     }));
 
   test('A1 ter Mes enveloppes : le reste de chaque enveloppe est le montant mis en avant', () =>
     withApp({ now:NOW, data: data() }, async ({ page }) => {
       const vals = await page.$$eval('[data-envelopes] [data-env-left]', els => els.map(e => e.textContent.replace(/\s/g,'')));
-      assert.ok(vals.includes('−20€'), vals.join('|'));
+      assert.ok(vals.includes('−20,00€'), vals.join('|'));
     }));
 
   test('A1 quater Mes enveloppes : seulement le nom et le reste de chaque enveloppe (ni total, ni libellés, ni dépensé / limite)', () =>
@@ -1243,8 +1241,8 @@ test.describe('Nouvelle page d’accueil', () => {
     withApp({ now:NOW, data: data() }, async ({ page, errors }) => {
       assert.equal(await page.$$eval('[data-envelopes] .env-chev', els => els.length), 0);
       assert.equal(await page.$$eval('[data-env-toggle]', els => els.length), 0);
-      await page.evaluate(() => document.querySelector('[data-envelopes] .env-toggle[data-quick-tx-cat="transport"]').click());
-      assert.equal(await page.evaluate(() => !!state.quickTxOpen), true);
+      await page.evaluate(() => document.querySelector('[data-envelopes] [data-env-pad="transport"]').click());   // pavé, comme l'onglet Enveloppes
+      assert.equal(await page.evaluate(() => !!state.envPadOpen), true);
       assert.deepEqual(errors, []);
     }));
 
