@@ -18,10 +18,10 @@ test('G1 Cartes d’épargne : total, virements auto par mois, sans ajout ni ret
   try{
     await page.click('[data-tab="goals"]');
     const total = await page.textContent('.goals-total-card');
-    assert.match(total, /Auto \/ mois\s*500\s€/);
-    assert.match(total, /Dans les temps · \+1\s250\s€/);
-    assert.match(total, /Échéance juil\. 2027/);   // 1 250 + 8 virements de 500
+    assert.match(total, /Auto \/ mois\s*500,00\s€/);
+    assert.match(total, /Dans les temps · \+1\s250\s€ · juil\. 2027/);   // 1 250 + 8 virements de 500
     assert.match(total, /Atteint/);
+    await page.$eval('.obj-list [data-objpanel="goals"]', b => b.click());   // une ligne ouvre le détail des objectifs
     // Plus d'ajout ni de retrait sur les cartes : ça passe par les boutons − / + de l'accueil.
     assert.equal(await page.$('#goalAmount-g1'), null);
     assert.equal(await page.$('[data-contribute="g1"]'), null);
@@ -33,7 +33,7 @@ test('G1 Cartes d’épargne : total, virements auto par mois, sans ajout ni ret
   } finally { await app.close(); }
 });
 
-test('G2 Objectifs : les boutons du bas ouvrent Chiffre d’aff. / Virements / Objectifs dans une feuille par-dessus la carte', async () => {
+test('G2 Objectifs : Détails, les cases et les lignes ouvrent Chiffre d’aff. / Virements / Objectifs dans une feuille par-dessus', async () => {
   const app = await openApp({ now:'2026-11-22T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: baseData({
     caTracker:{ months:{ '2026-11':4000 }, shineMonths:{ '2026-12':{ amount:1600, after:false, date:'2026-11-21' } } },
     goals:[{ id:'g1', name:'Pérou', target:10000, current:1500, color:'#6FA287', accountId:'main' }] }) });
@@ -44,7 +44,7 @@ test('G2 Objectifs : les boutons du bas ouvrent Chiffre d’aff. / Virements / O
     assert.match(card, /Chiffre d'affaires/);
     assert.match(card, /Pérou/);
     for(const sel of ['.ca-card', '.ca-shine-card', '.goal-card']) assert.equal(await page.$(sel), null);
-    await page.click('[data-objpanel="ca"]');                         // feuille par-dessus la carte
+    await page.click('.obj-top [data-objpanel="ca"]');                // « Détails » : feuille par-dessus la page
     assert.ok(await page.$('.panel-sheet .ca-card #caInput'));
     assert.equal(await page.$('[data-toggle-shineplan]'), null);
     await page.click('.panel-sheet [data-objpanel="virements"]');     // une partie à la fois
@@ -80,15 +80,14 @@ test('G4 Prévision : versements prévus comptés, retard en €/mois, surplus d
     await page.click('[data-tab="goals"]');
     // 1 515 + 8 × 500 (déc. → juil.) = 5 515 → manque 4 485 sur 9 mois ≈ 500 €/mois
     let card = await page.textContent('.goals-total-card');
-    assert.match(card, /Manque 4\s485\s€/);
-    assert.match(card, /Échéance août 2027 · \+500\s€\/mois pour y arriver/);
+    assert.match(card, /Manque 4\s485\s€ · \+500\s€\/mois/);
     // Surplus du 5 = fin de décembre estimée (virement Shine compris) − coussin du commun (500 €)
-    assert.match(card, /Atteint · \+2\s820\s€/);
+    assert.match(card, /atteint · \+2\s820\s€/);
     const commun = await page.evaluate(() => shineTransferPlan(2026, 11).commun);
     const endDec = await page.evaluate(() => displayedEndOfMonth(computeForecast(), 2026, 11));
     const fr = n => new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, '\\s');
     const sp = Math.max(0, Math.floor((endDec - 500) / 10) * 10);
-    assert.match(card, sp >= 10 ? new RegExp(`Surplus du 5\\s*≈ ${fr(sp)}\\s€`) : /Surplus du 5\s*—/);
+    assert.match(card, sp >= 10 ? new RegExp(`Virements du 5\\s*≈ ${fr(sp)},00\\s€\\s*surplus à verser`) : /Virements du 5\s*—\s*pas de surplus/);
     await page.evaluate(() => setState({ goalDeadlineModalId:'g1' }));
     await page.fill('#goalPlanLabel', '13e mois');
     await page.fill('#goalPlanAmount', '800');
@@ -153,7 +152,7 @@ test('G6 Liste « Le 5 » sur l’accueil : virements du mois, surplus au-dessus
     assert.equal(await page.$('.day5-banner'), null);
     // Objectifs (novembre) : le surplus du 5 déc. apparaît comme versé
     await page.evaluate(() => setState({ toast:null, tab:'goals', viewY:2026, viewM:10 }));
-    assert.match(await page.textContent('.surplus-box'), /Surplus versé\s*250\s€/);
+    assert.match(await page.textContent('.surplus-box'), /Surplus versé\s*250,00\s€/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
