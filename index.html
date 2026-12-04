@@ -3650,7 +3650,7 @@ function renderBudgets(){
       const left = totalLimit - totalSpent;
       const envIds = new Set(allExpenseCats.map(c=>c.id));
       const recent = tx.filter(t=>t.type==='expense' && envIds.has(t.category) && !isTxStrictlyRecurring(t))
-        .sort((a,b)=> new Date(b.date) - new Date(a.date)).slice(0, 3);
+        .sort((a,b)=> new Date(b.date) - new Date(a.date)).slice(0, 4);
       const iconBtn = 'display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:36px; height:36px; padding:0 9px; border-radius:10px; background:none; border:1px solid var(--line); color:var(--paperDim); font-size:12px;';
       const fmtD = d => new Date(d).toLocaleDateString('fr-FR',{day:'numeric', month:'short'});
       return `<div class="env-page" style="display:flex; flex-direction:column; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - 212px - env(safe-area-inset-bottom)); min-height:430px; margin-bottom:14px;">
@@ -3695,9 +3695,6 @@ function renderBudgets(){
               <span class="mono" style="font-size:14px; font-weight:600;">−${fmt2(t.amount)}</span>
             </button>`; }).join('')
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
-        </div>
-        <div class="filter-pills tx-listbtns" style="background:var(--surfaceHi); width:100%; flex-shrink:0;">
-          ${[['all','Toutes'],['watch','À surveiller'],['over','Dépassées']].map(([id,l])=>`<button data-envlist="${id}">${l}</button>`).join('')}
         </div>` : ''}
       </div>`;
     })()}
