@@ -25,8 +25,8 @@ test('B1 Budgets : total avec tuiles, limite modifiable, détail, sans bouton D�
     assert.equal(await page.$$eval('.env-page [data-envlist]', els => els.map(e => e.textContent.trim()).join('|')), 'Régler');   // filtres seulement dans la feuille « Régler »
     const tiles = await page.$$eval('.env-tile', els => els.map(e => e.textContent.replace(/\s+/g,' ')));
     assert.equal(tiles.length, 2);
-    assert.ok(tiles.some(t => /Loisirs −30,00\s€ dépassé · limite 100\s€/.test(t)));
-    assert.ok(tiles.some(t => /Alimentation 180,00\s€ 120\s€ dépensés · limite 300\s€/.test(t)));
+    assert.ok(tiles.some(t => /Loisirs −30,00\s€ 130\s€ sur 100\s€/.test(t)));
+    assert.ok(tiles.some(t => /Alimentation 180,00\s€ 120\s€ sur 300\s€/.test(t)));
     assert.equal(await page.$('.budget-card'), null);                 // détail replié par défaut
     await page.click('[data-envlist="all"]');
     const cards = await page.$$eval('.budget-card', els => els.map(e => e.textContent));
