@@ -21,6 +21,8 @@ test('B1 Budgets : total avec tuiles, limite modifiable, détail, sans bouton D�
     const total = await page.textContent('.budgets-total-card');
     assert.match(total, /Reste à dépenser[\s\S]*150,00\s€/);
     assert.match(total, /sur 400,00\s€ · 11 jours restants/);   // 21 → 31 oct.
+    assert.equal(await page.$eval('.env-total-bar .catbar-fill', e => e.style.width), '63%');   // 250 / 400
+    assert.equal(await page.$$eval('.env-page [data-envlist]', els => els.map(e => e.textContent.trim()).join('|')), 'Régler|Toutes|À surveiller|Dépassées');
     const tiles = await page.$$eval('.env-tile', els => els.map(e => e.textContent.replace(/\s+/g,' ')));
     assert.equal(tiles.length, 2);
     assert.ok(tiles.some(t => /Loisirs −30,00\s€ dépassé · limite 100\s€/.test(t)));
@@ -99,7 +101,7 @@ test('B3 Nouvelle catégorie avec une limite : elle devient tout de suite une en
   } finally { await app.close(); }
 });
 
-test('B4 Bouton + flottant : nouvelle transaction dans Transactions, nouvelle catégorie dans Enveloppes, aucun dans Objectifs', async () => {
+test('B4 Bouton + flottant dans Transactions seulement ; nouvelle enveloppe depuis « Régler »', async () => {
   const app = await openApp({ now:'2026-11-22T10:00:00+01:00', data: baseData({ budgets:{ alimentation:600 }, lastRolloverCheck:'2026-10' }) });
   const { page, errors } = app;
   try{
@@ -108,7 +110,9 @@ test('B4 Bouton + flottant : nouvelle transaction dans Transactions, nouvelle ca
     assert.equal(await page.evaluate(() => state.modal), 'addTx');
     await page.evaluate(() => { state.modal = null; rerender(); });
     await page.click('.tabbar [data-tab="budgets"]');
-    await page.click('.fab-add');
+    assert.equal(await page.$('.fab-add'), null);           // plus de + flottant : la création passe par « Régler »
+    await page.click('.budgets-total-card [data-envlist="all"]');
+    await page.click('.panel-env .env-new-btn');
     assert.equal(await page.evaluate(() => state.categoryModalOpen), true);
     assert.ok(await page.$('#newCatLimit'));               // catégorie de dépense, avec le champ limite
     await page.evaluate(() => { state.categoryModalOpen = false; rerender(); });
