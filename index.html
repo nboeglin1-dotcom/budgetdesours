@@ -367,6 +367,19 @@
   .tabbar button.active svg{filter:drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));}
   .section-title{position:relative;}
   .env-recent > .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
+
+  /* --- Fenetres (feuilles et fenetres de saisie) dans la couleur de l'onglet --- */
+  .modal-sheet{background:radial-gradient(90% 60% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 60%), var(--surface) !important;
+    border-color:color-mix(in srgb, var(--accent) 30%, var(--line)) !important; border-top:2px solid color-mix(in srgb, var(--accent) 70%, transparent) !important;}
+  html[data-scheme="light"] .modal-sheet{background:radial-gradient(90% 60% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 60%), var(--surface) !important;}
+  .modal-title{display:inline-flex; align-items:center; gap:9px;}
+  .modal-title::after{content:''; width:22px; height:4px; border-radius:4px; background:var(--accent); flex-shrink:0;}
+  .btn-primary{background:var(--accent) !important; color:var(--ink) !important; box-shadow:0 4px 14px -4px color-mix(in srgb, var(--accent) 60%, transparent);}
+  .modal-sheet .field-input:focus, .modal-sheet input:focus, .modal-sheet select:focus, .modal-sheet textarea:focus{outline:none; border-color:var(--accent) !important; box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);}
+  .modal-sheet .seg button.active, .modal-sheet .chip.active{border-color:var(--accent);}
+  .submit-btn, .tx-listbtns button.active, .freq-row button.active, .toggle-switch.on, .budget-limit-edit button, .goal-form button.add{background:var(--accent) !important; border-color:var(--accent) !important; color:var(--ink) !important;}
+  .submit-btn{box-shadow:0 4px 14px -4px color-mix(in srgb, var(--accent) 60%, transparent);}
+  .add-menu{border-top:2px solid color-mix(in srgb, var(--accent) 70%, transparent);}
 </style>
 </head>
 <body>
@@ -4797,7 +4810,7 @@ function renderAddTxModal(){
           return `<div style="display:flex; gap:8px; margin-top:8px; margin-bottom:2px;">
             ${opts.map(o=>{
               const active = txFormState.date===o.iso;
-              return `<button data-tx-date-quick="${o.iso}" style="flex:1; padding:8px 6px; border-radius:10px; border:1px solid ${active?'var(--gold)':'var(--line)'}; background:${active?'rgba(212,169,79,.14)':'var(--surfaceHi)'}; color:${active?'var(--gold)':'var(--paperDim)'}; font-size:12px;">${o.label}</button>`;
+              return `<button data-tx-date-quick="${o.iso}" style="flex:1; padding:8px 6px; border-radius:10px; border:1px solid ${active?'var(--accent)':'var(--line)'}; background:${active?'color-mix(in srgb, var(--accent) 14%, transparent)':'var(--surfaceHi)'}; color:${active?'var(--accent)':'var(--paperDim)'}; font-size:12px;">${o.label}</button>`;
             }).join('')}
           </div>`;
         })()}
