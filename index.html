@@ -6401,7 +6401,30 @@ function bindEvents(){
 // Accueil : « Le mois en bref » doit tenir au-dessus de la barre d'onglets ; sinon on resserre en deux crans.
 // Hauteur visible fiable (au lancement, iOS peut annoncer une hauteur trop grande pendant un instant).
 function viewH(){ return Math.min(window.innerHeight, document.documentElement.clientHeight || 1e9, (window.visualViewport && window.visualViewport.height) || 1e9); }
+// Pages fixes : la liste du bas (Il me reste, Dernières opérations…) ne doit jamais passer sous la barre
+// d'onglets. On re-mesure l'en-tete et la barre (sur iPhone, les zones de l'encoche arrivent apres le
+// premier rendu), puis, si la liste depasse encore (bandeau Sauvegarde, « Le 5 »…), on la raccourcit : elle defile.
+function fitScrollLists(){
+  const h = document.documentElement;
+  const headerEl = document.querySelector('#app .header'), tb = document.querySelector('.tabbar');
+  if(headerEl) h.style.setProperty('--header-h', headerEl.offsetHeight + 'px');
+  if(tb) h.style.setProperty('--tabbar-h', tb.offsetHeight + 'px');
+  if(!tb) return;
+  const limit = tb.getBoundingClientRect().top - 16;
+  const page = document.querySelector('#app .page');
+  if(!page) return;
+  // La page fixe (Accueil : .home-wrap ; autres onglets : .env-page) a une hauteur calculee ; si elle
+  // finit sous la barre, on la raccourcit d'autant et la liste du bas se met a defiler.
+  const wrap = page.querySelector(':scope > .home-wrap, :scope > .env-page');
+  if(!wrap) return;
+  if(wrap.dataset.h0 === undefined) wrap.dataset.h0 = wrap.style.height;
+  wrap.style.height = wrap.dataset.h0;
+  const over = wrap.getBoundingClientRect().bottom - limit;
+  if(over > 0) wrap.style.height = Math.max(300, wrap.getBoundingClientRect().height - over) + 'px';
+  wrap.style.minHeight = over > 0 ? '0' : '';
+}
 function fitDashboard(){
+  fitScrollLists();
   const page = document.querySelector('#app .page');
   if(!page || state.tab !== 'dashboard') return;
   page.classList.remove('dash-tight', 'dash-tighter');
