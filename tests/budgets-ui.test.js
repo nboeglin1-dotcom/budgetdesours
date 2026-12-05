@@ -433,7 +433,7 @@ test('B18 Accueil avec activité : cases Prélèvement (prochaine sortie) et Pou
     const end = await page.evaluate(() => displayedEndOfMonth(computeForecast(), state.viewY, state.viewM));
     const amt = Math.max(0, Math.floor((end - 500) / 10) * 10);
     const fr = n => new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2}).format(n).replace(/\s/g,'\\s');
-    assert.match(await page.textContent('.home-tile[data-home-go="goals"]'), new RegExp(`Pour le Pérou\\s*≈ ${fr(amt)}\\s€\\s*fin de mois − 500\\s€`));
+    assert.match(await page.textContent('.home-tile[data-home-go="goals"]'), new RegExp(`Pour le Pérou\\s*${fr(amt)}\\s€\\s*à virer le 5`));   // même montant que le virement du 5 (05/12/2026)
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });

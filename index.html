@@ -326,6 +326,10 @@
   .freq-row{display:flex; gap:6px; margin-bottom:14px;}
   .freq-row button{flex:1; padding:9px 4px; border-radius:10px; background:var(--surfaceHi); border:1px solid var(--line); font-size:11.5px; color:var(--paperDim); font-weight:500;}
   .freq-row button.active{background:var(--gold); color:var(--ink); border-color:var(--gold);}
+  .home-compact .home-tile{padding:9px 12px !important; gap:4px !important;}
+  .home-compact .home-tile > span:last-child{display:none;}
+  .home-compact .env-page{gap:10px !important;}
+  .env-scroll.can-scroll{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent); mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent);}
 </style>
 </head>
 <body>
@@ -3173,7 +3177,7 @@ function renderDashboard(){
       return `<div class="home-wrap" style="display:flex; flex-direction:column; gap:10px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         ${renderExportReminder()}${renderDay5()}${renderPlannedDue()}
         ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45; margin:0;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
-        <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+        <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; gap:14px;">
           <div class="card home-balance" style="padding:14px 16px; margin:0;">
           <div style="display:flex; align-items:center; gap:12px;">
            <div style="flex:1; min-width:0;">
@@ -3189,8 +3193,11 @@ function renderDashboard(){
              <button data-open="addTx" data-tx-type="income" style="background:var(--sage); color:var(--ink); font-weight:800; font-size:26px; width:52px; height:52px; border-radius:14px; border:none;" aria-label="Ajouter un revenu">+</button>
            </div>
           </div>
-          <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(ratio*100)}%; background:${ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--mint)'};"></div></div>
-          <div class="home-sub" style="font-size:12px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${fmt0(expense)} prévus sur ${fmt0(income)}${(hasCaActivity() || endShown < 0) ? ` · <span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'inherit'};">${bearLineFromEnd(endShown, monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()))}</span>` : ''}</div>
+          ${(()=>{ const eL = env.rows.reduce((a,r)=>a+r.limit,0), eS = env.rows.reduce((a,r)=>a+r.spent,0); const er = eL>0 ? Math.min(1, eS/eL) : 0;
+            const cushion = (state.data.caTracker && state.data.caTracker.communCushion) ?? 500; const warn = endShown < 0 || (hasCaActivity() && endShown < cushion);
+            const past = monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth());
+            return `<div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(er*100)}%; background:${eS>eL?'var(--coral)':er>0.8?'var(--gold)':'var(--mint)'};"></div></div>
+          <div class="home-sub" style="font-size:12px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${warn ? `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, past)}</span>` : eL>0 ? `Enveloppes : ${fmt0(eS)} sur ${fmt0(eL)}` : 'Aucune enveloppe ce mois-ci'}</div>`; })()}
 
           </div>
           <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
@@ -3211,14 +3218,14 @@ function renderDashboard(){
               const perou = (state.data.goals||[]).find(g=>/p[ée]rou/i.test(g.name||''));
               return `
             ${tile('upcoming','Prélèvement','var(--coral)', next ? `−${fmt2(next.amount)}` : '—', 'var(--paper)', next ? `${escapeHtml(next.note || catInfo(next.category).label)} · ${new Date(next.date).toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : 'rien de prévu')}
-            ${tile('goals', perou ? 'Pour le Pérou' : 'Surplus', 'var(--teal)', perouAmt >= 10 ? '≈ ' + fmt2(perouAmt) : '—', perouAmt >= 10 ? 'var(--sage)' : 'var(--paper)', `fin de mois − ${fmt0(cushion)}`)}`; })() : `
+            ${tile('goals', perou ? 'Pour le Pérou' : 'Surplus', 'var(--teal)', perouAmt >= 10 ? fmt2(perouAmt) : '—', perouAmt >= 10 ? 'var(--sage)' : 'var(--paper)', perouAmt >= 10 ? 'à virer le 5' : `sous ${fmt0(cushion)} de coussin`)}`; })() : `
             ${tile('upcoming','À venir','var(--gold)', mf.upCount ? `${mf.upNet>=0?'+':'−'}${fmt2(Math.abs(mf.upNet))}` : '—', 'var(--paper)', `${mf.upCount} prévue${mf.upCount>1?'s':''} + enveloppes`)}
             ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}`}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
           </div>
-          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
-            <div class="row" style="margin:0 0 18px; align-items:baseline;"><div class="section-title" style="font-size:16px; margin:0;">Il me reste</div></div>
-            <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
+          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:1 1 auto; min-height:0; display:flex; flex-direction:column; margin-top:6px;">
+            <div class="row" style="margin:0 0 10px; align-items:baseline;"><div class="section-title" style="font-size:16px; margin:0;">Il me reste</div></div>
+            <div class="env-scroll" style="flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain;">
               ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
                 <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
                 <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
@@ -6422,6 +6429,18 @@ function fitScrollLists(){
   const over = wrap.getBoundingClientRect().bottom - limit;
   if(over > 0) wrap.style.height = Math.max(300, wrap.getBoundingClientRect().height - over) + 'px';
   wrap.style.minHeight = over > 0 ? '0' : '';
+  // Accueil avec les bandeaux sur un petit ecran : si « Il me reste » n'a plus la place de 2 lignes, on
+  // allege les cases (sans leur sous-titre) pour lui rendre de la place.
+  if(wrap.classList.contains('home-wrap')){
+    wrap.classList.remove('home-compact');
+    const sc = wrap.querySelector('.env-scroll');
+    if(sc && sc.clientHeight < 88 && sc.scrollHeight > sc.clientHeight) wrap.classList.add('home-compact');
+  }
+  // Fondu en bas d'une liste qui defile (indique qu'il y a la suite) ; il disparait arrive en bas.
+  page.querySelectorAll('.env-scroll').forEach(el=>{
+    const upd = () => el.classList.toggle('can-scroll', el.scrollHeight - el.scrollTop - el.clientHeight > 2);
+    upd(); if(!el.__fadeBound){ el.__fadeBound = true; el.addEventListener('scroll', upd, { passive:true }); }
+  });
 }
 function fitDashboard(){
   fitScrollLists();
