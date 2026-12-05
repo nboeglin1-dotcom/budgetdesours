@@ -218,7 +218,7 @@ test('T9 Import du relevé LCL : montants arrondis corrigés, saisies groupées 
   const { page, errors } = app;
   try{
     await page.click('[data-tab="transactions"]');
-    await page.click('[data-open-bankimport]');
+    await page.click('[data-toggle-txmore]'); await page.click('[data-open-bankimport]');
     await page.setInputFiles('#bankImportFile', file);
     await page.waitForSelector('[data-apply-bankimport]');
     const txt = (await page.textContent('.bank-import')).replace(/\s+/g,' ');
@@ -235,7 +235,7 @@ test('T9 Import du relevé LCL : montants arrondis corrigés, saisies groupées 
     assert.deepEqual(r.added, [['Assurance Moyen De Paiement', 4.2, 'autres_d']]);
     assert.equal(r.bal, 243.2);                                                     // = solde de clôture du relevé
     // Ré-import : tout est déjà là
-    await page.click('[data-open-bankimport]');
+    await page.click('[data-toggle-txmore]'); await page.click('[data-open-bankimport]');
     await page.setInputFiles('#bankImportFile', file);
     await page.waitForSelector('.bank-import');
     assert.match((await page.textContent('.bank-import')).replace(/\s+/g,' '), /Tout est déjà importé.*Les 8 opérations/);
@@ -259,7 +259,7 @@ test('T10 Import : salaire versé en avance gardé au 1er (écart expliqué), al
   const { page, errors } = app;
   try{
     await page.click('[data-tab="transactions"]');
-    await page.click('[data-open-bankimport]');
+    await page.click('[data-toggle-txmore]'); await page.click('[data-open-bankimport]');
     await page.setInputFiles('#bankImportFile', file);
     await page.waitForSelector('[data-apply-bankimport]');
     const txt = (await page.textContent('.bank-import')).replace(/\s+/g,' ');

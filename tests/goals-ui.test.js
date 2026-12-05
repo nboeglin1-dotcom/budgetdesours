@@ -18,7 +18,7 @@ test('G1 Cartes d’épargne : total, virements auto par mois, sans ajout ni ret
   try{
     await page.click('[data-tab="goals"]');
     const total = await page.textContent('.goals-total-card');
-    assert.match(total, /Auto \/ mois\s*500,00\s€/);
+    assert.match(total, /Effort en plus\s*0\s€\s*tout est dans les temps/);   // remplace « Auto / mois », en double avec l'accueil (05/12/2026)
     assert.match(total, /Dans les temps · \+1\s250\s€ · juil\. 2027/);   // 1 250 + 8 virements de 500
     assert.match(total, /Atteint/);
     await page.$eval('.obj-list [data-objpanel="goals"]', b => b.click());   // une ligne ouvre le détail des objectifs

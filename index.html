@@ -169,6 +169,7 @@
   .dash-tight .day5-icon{width:32px; height:32px;}
   .nudge-btn{flex-shrink:0; padding:8px 12px; font-size:12px; gap:5px;}
   .nudge-x{flex-shrink:0; width:28px; height:28px; border-radius:50%; border:none; background:none; color:var(--paperDim); display:inline-flex; align-items:center; justify-content:center; margin-left:-4px;}
+  .panel-sheet.panel-txmore{height:auto;}
   .panel-sheet.panel-day5{height:auto; max-height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 8px);}
   .day5-icon{width:38px; height:38px; border-radius:50%; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; color:var(--gold); background:color-mix(in srgb, var(--gold) 18%, transparent);}
   .day5-text{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
@@ -1766,6 +1767,7 @@ function skipPreviewOccurrence(rowId){
 
 /* ---------------- icons ---------------- */
 const ICONS = {
+  more:'<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>',
   dashboard: `<path d="M3 13h8V3H3v10zm10 8h8V11h-8v10zM3 21h8v-6H3v6zM13 3v6h8V3h-8z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/>`,
   swap: `<path d="M7 3v14M7 3l-4 4M7 3l4 4M17 21V7M17 21l4-4M17 21l-4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
   piggy: `<path d="M3 10c0-3.3 3.6-6 8-6 3.2 0 6 1.4 7.3 3.4L21 7v4l-2 1v2c0 1-.7 2-2 2h-1v2H12v-2H9v2H6v-3.2C4.2 14.4 3 12.4 3 10Z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/><circle cx="8" cy="10" r=".9" fill="currentColor"/>`,
@@ -2172,6 +2174,7 @@ function closePanel(key){
   if(key==='tx') setState({ txListOpen:false, txSearchOpen:false, txQuery:'' });
   else if(key==='env') setState({ envListFilter:null, expandedBudgetCat:null });
   else if(key==='day5') setState({ day5Open:false });
+  else if(key==='txmore') setState({ txMoreOpen:false });
   else if(key==='trend') setState({ txTrendOpen:false });
   else if(key==='obj'){ ['caPanel','shinePlan','goalsDetail'].forEach(k=>setUiPref(k, false)); rerender(); }
 }
@@ -2237,7 +2240,7 @@ function renderHeader(){
           </div>
         </div>
         <div style="display:flex; gap:8px;">
-          <button data-open-backup="1" class="btn-ghost${exportReminderMsg() ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>
+          <button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>
           <button data-open-security="1" class="btn-ghost" style="padding:9px; display:flex;" aria-label="Sécurité">${icon('lock',16)}</button>
         </div>
       </div>
@@ -3617,6 +3620,13 @@ function renderTransactions(){
   const opCount = donePart.length + upPart.length;
   const listBtn = (id, label) => `<button data-txlist="${id}" class="${activeBtn===id ? 'active' : ''}">${label}</button>`;
   const iconBtn = 'display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:10px; background:none; border:1px solid var(--line); color:var(--paperDim);';
+  if(state.txMoreOpen){
+    const row = (attr, ic, label, sub) => `<button ${attr} class="add-opt"><span class="add-opt-ic" style="background:var(--surfaceHi); color:var(--paper);">${icon(ic,17)}</span><span class="add-opt-txt"><span class="add-opt-label">${label}</span><span class="add-opt-sub">${sub}</span></span></button>`;
+    setPanel('txmore', 'Outils', '', `<div style="display:flex; flex-direction:column; gap:4px; padding-bottom:6px;">
+      ${row('data-open-bankimport="1"', 'upload', 'Importer le relevé', 'Comparer avec le CSV de la banque')}
+      ${row('data-open-recurmodal="1"', 'repeat', 'Récurrences', `${recurCount} opération${recurCount>1?'s':''} qui reviennent`)}
+    </div>`);
+  }
   // Sans recherche, « À venir » compte aussi le reste probable des enveloppes : Payé + À venir = dépenses
   // du mois, le même chiffre que l'accueil et le graphique.
   const envRest = !q ? envelopeRestForMonth(state.viewY, state.viewM) : 0;
@@ -3651,13 +3661,12 @@ function renderTransactions(){
             <div class="section-title" style="font-size:16px; margin:0;">${filtered ? 'Selon ta recherche' : `Solde ${balCut < endToday ? 'fin de mois' : 'à ce jour'}`}</div>
             <div style="display:flex; gap:6px;">
               <button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn}">${icon('search',14)}</button>
-              <button data-open-bankimport="1" aria-label="Importer le relevé de la banque" style="${iconBtn}">${icon('upload',14)}</button>
-              <button data-open-recurmodal="1" aria-label="Récurrences" style="${iconBtn}">${icon('repeat',14)}</button>
+              <button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="${iconBtn}">${icon('more',16)}</button>
             </div>
           </div>
           ${(()=>{ const big = filtered ? net : balAtDate; return `<div class="mono tx-big" style="font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--paper)'};">${big<0?'−':filtered?'+':''}${fmt2(Math.abs(big))}</div>`; })()}
           <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(ratio*100)}%; background:${ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--mint)'};"></div></div>
-          <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">${fmt0(outDone)} dépensés sur ${fmt0(inDone)} reçus · ${opCount} opérations</div>
+          <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">${opCount} opération${opCount>1?'s':''}${(()=>{ const last = donePart.map(t=>new Date(t.date)).sort((a,b)=>b-a)[0]; return last ? ` · dernière le ${last.toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : ''; })()}${upPart.length ? ` · ${upPart.length} à venir` : ''}</div>
         </div>
         <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
           ${tile('income','Revenus','var(--sage)', fmt2(inDone), 'var(--paper)', `${nIn} ${when}`)}
@@ -4408,8 +4417,13 @@ function renderGoals(){
       const tiles = goals.length || act ? `<div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
           ${act ? surplusTile : ''}
           ${act ? tile('goals', 'Total épargné', 'var(--mint)', fmt2(totalSaved), 'var(--paper)', `sur ${fmt0(totalTarget)}`) : ''}
-          ${tile('goals', 'Auto / mois', 'var(--violet)', perMonth ? fmt2(perMonth) : '—', 'var(--paper)', 'virements auto')}
-          ${tile('goals', 'À l’heure', onTime === goals.length ? 'var(--sage)' : 'var(--coral)', `${onTime} / ${goals.length}`, onTime === goals.length ? 'var(--paper)' : 'var(--coral)', onTime === goals.length ? 'tout est dans les temps' : 'objectifs dans les temps')}
+          ${(()=>{ let more = 0, late = 0;
+            goals.forEach(g=>{ if(g.target>0 && g.current>=g.target) return; const f = goalForecast(g); if(f && f.gap < 0){ more += f.perMonthMore || 0; late++; } });
+            return tile('goals', 'Effort en plus', late ? 'var(--coral)' : 'var(--sage)', late ? `+${fmt0(more)}/mois` : '0 €', late ? 'var(--coral)' : 'var(--paper)', late ? 'pour finir à temps' : 'tout est dans les temps'); })()}
+          ${(()=>{ const now = new Date(); const next = goals.filter(g=>g.deadline && !(g.target>0 && g.current>=g.target) && new Date(g.deadline) >= now).sort((a,b)=>new Date(a.deadline)-new Date(b.deadline))[0];
+            if(!next) return tile('goals', 'Échéance', 'var(--rose)', '—', 'var(--paper)', 'aucune date fixée');
+            const dl = new Date(next.deadline); const mo = (dl.getFullYear()-now.getFullYear())*12 + dl.getMonth()-now.getMonth();
+            return tile('goals', 'Échéance', 'var(--rose)', mo <= 0 ? 'ce mois-ci' : `dans ${mo} mois`, 'var(--paper)', escapeHtml(next.name)); })()}
         </div>` : '';
       const list = goals.length ? `<div class="env-recent obj-list" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Mes objectifs</div>
@@ -5541,7 +5555,8 @@ function bindEvents(){
   app.querySelectorAll('[data-close-x-managecat]').forEach(el=>el.addEventListener('click', ()=>{ state.manageCatOpen=false; rerender(); }));
   app.querySelectorAll('[data-del-cat]').forEach(el=>el.addEventListener('click', ()=>{ state.categoryModalOpen = false; mutateWithUndo('Catégorie supprimée', d=>{ d.customCategories = d.customCategories.filter(c=>c.id!==el.dataset.delCat); }); }));
 
-  app.querySelectorAll('[data-open-recurmodal]').forEach(el=>el.addEventListener('click', ()=>{ state.recurringModalOpen = true; rerender(); }));
+  app.querySelectorAll('[data-toggle-txmore]').forEach(el=>el.addEventListener('click', ()=>setState({ txMoreOpen:true })));
+  app.querySelectorAll('[data-open-recurmodal]').forEach(el=>el.addEventListener('click', ()=>{ state.txMoreOpen = false; state.recurringModalOpen = true; rerender(); }));
   app.querySelectorAll('[data-close-recurmodal]').forEach(el=>el.addEventListener('click', (e)=>{ if(e.target===el){ state.recurringModalOpen=false; rerender(); } }));
   app.querySelectorAll('[data-close-x-recurmodal]').forEach(el=>el.addEventListener('click', ()=>{ state.recurringModalOpen=false; rerender(); }));
   app.querySelectorAll('[data-recur-day]').forEach(el=>el.addEventListener('change', ()=>{
@@ -6098,6 +6113,7 @@ function bindEvents(){
   }
   // Import du releve bancaire
   app.querySelectorAll('[data-open-bankimport]').forEach(el=>el.addEventListener('click', ()=>{
+    state.txMoreOpen = false;
     setState({ bankImport:{ accountId: state.activeAccountFilter || 'main', result:null, fix:{}, add:{}, error:null } });
   }));
   app.querySelectorAll('[data-close-bankimport]').forEach(el=>el.addEventListener('click', (e)=>{ if(e.target===el) setState({ bankImport:null }); }));
