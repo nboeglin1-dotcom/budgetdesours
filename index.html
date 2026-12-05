@@ -2606,7 +2606,12 @@ function renderSecurityModal(){
 function renderSyncSection(){
   const c = syncCfg();
   const ago = iso => { if(!iso) return 'jamais'; const m = Math.round((Date.now() - new Date(iso).getTime())/60000); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m/60)} h` : `il y a ${Math.round(m/1440)} j`; };
-  const field = (id, label, type, ph, val='') => `<label style="display:block; margin-bottom:10px;"><span class="field-label">${label}</span><input id="${id}" type="${type}" class="field-input" style="margin-bottom:0;" placeholder="${ph}" value="${escapeHtml(val)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
+  // La phrase secrete n'est pas un mot de passe : champ texte masque, pour que Safari ne la remplisse pas avec le mot de passe du compte.
+  const field = (id, label, type, ph, val='') => {
+    const secret = type === 'secret';
+    const auto = type === 'password' ? 'current-password' : type === 'email' ? 'username' : 'off';
+    return `<label style="display:block; margin-bottom:10px;"><span class="field-label">${label}</span><input id="${id}" type="${secret ? 'text' : type}" class="field-input" style="margin-bottom:0;${secret ? ' -webkit-text-security:disc;' : ''}" placeholder="${ph}" value="${escapeHtml(val)}" autocomplete="${secret ? 'off' : auto}" ${secret ? 'data-lpignore="true" data-1p-ignore="true" name="phrase-foyer"' : ''} autocapitalize="off" autocorrect="off" spellcheck="false"></label>`;
+  };
   let body;
   if(syncOn()){
     const sec = c.role === 'secondaire';
@@ -2633,7 +2638,7 @@ function renderSyncSection(){
       ${field('syncEmail', 'E-mail du compte', 'email', 'prenom@exemple.fr', v.email || '')}
       ${field('syncPass', 'Mot de passe du compte', 'password', '8 caractères minimum', v.password || '')}
       ${sec ? field('syncCode', 'Code du foyer', 'text', 'affiché sur le téléphone de Nicolas', v.code || '') : ''}
-      ${field('syncPhrase', 'Phrase secrète du foyer', 'password', sec ? 'la même que sur le téléphone de Nicolas' : 'une phrase que vous seuls connaissez', v.phrase || '')}
+      ${field('syncPhrase', 'Phrase secrète du foyer', 'secret', sec ? 'la même que sur le téléphone de Nicolas' : 'une phrase que vous seuls connaissez', v.phrase || '')}
       <div style="font-size:11.5px; color:var(--paperDim); margin:-2px 2px 12px; line-height:1.5;">La phrase secrète chiffre vos données : sans elle, personne ne peut les lire, pas même le service. Notez-la, elle ne peut pas être récupérée.</div>
       ${state.syncError ? `<div style="font-size:12px; color:var(--coral); margin-bottom:10px;">${escapeHtml(state.syncError)}</div>` : ''}
       <div style="display:flex; flex-direction:column; gap:8px;">
@@ -6121,6 +6126,7 @@ function bindEvents(){
   app.querySelectorAll('[data-sync-start]').forEach(el=>el.addEventListener('click', async ()=>{
     const v = syncReadDraft();
     if(!v.email || v.password.length < 8){ state.syncError = 'E-mail et mot de passe (8 caractères minimum) requis'; rerender(); return; }
+    if(v.phrase && v.phrase === v.password){ state.syncError = 'La phrase secrète doit être différente du mot de passe du compte (Safari l’a peut-être remplie tout seul)'; rerender(); return; }
     if(state.syncForm === 'secondaire' && !v.code.trim()){ state.syncError = 'Code du foyer requis (affiché sur le téléphone de Nicolas)'; rerender(); return; }
     state.syncBusyUi = true; state.syncError = null; rerender();
     try{
