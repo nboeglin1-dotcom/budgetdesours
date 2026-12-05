@@ -253,7 +253,8 @@
   .panel-sheet.scrolled .panel-top{background:color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow:0 1px 0 var(--line);}
   .panel-sheet .card{background:var(--surfaceHi); border-color:var(--line);}
   .data-sheet{height:calc(var(--vvh, 100dvh) - 40px); max-height:none; padding-top:0;}
-  .data-sheet .data-top{position:sticky; top:0; z-index:3; background:var(--surface); padding-top:18px; padding-bottom:12px; margin-bottom:4px;}
+  .data-sheet .data-top{position:sticky; top:0; z-index:3; background:transparent; padding-top:18px; padding-bottom:12px; margin-bottom:4px; transition:background .2s ease, box-shadow .2s ease;}
+  .data-sheet.scrolled .data-top{background:color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow:0 1px 0 var(--line);}
   .kb-open .panel-overlay{z-index:100;}
   .kb-open .panel-sheet{height:var(--vvh, 100vh);}
   body.panel-open{overflow:hidden;}
@@ -6531,7 +6532,7 @@ function fitScrollLists(){
 }
 function fitDashboard(){
   fitScrollLists();
-  document.querySelectorAll('.panel-sheet').forEach(el=>{
+  document.querySelectorAll('.panel-sheet, .data-sheet').forEach(el=>{
     const upd = () => el.classList.toggle('scrolled', el.scrollTop > 4);
     upd(); if(!el.__scrollBound){ el.__scrollBound = true; el.addEventListener('scroll', upd, { passive:true }); }
   });
