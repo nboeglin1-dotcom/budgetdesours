@@ -5990,59 +5990,6 @@ function bindEvents(){
       }
     }catch(e){ showToast("Impossible d'activer les notifications"); }
   }));
-  app.querySelectorAll('[data-debug-banner]').forEach(el=>el.addEventListener('click', ()=>{
-    const now0 = new Date();
-    const rules0 = state.data.recurring||[];
-    const futureRealTx = visibleTransactions()
-      .filter(t=> new Date(t.date) > now0 && isLinkedToRecurring(t))
-      .map(t=> ({ note:t.note, date:t.date, daysUntil: Math.ceil((new Date(t.date)-now0)/86400000), src:'transaction' }));
-    const pendingRules = upcomingRecurring(365).map(r=> ({ note:r.note, date:r.nextDate, daysUntil: Math.ceil((r.next-now0)/86400000), src:'règle' }));
-    const combined = [...futureRealTx, ...pendingRules].sort((a,b)=> new Date(a.date)-new Date(b.date)).slice(0,6);
-    const lines = combined.map(x=> `${x.note} (${x.src}) — ${x.daysUntil}j — ${new Date(x.date).toLocaleDateString('fr-FR')}`).join('\n');
-    const suspects = state.data.transactions.filter(t=> (t.note||'').toLowerCase().includes('canal') || (t.note||'').toLowerCase().includes('remboursement'));
-    const suspectLines = suspects.map(t=>{
-      const linked = isLinkedToRecurring(t);
-      const matchingRule = rules0.find(r=> r.category===t.category && r.amount===t.amount) || rules0.find(r=> r.amount===t.amount && (r.note||'').trim()===(t.note||'').trim() && (r.note||'').trim()!=='');
-      return `${t.note} | cat:${t.category} | montant:${t.amount} | date:${new Date(t.date).toLocaleDateString('fr-FR')} | recurringId:${t.recurringId||'aucun'} | lié:${linked} | règle correspondante:${matchingRule?matchingRule.note+' (cat:'+matchingRule.category+', montant:'+matchingRule.amount+')':'aucune'}`;
-    }).join('\n\n');
-    alert(`Maintenant : ${now0.toLocaleString('fr-FR')}\n\n6 prochains éléments détectés :\n${lines || '(aucun trouvé)'}\n\n--- Détail Canal+/Remboursement ---\n${suspectLines || '(aucune transaction trouvée avec ce nom)'}`);
-  }));
-  app.querySelectorAll('[data-debug-balance]').forEach(el=>el.addEventListener('click', ()=>{
-    const f = computeForecast();
-    const s = computeMonthStats();
-    const monthTxNow = monthTx();
-    const today = new Date();
-    const monthsDetail = [];
-    for(let i=3;i>=1;i--){
-      let m = today.getMonth()-i, y = today.getFullYear();
-      if(m<0){m+=12;y--;}
-      const txs = visibleTransactions().filter(t=>sameMonth(t.date,y,m));
-      const expenseTxs = txs.filter(t=>t.type==='expense');
-      const nonRecurCount = expenseTxs.filter(t=>!isTxStrictlyRecurring(t)).length;
-      monthsDetail.push(`${MONTHS[m]} ${y} : ${txs.length} transaction(s), dont ${expenseTxs.length} dépense(s) (${nonRecurCount} non-récurrente(s))`);
-    }
-    const last5 = [...state.data.transactions].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,5)
-      .map(t=>`${t.note||t.category} | ${t.type==='income'?'+':'-'}${t.amount} | ${new Date(t.date).toLocaleDateString('fr-FR')} | recId:${t.recurringId?'oui':'non'}`).join('\n');
-    // Solde reel actuel : uniquement les transactions deja datees a aujourd'hui ou avant,
-    // sur TOUT l'historique (aucune projection, aucune recurrence a venir, aucune estimation).
-    const todayEnd = new Date(); todayEnd.setHours(23,59,59,999);
-    const realBalanceToday = visibleTransactions().filter(t=>new Date(t.date) <= todayEnd)
-      .reduce((sum,t)=> sum + (t.type==='income' ? t.amount : -t.amount), 0);
-    const futureDatedThisMonth = monthTxNow.filter(t=>new Date(t.date) > todayEnd);
-    const futureDatedList = futureDatedThisMonth.length ? futureDatedThisMonth
-      .map(t=>`${t.note||t.category} | ${t.type==='income'?'+':'-'}${t.amount} | ${new Date(t.date).toLocaleDateString('fr-FR')}`).join('\n')
-      : '(aucune)';
-    // Détail du calcul du mois affiché (réel + récurrences restantes + variable au prorata)
-    const viewTxAll = monthTxNow.filter(t=>t.type==='expense' && t.category!=='epargne');
-    const realExpenseNow = viewTxAll.reduce((sum,t)=>sum+t.amount,0);
-    const recurNow = recurringOccurrencesInMonth(state.viewY, state.viewM);
-    const daysInMonthNow = new Date(state.viewY, state.viewM+1, 0).getDate();
-    const daysRemainingNow = Math.max(0, daysInMonthNow - today.getDate() + 1);
-    const proratedVariableNow = f.variableExpense * (daysRemainingNow/daysInMonthNow);
-    const allViewTx = [...viewTxAll].sort((a,b)=>new Date(b.date)-new Date(a.date))
-      .map(t=>`${t.note||t.category} | -${t.amount} | ${new Date(t.date).toLocaleDateString('fr-FR')} | recId:${t.recurringId?'oui':'non'}`).join('\n');
-    alert(`--- Comparaison avec ta banque ---\nSolde réel actuel (transactions datées à aujourd'hui ou avant, tout historique confondu) : ${fmt2(realBalanceToday)}\n\nReste affiché (projection fin de mois) : ${fmt2(s.bal)}\nÉcart : ${fmt2(s.bal - realBalanceToday)} (= ce que l'app prévoit encore comme mouvements d'ici la fin du mois)\n\n--- Transactions déjà enregistrées mais datées après aujourd'hui (${futureDatedThisMonth.length}) ---\n${futureDatedList}\n\nMois affiché : ${MONTHS[state.viewM]} ${state.viewY}\n\nReste : ${fmt2(s.bal)}\nDépenses totales calculées : ${fmt2(s.expense)} (estimé: ${s.useExpenseEstimate})\n\n--- Détail du calcul des dépenses de ce mois ---\nDépenses réelles déjà enregistrées : ${fmt2(realExpenseNow)}\n+ Récurrences pas encore passées : ${fmt2(recurNow.expense)}\n+ Variable estimée (${daysRemainingNow}/${daysInMonthNow} jours restants) : ${fmt2(proratedVariableNow)}\n= Total : ${fmt2(realExpenseNow + recurNow.expense + proratedVariableNow)}\n\n--- Toutes les dépenses réelles de ${MONTHS[state.viewM]} (${viewTxAll.length}) ---\n${allViewTx}\n\n--- Détail des 3 mois utilisés pour la moyenne ---\n${monthsDetail.join('\n')}\n\nmonthsWithData détectés : ${f.monthsWithData}\navgExpense : ${fmt2(f.avgExpense)}\nvariableExpense : ${fmt2(f.variableExpense)}\n\nTotal transactions dans l'appli : ${state.data.transactions.length}\n\n5 dernières transactions (tous mois) :\n${last5}`);
-  }));
   app.querySelectorAll('[data-toggle-card]').forEach(el=>el.addEventListener('click', ()=>{
     const key = el.dataset.toggleCard;
     mutateData(d=>{ d.dashboardSettings[key] = !d.dashboardSettings[key]; });
