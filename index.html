@@ -1558,6 +1558,26 @@ function nextSurplusInfo(now = new Date()){
   const end = displayedEndOfMonth(computeForecast(), ny, nm);
   return { amount: Math.max(0, Math.floor((end - cushion) / 10) * 10), sub: `à virer le 5 ${short}.`, cushion };
 }
+// Saisies manquantes qui faussent les chiffres (fin de mois, virements du 5) : a partir du 4 (ou des que
+// Skoot a paye), le CA du mois precedent et le solde Shine du mois ; et un releve non importe depuis 40 jours.
+function dataGaps(now = new Date()){
+  const out = { ca: [], other: [] };
+  const d = state.data;
+  if(hasCaActivity()){
+    const ct = d.caTracker || {};
+    const y = now.getFullYear(), m = now.getMonth();
+    const key = caMonthKey(y, m);
+    const py = m === 0 ? y - 1 : y, pm = (m + 11) % 12;
+    const snap = (ct.shineMonths || {})[key];
+    if(key >= '2026-12' && (now.getDate() >= 4 || (snap && snap.after))){
+      if(!Object.prototype.hasOwnProperty.call(ct.months || {}, caMonthKey(py, pm))) out.ca.push(`CA de ${MONTHS[pm].toLowerCase()}`);
+      if(!snap) out.ca.push(`solde Shine de ${MONTHS[m].toLowerCase()}`);
+    }
+  }
+  const li = d.lastBankImport;
+  if(li){ const days = Math.floor((now.getTime() - new Date(li.date).getTime()) / 86400000); if(days > 40) out.other.push(`relevé pas importé depuis ${days} jours`); }
+  return out;
+}
 // Liste « Le 5 » sur l'accueil : mise a jour, virements Shine, surplus. Disparait une fois tout fait.
 function renderDay5(now = new Date()){
   if(!hasCaActivity()) return '';
@@ -2385,11 +2405,6 @@ function renderBackupModal(){
             </button>
           `).join('')}
         </div>
-
-        ${backupSectionHeader('alert', 'Diagnostic')}
-        <div style="font-size:11.5px; color:var(--paperDim); margin-bottom:12px; line-height:1.5;">Vérifie ce que l'appli calcule réellement comme prochaines échéances, pour comparer avec ce qui s'affiche dans le bandeau.</div>
-        <button data-debug-banner="1" class="btn-ghost" style="width:100%; justify-content:center; display:flex;">${icon('alert',15)} Voir le calcul du bandeau</button>
-        <button data-debug-balance="1" class="btn-ghost" style="width:100%; justify-content:center; display:flex; margin-top:8px;">${icon('alert',15)} Voir le calcul du solde</button>
 
         ${backupSectionHeader('alert', 'Notifications')}
         <div style="font-size:11.5px; color:var(--paperDim); margin-bottom:12px; line-height:1.5;">Un rappel s'affiche déjà automatiquement en haut de l'accueil pour tes échéances du jour. Active aussi une notification système si tu veux — attention, sur iPhone elle ne fonctionne de façon fiable que si l'appli a été ouverte récemment, pas comme une vraie alarme programmée.</div>
@@ -3258,8 +3273,12 @@ function renderDashboard(){
           ${(()=>{ const eL = env.rows.reduce((a,r)=>a+r.limit,0), eS = env.rows.reduce((a,r)=>a+r.spent,0); const er = eL>0 ? Math.min(1, eS/eL) : 0;
             const cushion = (state.data.caTracker && state.data.caTracker.communCushion) ?? 500; const warn = endShown < 0 || (hasCaActivity() && endShown < cushion);
             const past = monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth());
+            // Saisies manquantes : seulement pour le mois en cours, et quand le bandeau « Le 5 » (qui le dit deja) n'est pas affiche.
+            const gaps = isNow ? dataGaps() : { ca: [], other: [] };
+            const gapCa = gaps.ca.length && !renderDay5() ? gaps.ca.join(' et ') : '';
+            const gapOther = gaps.other.join(' · ');
             return `<div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(er*100)}%; background:${eS>eL?'var(--coral)':er>0.8?'var(--gold)':'var(--mint)'};"></div></div>
-          <div class="home-sub" style="font-size:12px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${warn ? `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, past)}</span>` : eL>0 ? `Enveloppes : ${fmt0(eS)} sur ${fmt0(eL)}` : 'Aucune enveloppe ce mois-ci'}</div>`; })()}
+          <div class="home-sub" style="font-size:12px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${gapCa ? `<span class="data-gap" style="color:var(--gold);">Estimation : ${gapCa} à saisir</span>` : warn ? `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, past)}</span>` : gapOther ? `<span class="data-gap" style="color:var(--gold);">À vérifier : ${gapOther}</span>` : eL>0 ? `Enveloppes : ${fmt0(eS)} sur ${fmt0(eL)}` : 'Aucune enveloppe ce mois-ci'}</div>`; })()}
 
           </div>
           <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
@@ -5653,6 +5672,7 @@ function bindEvents(){
     const step = el.dataset.day5Check;
     const key = caMonthKey(new Date().getFullYear(), new Date().getMonth());
     if(step === 'surplus'){ document.querySelector(`[data-undo-surplus="${key}"]`)?.click(); return; }
+    if(step === 'update' && !((state.data.caTracker.day5||{})[key]||{}).update){ const g = dataGaps().ca; if(g.length){ showToast(`D'abord : ${g.join(' et ')} (bouton « CA et Shine »)`); return; } }
     mutateData(d=>{ const cur = d.caTracker.day5[key] || {}; d.caTracker.day5 = { ...d.caTracker.day5, [key]: { ...cur, [step]: !cur[step] } }; });
   }));
   app.querySelectorAll('[data-day5-open]').forEach(el=>el.addEventListener('click', ()=>setState({ day5Open:true })));

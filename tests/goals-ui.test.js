@@ -335,3 +335,26 @@ test('G17 Virement Shine déjà enregistré le 5 à l’ancien montant : la sais
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('G18 Saisies manquantes : « Mettre l’appli à jour » refusé sans le solde Shine ; l’accueil prévient que la fin de mois est une estimation', async () => {
+  // Le 5 janvier, rien de saisi pour janvier : impossible de cocher l'étape 1.
+  let app = await openApp({ now:'2027-01-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: baseData({
+    caTracker:{ months:{ '2026-11':5000, '2026-12':4300 }, shineMonths:{ '2026-12':{ amount:1600, after:true, date:'2026-12-01' } } },
+  }) });
+  try{
+    await page_click_day5(app.page);
+    await app.page.click('[data-day5-check="update"]');
+    assert.match(await app.page.textContent('.toast'), /D’abord|D'abord : solde Shine de janvier/);
+    assert.equal(await app.page.evaluate(() => !!((state.data.caTracker.day5||{})['2027-01']||{}).update), false);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+  // Étapes cochées (ancienne sauvegarde) mais solde Shine absent : l'accueil le dit sous la fin de mois.
+  app = await openApp({ now:'2027-01-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: baseData({
+    caTracker:{ months:{ '2026-11':5000, '2026-12':4300 }, shineMonths:{ '2026-12':{ amount:1600, after:true, date:'2026-12-01' } }, day5:{ '2027-01':{ update:true, transfers:true, skip:true } } },
+  }) });
+  try{
+    assert.match(await app.page.textContent('.home-sub'), /Estimation : solde Shine de janvier à saisir/);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
+async function page_click_day5(page){ await page.click('[data-day5-open]'); }
