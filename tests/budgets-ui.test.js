@@ -220,7 +220,7 @@ test('B9 Accueil : la case Aujourd’hui donne le solde du jour, la carte la fin
   try{
     assert.equal(await page.$('[data-toggle-baltoday]'), null);
     assert.match(await page.textContent('.home-balance'), /Fin de mois\s*700,00\s€/);   // − 200 restant dans l'enveloppe
-    assert.match(await page.textContent('[data-home-go="transactions"]'), /Aujourd’hui\s*900,00\s€\s*solde du compte/);   // 1 000 − 100
+    assert.match(await page.textContent('[data-home-tile="transactions"]'), /Aujourd’hui\s*900,00\s€\s*solde du compte/);   // 1 000 − 100
     // mêmes chiffres que Transactions (mêmes noms = mêmes chiffres)
     const home = await page.$$eval('.home-tile .mono', els => els.map(e => e.textContent));
     await page.click('.tabbar [data-tab="transactions"]');
@@ -429,11 +429,11 @@ test('B18 Accueil avec activité : cases Prélèvement (prochaine sortie) et Pou
     transactions:[tx({ type:'income', amount:1000, category:'salaire', date:D('2026-11-02') })] }) });
   const { page, errors } = app;
   try{
-    assert.match(await page.textContent('[data-home-go="upcoming"]'), /Prélèvement\s*−40,00\s€\s*Free internet · 28 nov\./);
+    assert.match(await page.textContent('[data-home-tile="upcoming"]'), /Prélèvement\s*−40,00\s€\s*Free internet · 28 nov\./);
     const end = await page.evaluate(() => displayedEndOfMonth(computeForecast(), state.viewY, state.viewM));
     const amt = Math.max(0, Math.floor((end - 500) / 10) * 10);
     const fr = n => new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2}).format(n).replace(/\s/g,'\\s');
-    assert.match(await page.textContent('.home-tile[data-home-go="goals"]'), new RegExp(`Pour le Pérou\\s*${fr(amt)}\\s€\\s*à virer le 5`));   // même montant que le virement du 5 (05/12/2026)
+    assert.match(await page.textContent('.home-tile[data-home-tile="goals"]'), new RegExp(`Pour le Pérou\\s*${fr(amt)}\\s€\\s*à virer le 5`));   // même montant que le virement du 5 (05/12/2026)
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });

@@ -366,7 +366,7 @@
   .tabbar button.active svg{filter:drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));}
   .section-title{position:relative;}
   .env-recent > .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
-  .env-recent-row > span:first-child{border-radius:3px !important; transform:rotate(45deg); width:8px !important; height:8px !important;}
+  .env-recent-row > span:first-child[style*="border-radius:50%"]{border-radius:3px !important; transform:rotate(45deg); width:8px !important; height:8px !important;}
 </style>
 </head>
 <body>
@@ -3214,11 +3214,11 @@ function renderDashboard(){
       const showToday = false;
       const shown = endShown;
       const ratio = income>0 ? Math.min(1, expense/income) : (expense>0 ? 1 : 0);
-      const tile = (go, label, dot, value, valueColor, sub) => `<button data-home-go="${go}" class="env-tile home-tile" style="text-align:left; background:linear-gradient(150deg, color-mix(in srgb, ${dot} 24%, var(--surface)) 0%, var(--surface) 75%); border:1px solid color-mix(in srgb, ${dot} 32%, var(--line)); border-radius:18px; padding:11px 13px; display:flex; flex-direction:column; gap:6px; color:var(--paper); min-width:0;">
-          <span style="display:flex; align-items:center; gap:7px; justify-content:space-between;"><span style="display:flex; align-items:center; gap:7px;"><span style="width:10px; height:10px; border-radius:50%; background:${dot};"></span><span style="font-size:14px; font-weight:600;">${label}</span></span><span style="color:var(--paperDim); display:flex;">${icon('chevronR',14)}</span></span>
+      const tile = (go, label, dot, value, valueColor, sub) => `<div data-home-tile="${go}" class="env-tile home-tile" style="text-align:left; background:linear-gradient(150deg, color-mix(in srgb, ${dot} 24%, var(--surface)) 0%, var(--surface) 75%); border:1px solid color-mix(in srgb, ${dot} 32%, var(--line)); border-radius:18px; padding:11px 13px; display:flex; flex-direction:column; gap:6px; color:var(--paper); min-width:0;">
+          <span style="display:flex; align-items:center; gap:7px; min-height:17px;"><span style="width:10px; height:10px; border-radius:50%; background:${dot};"></span><span style="font-size:14px; font-weight:600;">${label}</span></span>
           <span class="mono" style="font-size:18px; font-weight:600; color:${valueColor};">${value}</span>
           <span style="font-size:12px; color:var(--paperDim);">${sub}</span>
-        </button>`;
+        </div>`;
       const est = usingEstimate ? 'estimé' : 'sur le mois';
       const savedLabel = savedThisMonth>=0 ? (stats.isFuture || stats.plannedSaving>0 ? 'Épargne' : 'Épargné') : 'Repris';
       const rows = env.rows.slice().sort((a,b)=>a.label.localeCompare(b.label,'fr'));   // meme ordre que l'onglet Enveloppes
@@ -3833,9 +3833,9 @@ function renderBudgets(){
           }).join('')}
         </div>
         ${openCat ? `<div class="env-detail" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
-          <div class="row" style="margin:0 0 14px; align-items:center;">
+          <div class="row" style="margin:0 0 18px; align-items:center; height:18px;">
             <div class="section-title" style="font-size:16px; margin:0; display:flex; align-items:center; gap:8px;"><span style="width:9px; height:9px; border-radius:50%; background:${openCat.color};"></span>${escapeHtml(openCat.label)}</div>
-            <button data-envtab-open="${openCat.id}" style="font-size:12px; font-weight:500; color:var(--paperDim); background:none; border:none; padding:8px 0 8px 8px;">Fermer</button>
+            <button data-envtab-open="${openCat.id}" style="font-size:12px; font-weight:500; color:var(--paperDim); background:none; border:none; padding:12px 0 12px 12px; margin:-12px 0;">Fermer</button>
           </div>
           <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
           ${openList.length ? openList.map(t=>{ const fut = new Date(t.date) > endToday; return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
