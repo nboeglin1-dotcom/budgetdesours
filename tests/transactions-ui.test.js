@@ -25,7 +25,7 @@ test('T1 Transactions : tuiles du mois justes même passées masquées, recherch
     assert.match(sum, /Dépenses\s*748,00\s€\s*2 à ce jour/);
     assert.match(sum, /Solde à ce jour[\s\S]*1\s252,00\s€/);          // 2 000 − 748
     assert.match(sum, /Gagné\s*\+1\s237,00\s€\s*ce mois · estimé/);   // 2 000 − 748 − 15 d'abonnement prévu
-    assert.match(sum, /À venir\s*−15,00\s€/);
+    assert.match(sum, /D’ici le \d+\s*−15,00\s€/);
     assert.equal(await page.$('#txSearch'), null);                   // la recherche est derrière la loupe
     assert.equal(await page.$('.tx-list-card'), null);               // la liste est repliée
     await page.click('[data-toggle-txsearch]');

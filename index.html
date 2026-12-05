@@ -366,7 +366,6 @@
   .tabbar button.active svg{filter:drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));}
   .section-title{position:relative;}
   .env-recent > .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
-  .env-recent-row > span:first-child[style*="border-radius:50%"]{border-radius:3px !important; transform:rotate(45deg); width:8px !important; height:8px !important;}
 </style>
 </head>
 <body>
@@ -1543,6 +1542,25 @@ function day5Surplus(){
   const ct = state.data.caTracker || {};
   const end = f.startBalance - f.envNow;
   return { end, cushion: ct.communCushion ?? 500, amount: Math.max(0, Math.floor((end - (ct.communCushion ?? 500)) / 10) * 10) };
+}
+// Prochain surplus du 5, le meme partout (case Pérou de l'accueil, case Virements du 5 d'Objectifs) :
+// tant que le surplus du 5 de ce mois n'est ni verse ni passe (« Rien ce mois-ci »), c'est lui ;
+// ensuite, celui du 5 du mois prochain, une fois le CA du mois saisi (sinon on l'attend).
+function nextSurplusInfo(now = new Date()){
+  const ct = state.data.caTracker || {};
+  const cushion = ct.communCushion ?? 500;
+  const y = now.getFullYear(), m = now.getMonth();
+  const key = caMonthKey(y, m);
+  const st = (ct.day5||{})[key] || {};
+  const paidOk = k => { const r = (ct.surplusPaid||{})[k]; return r && (!r.txId || state.data.transactions.some(t=>t.id===r.txId)) ? r : null; };
+  if(!paidOk(key) && !st.skip) return { amount: day5Surplus().amount, sub: 'à virer le 5', cushion };
+  const ny = m === 11 ? y + 1 : y, nm = (m + 1) % 12;
+  const plan = shineTransferPlan(ny, nm);
+  const short = MONTHS[nm].toLowerCase().slice(0, 4).replace(/\.$/, '');
+  if(paidOk(caMonthKey(ny, nm))) return { amount: 0, sub: `versé le 5 ${short}.`, cushion, done: true };
+  if(!plan || !plan.hasCa) return { amount: null, sub: `connu début ${MONTHS[nm].toLowerCase()}`, cushion };
+  const end = displayedEndOfMonth(computeForecast(), ny, nm);
+  return { amount: Math.max(0, Math.floor((end - cushion) / 10) * 10), sub: `à virer le 5 ${short}.`, cushion };
 }
 // Liste « Le 5 » sur l'accueil : mise a jour, virements Shine, surplus. Disparait une fois tout fait.
 function renderDay5(now = new Date()){
@@ -3260,12 +3278,12 @@ function renderDashboard(){
                 .sort((x,y)=> new Date(x.date) - new Date(y.date))[0];
               // Pour le Perou : ce qui depassera le coussin du commun a la fin du mois (regle des 500 euros).
               const cushion = (state.data.caTracker && state.data.caTracker.communCushion) ?? 500;
-              const perouAmt = Math.max(0, Math.floor((endShown - cushion) / 10) * 10);
+              const si = nextSurplusInfo(); const perouAmt = si.amount || 0;
               const perou = (state.data.goals||[]).find(g=>/p[ée]rou/i.test(g.name||''));
               return `
             ${tile('upcoming','Prélèvement','var(--coral)', next ? `−${fmt2(next.amount)}` : '—', 'var(--paper)', next ? `${escapeHtml(next.note || catInfo(next.category).label)} · ${new Date(next.date).toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : 'rien de prévu')}
-            ${tile('goals', perou ? 'Pour le Pérou' : 'Surplus', 'var(--teal)', perouAmt >= 10 ? fmt2(perouAmt) : '—', perouAmt >= 10 ? 'var(--sage)' : 'var(--paper)', perouAmt >= 10 ? 'à virer le 5' : `sous ${fmt0(cushion)} de coussin`)}`; })() : `
-            ${tile('upcoming','À venir','var(--gold)', mf.upCount ? `${mf.upNet>=0?'+':'−'}${fmt2(Math.abs(mf.upNet))}` : '—', 'var(--paper)', `${mf.upCount} prévue${mf.upCount>1?'s':''} + enveloppes`)}
+            ${tile('goals', perou ? 'Pour le Pérou' : 'Surplus', 'var(--teal)', perouAmt >= 10 ? fmt2(perouAmt) : '—', perouAmt >= 10 ? 'var(--sage)' : 'var(--paper)', si.amount === null || si.done || perouAmt >= 10 ? si.sub : `sous ${fmt0(cushion)} de coussin`)}`; })() : `
+            ${tile('upcoming',`D’ici le ${new Date(state.viewY, state.viewM + 1, 0).getDate()}`,'var(--gold)', mf.upCount ? `${mf.upNet>=0?'+':'−'}${fmt2(Math.abs(mf.upNet))}` : '—', 'var(--paper)', `enveloppes comprises`)}
             ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}`}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
           </div>
@@ -3644,7 +3662,7 @@ function renderTransactions(){
         <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
           ${tile('income','Revenus','var(--sage)', fmt2(inDone), 'var(--paper)', `${nIn} ${when}`)}
           ${tile('expense','Dépenses','var(--coral)', fmt2(outDone), 'var(--paper)', `${nOut} ${when}`)}
-          ${tile('upcoming','À venir','var(--gold)', upCount ? `${upNet>=0?'+':'−'}${fmt2(Math.abs(upNet))}` : '—', 'var(--paper)', `${upCount} prévue${upCount>1?'s':''} + enveloppes`)}
+          ${tile('upcoming',`D’ici le ${new Date(state.viewY, state.viewM + 1, 0).getDate()}`,'var(--gold)', upCount ? `${upNet>=0?'+':'−'}${fmt2(Math.abs(upNet))}` : '—', 'var(--paper)', `enveloppes comprises`)}
           ${(()=>{ const est = net + upNet; return tile('trend','Gagné','var(--violet)', `${est>=0?'+':'−'}${fmt2(Math.abs(est))}`, est<0?'var(--coral)':'var(--mint)', when==='sur le mois' ? 'sur le mois' : 'ce mois · estimé'); })()}
         </div>
         <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
@@ -4345,7 +4363,9 @@ function renderGoals(){
   const nextPlan = act ? shineTransferPlan(state.viewM === 11 ? state.viewY + 1 : state.viewY, (state.viewM + 1) % 12) : null;
   // Meme calcul que la liste « Le 5 » : fin du mois du virement (virement Shine, epargne et enveloppes compris)
   // au-dessus du coussin du commun.
-  const surplus = nextPlan && nextPlan.hasCa ? (()=>{ const ny = state.viewM === 11 ? state.viewY + 1 : state.viewY, nm = (state.viewM + 1) % 12;
+  const isCurView = state.viewY === new Date().getFullYear() && state.viewM === new Date().getMonth();
+  const surplusSI = isCurView && act ? nextSurplusInfo() : null;
+  const surplus = surplusSI ? (surplusSI.amount || 0) : nextPlan && nextPlan.hasCa ? (()=>{ const ny = state.viewM === 11 ? state.viewY + 1 : state.viewY, nm = (state.viewM + 1) % 12;
     return Math.max(0, Math.floor((displayedEndOfMonth(computeForecast(), ny, nm) - (ctr.communCushion ?? 500)) / 10) * 10); })() : 0;
   // Objectif a nourrir en priorite : le plus en retard sur son echeance, sinon le plus proche.
   const paidRaw = nextPlan ? (ctr.surplusPaid||{})[nextPlan.key] : null;
@@ -4384,7 +4404,7 @@ function renderGoals(){
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(totalTarget)} · ${goals.length} objectif${goals.length>1?'s':''}</div>
         </div>`;
       const surplusTile = (paidSurplus ? tile('virements', 'Surplus versé', 'var(--sage)', fmt2(paidSurplus.amount), 'var(--sage)', `le ${new Date(paidSurplus.date+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}`)
-        : tile('virements', 'Virements du 5', 'var(--gold)', surplus >= 10 ? '≈ ' + fmt2(surplus) : '—', surplus >= 10 ? 'var(--sage)' : 'var(--paper)', surplus >= 10 ? 'surplus à verser' : 'pas de surplus')).replace('class="env-tile obj-tile"', 'class="env-tile obj-tile surplus-box"');
+        : tile('virements', 'Virements du 5', 'var(--gold)', surplus >= 10 ? fmt2(surplus) : '—', surplus >= 10 ? 'var(--sage)' : 'var(--paper)', surplusSI && (surplusSI.amount === null || surplus >= 10) ? surplusSI.sub : surplus >= 10 ? 'surplus à verser' : 'pas de surplus')).replace('class="env-tile obj-tile"', 'class="env-tile obj-tile surplus-box"');
       const tiles = goals.length || act ? `<div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
           ${act ? surplusTile : ''}
           ${act ? tile('goals', 'Total épargné', 'var(--mint)', fmt2(totalSaved), 'var(--paper)', `sur ${fmt0(totalTarget)}`) : ''}
