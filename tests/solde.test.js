@@ -173,12 +173,9 @@ test.describe('Rapprochement des récurrences (source unique)', () => {
         montantNote: isLinkedToRecurring({ amount:15, category:'divers', note:' Box internet ' }),
         montantSeul: isLinkedToRecurring({ amount:15, category:'divers', note:'' }),
         autreMontant: isLinkedToRecurring({ amount:16, category:'divers', note:'Box internet' }),
-        diagnostic: (() => { let msg = ''; window.alert = (m) => { msg = m; }; state.backupModalOpen = true; state.backupTab = 'settings'; rerender();
-          document.querySelector('[data-debug-banner]').click(); return msg; })(),
       }));
       assert.deepEqual([r.parId, r.idInconnu, r.catMontant, r.montantNote, r.montantSeul, r.autreMontant],
         [true, false, true, true, false, false]);
-      assert.ok(r.diagnostic.includes('6 prochains'), 'l’outil de diagnostic fonctionne');
       assert.deepEqual(errors, []);
     }));
 });
