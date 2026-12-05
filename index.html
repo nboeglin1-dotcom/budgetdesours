@@ -235,7 +235,7 @@
   .kb-open .modal-overlay{top:var(--vvt, 0px); bottom:auto; height:var(--vvh, 100vh); align-items:flex-start;}
   .kb-open .modal-sheet{border-radius:0 0 24px 24px; max-height:var(--vvh, 100vh); padding-bottom:18px; animation:none;}
   .modal-sheet{width:100%; max-width:480px; border-radius:24px 24px 0 0;
-    background:radial-gradient(90% 60% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 60%), var(--surface);
+    background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 24%, var(--surface)) 0%, var(--surface) 42%);
     border:1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-top:2px solid color-mix(in srgb, var(--accent) 70%, transparent);
     padding:18px 18px calc(env(safe-area-inset-bottom) + 22px); max-height:min(88vh, calc(var(--vvh, 100vh) - 24px)); overflow-y:auto; animation:slideUp .28s ease;}
   @keyframes slideUp{from{transform:translateY(100%);} to{transform:translateY(0);}}
@@ -248,7 +248,9 @@
   .panel-overlay{bottom:var(--tabbar-h, 76px); z-index:25;}
   .panel-sheet{height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 8px); max-height:none; padding-top:0; padding-bottom:18px; animation:slideUpPanel .25s ease;}
   @keyframes slideUpPanel{from{transform:translateY(24px); opacity:0;} to{transform:translateY(0); opacity:1;}}
-  .panel-sheet .panel-top{position:sticky; top:0; z-index:3; background:var(--surface); padding-top:18px; padding-bottom:10px; margin-bottom:4px;}
+  .panel-sheet .panel-top{position:sticky; top:0; z-index:3; background:transparent; padding-top:18px; padding-bottom:10px; margin-bottom:4px; transition:background .2s ease, box-shadow .2s ease;}
+  /* En-tete transparent sur le degrade ; opaque seulement quand la feuille defile dessous. */
+  .panel-sheet.scrolled .panel-top{background:color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow:0 1px 0 var(--line);}
   .panel-sheet .card{background:var(--surfaceHi); border-color:var(--line);}
   .data-sheet{height:calc(var(--vvh, 100dvh) - 40px); max-height:none; padding-top:0;}
   .data-sheet .data-top{position:sticky; top:0; z-index:3; background:var(--surface); padding-top:18px; padding-bottom:12px; margin-bottom:4px;}
@@ -354,7 +356,9 @@
   /* La couleur des barres est posee en ligne (background) : le reflet doit passer par-dessus. */
   .catbar-fill{background-image:linear-gradient(90deg, transparent, rgba(255,255,255,.28)) !important; box-shadow:0 0 10px -1px currentColor;}
   .env-recent > .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
-  html[data-scheme="light"] .modal-sheet{background:radial-gradient(90% 60% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 60%), var(--surface);}
+  html[data-scheme="light"] .modal-sheet{background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%, var(--surface) 45%);}
+  /* Cartes a l'interieur des feuilles : meme degrade que les cases des onglets, en plus leger. */
+  .panel-sheet .card{background:linear-gradient(150deg, color-mix(in srgb, var(--accent) 12%, var(--surfaceHi)) 0%, var(--surfaceHi) 70%); border-color:color-mix(in srgb, var(--accent) 22%, var(--line));}
   .modal-sheet .field-input:focus, .modal-sheet input:focus, .modal-sheet select:focus, .modal-sheet textarea:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);}
   .add-menu{border-top:2px solid color-mix(in srgb, var(--accent) 70%, transparent);}
 </style>
@@ -6527,6 +6531,10 @@ function fitScrollLists(){
 }
 function fitDashboard(){
   fitScrollLists();
+  document.querySelectorAll('.panel-sheet').forEach(el=>{
+    const upd = () => el.classList.toggle('scrolled', el.scrollTop > 4);
+    upd(); if(!el.__scrollBound){ el.__scrollBound = true; el.addEventListener('scroll', upd, { passive:true }); }
+  });
 }
 function animateBalance(el, target){
   if(state.balanceAnim.raf) cancelAnimationFrame(state.balanceAnim.raf);
