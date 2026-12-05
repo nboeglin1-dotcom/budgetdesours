@@ -361,6 +361,9 @@
   /* Cartes a l'interieur des feuilles : meme degrade que les cases des onglets, en plus leger. */
   .panel-sheet .card{background:linear-gradient(150deg, color-mix(in srgb, var(--accent) 12%, var(--surfaceHi)) 0%, var(--surfaceHi) 70%); border-color:color-mix(in srgb, var(--accent) 22%, var(--line));}
   .modal-sheet .field-input:focus, .modal-sheet input:focus, .modal-sheet select:focus, .modal-sheet textarea:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);}
+  .tabbar-simple{justify-content:center; padding-top:10px;}
+  .tabbar .simple-add span{font-size:15px; font-weight:700;}
+  .tabbar .simple-add{flex:none; flex-direction:row; gap:8px; width:calc(100% - 24px); max-width:420px; height:52px; border-radius:16px; background:var(--accent); color:var(--ink); font-size:15px; font-weight:700; justify-content:center; box-shadow:0 6px 18px -6px color-mix(in srgb, var(--accent) 60%, transparent);}
   .add-menu{border-top:2px solid color-mix(in srgb, var(--accent) 70%, transparent);}
 </style>
 </head>
@@ -2200,10 +2203,11 @@ function renderApp(){
   return `
     ${renderHeader()}
     <div class="page">
+      ${isSimple() ? renderBudgets() : `
       ${state.tab==='dashboard' ? renderDashboard() : ''}
       ${state.tab==='transactions' ? renderTransactions() : ''}
       ${state.tab==='budgets' ? renderBudgets() : ''}
-      ${state.tab==='goals' ? renderGoals() : ''}
+      ${state.tab==='goals' ? renderGoals() : ''}`}
     </div>
     ${renderTabbar()}
     ${_panelSheet}
@@ -2255,7 +2259,7 @@ function renderHeader(){
           </div>
         </div>
         <div style="display:flex; gap:8px;">
-          <button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>
+          ${isSimple() ? '' : `<button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>`}
           <button data-open-security="1" class="btn-ghost" style="padding:9px; display:flex;" aria-label="Sécurité">${icon('lock',16)}</button>
         </div>
       </div>
@@ -2815,7 +2819,10 @@ function renderHiddenCatModal(){
   `;
 }
 
+// Version allegee (iPhone de Julie) : seulement les enveloppes et un grand bouton pour ajouter une depense.
+function isSimple(){ try{ return localStorage.getItem('solde-simple') === '1'; }catch(e){ return false; } }
 function renderTabbar(){
+  if(isSimple()) return `<div class="tabbar tabbar-simple"><button data-open="addTx" data-tx-type="expense" class="simple-add">${icon('plus',20)}<span>Ajouter une dépense</span></button></div>`;
   const items = [
     {id:'dashboard', label:'Accueil', ic:'dashboard'},
     {id:'transactions', label:'Transactions', ic:'swap'},
@@ -3844,7 +3851,7 @@ function renderBudgets(){
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div class="section-title" style="font-size:16px; margin:0;">Reste à dépenser</div>
             <div style="display:flex; gap:6px;">
-              <button data-envlist="all" aria-label="Régler les enveloppes" style="${iconBtn}">Régler</button>
+              ${isSimple() ? '' : `<button data-envlist="all" aria-label="Régler les enveloppes" style="${iconBtn}">Régler</button>`}
             </div>
           </div>
           ${totalLimit<=0 ? `
@@ -5014,7 +5021,7 @@ function onTxSearch(v){ state.txQuery = v; rerender(); }
 window.onTxSearch = onTxSearch;
 
 function bindEvents(){
-  ['dashboard','transactions','budgets','goals'].forEach(t=>document.body.classList.toggle('tab-'+t, state.tab===t));
+  ['dashboard','transactions','budgets','goals'].forEach(t=>document.body.classList.toggle('tab-'+t, (isSimple() ? 'budgets' : state.tab)===t));
   const app = document.getElementById('app');
   const headerEl = app.querySelector('.header');
   if(headerEl) document.documentElement.style.setProperty('--header-h', headerEl.offsetHeight + 'px');
