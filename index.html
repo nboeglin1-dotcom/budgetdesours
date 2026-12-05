@@ -2822,7 +2822,7 @@ function renderHiddenCatModal(){
 // Version allegee (iPhone de Julie) : seulement les enveloppes et un grand bouton pour ajouter une depense.
 function isSimple(){ try{ return localStorage.getItem('solde-simple') === '1'; }catch(e){ return false; } }
 function renderTabbar(){
-  if(isSimple()) return `<div class="tabbar tabbar-simple"><button data-open="addTx" data-tx-type="expense" class="simple-add">${icon('plus',20)}<span>Ajouter une dépense</span></button></div>`;
+  if(isSimple()) return '';   // on touche directement une enveloppe pour ajouter une depense
   const items = [
     {id:'dashboard', label:'Accueil', ic:'dashboard'},
     {id:'transactions', label:'Transactions', ic:'swap'},
@@ -5026,7 +5026,7 @@ function bindEvents(){
   const headerEl = app.querySelector('.header');
   if(headerEl) document.documentElement.style.setProperty('--header-h', headerEl.offsetHeight + 'px');
   const tabbarEl = document.querySelector('.tabbar');
-  if(tabbarEl) document.documentElement.style.setProperty('--tabbar-h', tabbarEl.offsetHeight + 'px');
+  document.documentElement.style.setProperty('--tabbar-h', tabbarEl ? tabbarEl.offsetHeight + 'px' : 'env(safe-area-inset-bottom)');
 
   app.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click', ()=>{
     // Quitter un onglet referme sa feuille de detail.
