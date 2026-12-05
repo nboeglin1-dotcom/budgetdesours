@@ -16,4 +16,5 @@ jobs:
             -H "apikey: sb_publishable_jB1NTmiW5e9EQme48HtJIw_Lkq1Kq0y" \
             "https://qvgqwiojnddwfbwfxann.supabase.co/rest/v1/foyers?select=id&limit=1")
           echo "Réponse : $code"
-          test "$code" = "200"
+          # 200 (rien de visible) ou 401/403 (accès refusé à un visiteur) : la base a bien été sollicitée.
+          case "$code" in 200|401|403) exit 0 ;; *) exit 1 ;; esac
