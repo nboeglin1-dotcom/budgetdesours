@@ -25,8 +25,8 @@ test('B1 Budgets : total avec tuiles, limite modifiable, détail, sans bouton D�
     assert.equal(await page.$$eval('.env-page [data-envlist]', els => els.map(e => e.textContent.trim()).join('|')), 'Régler');   // filtres seulement dans la feuille « Régler »
     const tiles = await page.$$eval('.env-tile', els => els.map(e => e.textContent.replace(/\s+/g,' ')));
     assert.equal(tiles.length, 2);
-    assert.ok(tiles.some(t => /Loisirs 130,00\s€ sur 100\s€ · \+30\s€/.test(t)));
-    assert.ok(tiles.some(t => /Alimentation 120,00\s€ sur 300\s€/.test(t)));
+    assert.ok(tiles.some(t => /Loisirs −30,00\s€ dépassé · 130\s€ sur 100\s€/.test(t)));   // cases en reste (05/12/2026)
+    assert.ok(tiles.some(t => /Alimentation 180,00\s€ restants sur 300\s€/.test(t)));
     assert.equal(await page.$('.budget-card'), null);                 // détail replié par défaut
     await page.click('[data-envlist="all"]');
     const cards = await page.$$eval('.budget-card', els => els.map(e => e.textContent));
@@ -405,7 +405,7 @@ test('B17 Enveloppes : supprimer une dépense depuis la liste (glisser), avec An
     assert.equal(await page.$$eval('.env-recent [data-swipe-row]', els => els.length), 2);
     await page.$eval('.env-recent [data-del-tx="b"]', b => b.click());       // bouton révélé par le glissement
     assert.deepEqual(await page.evaluate(() => state.data.transactions.map(t => t.id)), ['a']);
-    assert.match(await page.textContent('.env-tile'), /120,00\s€\s*sur 300/);
+    assert.match(await page.textContent('.env-tile'), /180,00\s€\s*restants sur 300/);
     await page.click('[data-toast-undo]');
     assert.equal(await page.evaluate(() => state.data.transactions.length), 2);
     // même chose dans le détail d'une enveloppe
