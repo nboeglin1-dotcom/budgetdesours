@@ -17,7 +17,7 @@ function fakeSupabase(){
   const foyers = new Set();
   const elements = new Map();   // foyer|id -> row
   let clock = Date.parse('2026-12-05T09:00:00Z');
-  const state = { offline: false, requests: 0 };
+  const state = { offline: false, requests: 0, expired: false, refreshOk: false };
   const now = () => new Date(clock += 7).toISOString();
   const json = (route, status, body) => route.fulfill({ status, contentType:'application/json', body: JSON.stringify(body) });
   const userOf = (req) => { const a = req.headers()['authorization'] || ''; const m = a.match(/^Bearer tok-(.+)$/); return m ? m[1] : null; };
@@ -31,13 +31,19 @@ function fakeSupabase(){
       const id = 'u' + users.size; users.set(body.email, { id, password: body.password });
       return json(route, 200, { access_token:'tok-' + id, refresh_token:'ref-' + id, user:{ id, email: body.email } });
     }
+    if(u.pathname === '/auth/v1/token' && u.searchParams.get('grant_type') === 'refresh_token'){
+      if(!state.refreshOk) return json(route, 400, { error_description:'Invalid Refresh Token' });
+      const id = String(body.refresh_token).replace(/^ref-/, '');
+      return json(route, 200, { access_token:'tok-' + id, refresh_token:'ref-' + id, user:{ id } });
+    }
     if(u.pathname === '/auth/v1/token'){
+      if(state.expired) state.expired = false;   // une vraie connexion redonne une session valide
       const usr = users.get(body.email);
       if(!usr || usr.password !== body.password) return json(route, 400, { error_description:'Invalid login credentials' });
       return json(route, 200, { access_token:'tok-' + usr.id, refresh_token:'ref-' + usr.id, user:{ id: usr.id, email: body.email } });
     }
     const uid = userOf(req);
-    if(!uid) return json(route, 401, { message:'JWT expired' });
+    if(!uid || state.expired) return json(route, 401, { message:'JWT expired' });
     if(u.pathname === '/rest/v1/rpc/creer_foyer'){
       if(!membres.has(uid)){ const f = 'f-' + (foyers.size + 1) + '-0000-4000-8000-000000000000'; foyers.add(f); membres.set(uid, f); }
       return json(route, 200, membres.get(uid));
@@ -257,5 +263,93 @@ test.describe('Synchronisation', () => {
       await nico.page.waitForFunction(() => !state.syncBusyUi);
       assert.equal(await nico.page.evaluate(() => syncOn()), true);
     } finally { await nico.close(); }
+  });
+  test('SY9 Restaurer une ancienne sauvegarde chez Nicolas : rien n’est effacé chez Julie, les réglages restaurés sont gardés', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      const oldBackup = await nico.page.evaluate(() => JSON.stringify(state.data));   // sauvegarde « ancienne »
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      await julie.page.evaluate(() => { mutateData(d => { d.transactions.unshift({ id:'jul1', type:'expense', amount:31, category:'alimentation', note:'Marché', accountId:'main', date:new Date().toISOString() }); }); return syncNow(); });
+      await nico.page.evaluate(() => syncNow());
+      assert.ok(await nico.page.evaluate(() => state.data.transactions.some(t => t.id === 'jul1')));
+      // Nicolas restaure l'ancienne sauvegarde, où l'enveloppe Alimentation valait 450
+      await nico.page.evaluate((raw) => { const d = JSON.parse(raw); d.budgets.alimentation = 450; replaceDataWithUndo(normalizeData(d), 'Sauvegarde restaurée', { restore:true }); }, oldBackup);
+      await nico.page.waitForTimeout(300);
+      await nico.page.evaluate(() => syncNow({ full:true, keepDoc:true }));
+      await julie.page.evaluate(() => syncNow());
+      const n = await nico.page.evaluate(() => ({ jul: state.data.transactions.some(t => t.id === 'jul1'), alim: state.data.budgets.alimentation }));
+      const j = await julie.page.evaluate(() => ({ jul: state.data.transactions.some(t => t.id === 'jul1'), alim: state.data.budgets.alimentation, n: state.data.transactions.length }));
+      assert.deepEqual(n, { jul: true, alim: 450 });          // la dépense de Julie revient chez Nicolas
+      assert.deepEqual(j, { jul: true, alim: 450, n: 3 });     // rien d'effacé chez Julie ; réglages restaurés reçus
+      const tomb = [...fake.elements.values()].filter(r => r.supprime).length;
+      assert.equal(tomb, 0);
+    } finally { await nico.close(); await julie.close(); }
+  });
+
+  test('SY10 Chacun ses saisies : Julie ne peut ni modifier ni supprimer celles de Nicolas ; elle gère les siennes ; Nicolas peut tout corriger', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      await julie.page.evaluate(() => { state.backupModalOpen = false; mutateData(d => { d.transactions.unshift({ id:'jul2', type:'expense', amount:9, category:'alimentation', note:'Pain', accountId:'main', date:new Date().toISOString() }); }); return syncNow(); });
+      const r = await julie.page.evaluate(() => {
+        const mine = state.data.transactions.find(t => t.id === 'jul2'), nicos = state.data.transactions.find(t => t.id === 't2');
+        return { mineBy: !!mine.by, canMine: canEditTx(mine), canNico: canEditTx(nicos) };
+      });
+      assert.deepEqual(r, { mineBy: true, canMine: true, canNico: false });
+      // Essai de suppression d'une opération de Nicolas : refusé, message clair, rien ne bouge
+      await julie.page.evaluate(() => openEditTx('t2'));
+      assert.match(await julie.page.textContent('.toast'), /Saisie de Nicolas/);
+      assert.equal(await julie.page.evaluate(() => state.modal), null);
+      // Nicolas corrige la dépense de Julie (ex. au rapprochement du relevé)
+      await nico.page.evaluate(() => syncNow());
+      await nico.page.evaluate(() => { const t = state.data.transactions.find(t => t.id === 'jul2'); return canEditTx(t); }).then(v => assert.equal(v, true));
+      await nico.page.evaluate(() => { mutateData(d => { d.transactions.find(t => t.id === 'jul2').amount = 9.5; }); return syncNow(); });
+      await julie.page.evaluate(() => syncNow());
+      const after = await julie.page.evaluate(() => { const t = state.data.transactions.find(t => t.id === 'jul2'); return { amt: t.amount, can: canEditTx(t) }; });
+      assert.deepEqual(after, { amt: 9.5, can: true });       // toujours à elle
+    } finally { await nico.close(); await julie.close(); }
+  });
+  test('SY11 Session expirée : l’appli le dit et propose « Me reconnecter » sans tout refaire', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      fake.state.expired = true;
+      await nico.page.evaluate(() => { mutateData(d => { d.transactions.unshift({ id:'pend', type:'expense', amount:5, category:'alimentation', note:'', accountId:'main', date:new Date().toISOString() }); }); return syncNow(); });
+      await nico.page.evaluate(() => rerender());
+      assert.match(await nico.page.textContent('.data-sheet'), /Session expirée/);
+      await nico.page.fill('#syncRelogPass', 'motdepasse1');
+      await nico.page.click('[data-sync-relogin]');
+      await nico.page.waitForFunction(() => !syncCfg().needLogin);
+      const r = await nico.page.evaluate(() => ({ err: syncCfg().lastError, foyer: !!syncCfg().foyer }));
+      assert.deepEqual(r, { err: null, foyer: true });
+      assert.ok([...fake.elements.keys()].some(k => k.endsWith('|tx:pend')));   // la saisie en attente est partie
+      assert.deepEqual(nico.errors, []);
+    } finally { await nico.close(); }
+  });
+  test('SY12 Téléphone de Nicolas réinstallé (vide) : en se reconnectant, il récupère tout, saisies de Julie comprises', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    const nico2 = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      await julie.page.evaluate(() => { mutateData(d => { d.transactions.unshift({ id:'jul3', type:'expense', amount:14, category:'alimentation', note:'', accountId:'main', date:new Date().toISOString() }); }); return syncNow(); });
+      await activate(nico2.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42', create:false });
+      const r = await nico2.page.evaluate(() => ({ err: state.syncError, n: state.data.transactions.length, jul: state.data.transactions.some(t => t.id === 'jul3'), alim: state.data.budgets.alimentation, simple: isSimple() }));
+      assert.deepEqual(r, { err: null, n: 3, jul: true, alim: 600, simple: false });
+      assert.equal([...fake.elements.values()].filter(x => x.supprime).length, 0);
+      assert.deepEqual(nico2.errors, []);
+    } finally { await nico.close(); await julie.close(); await nico2.close(); }
   });
 });

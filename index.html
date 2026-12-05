@@ -1068,6 +1068,7 @@ async function syncFetch(path, opts = {}, retry = true){
   const res = await fetch(c.url.replace(/\/$/,'') + path, Object.assign({}, opts, { headers }));
   if(res.status === 401 && retry && c.session && c.session.refresh_token && !opts.noAuth){
     if(await syncRefresh()) return syncFetch(path, opts, false);
+    const e = new Error('session'); e.session = true; throw e;
   }
   return res;
 }
@@ -1114,8 +1115,11 @@ async function syncPush(){
   const rows = []; const next = {};
   const txs = state.data.transactions || [];
   const seen = new Set();
+  // Auteur : chaque operation creee sur ce telephone (jamais encore synchronisee) retient qui l'a saisie.
+  const me = syncMe(); let tagged = false;
   for(const t of txs){
     const id = 'tx:' + t.id; seen.add(id);
+    if(!t.by && !(id in sh) && me){ t.by = me; tagged = true; }
     const h = syncHash(t);
     if(sh[id] !== h){ rows.push({ foyer_id:c.foyer, id, contenu: await syncEncrypt(t), supprime:false }); }
     next[id] = h;
@@ -1130,15 +1134,24 @@ async function syncPush(){
     if(sh['doc:main'] !== h) rows.push({ foyer_id:c.foyer, id:'doc:main', contenu: await syncEncrypt(doc), supprime:false });
     next['doc:main'] = h;
   } else if(sh['doc:main']) next['doc:main'] = sh['doc:main'];
-  for(let i=0; i<rows.length; i+=200){
-    const res = await syncFetch('/rest/v1/elements?on_conflict=foyer_id,id', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows.slice(i, i+200)) });
+  // Envois par paquets d'environ 1 Mo au plus (une photo de ticket pese lourd), 200 lignes maximum.
+  const batches = []; let cur = [], size = 0;
+  for(const r of rows){
+    const n = r.contenu.length + 120;
+    if(cur.length && (size + n > 1000000 || cur.length >= 200)){ batches.push(cur); cur = []; size = 0; }
+    cur.push(r); size += n;
+  }
+  if(cur.length) batches.push(cur);
+  for(const b of batches){
+    const res = await syncFetch('/rest/v1/elements?on_conflict=foyer_id,id', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(b) });
     if(!res.ok) throw new Error('Envoi refusé (' + res.status + ')');
   }
+  if(tagged){ _syncApplying = true; saveData(state.data); _syncApplying = false; }
   syncSaveShadow(next);
   return rows.length;
 }
 // --- reception ---
-async function syncPull(full = false){
+async function syncPull(full = false, keepDoc = false){
   const c = syncCfg(); const sh = syncShadow();
   // Petit recouvrement (2 min) : une ecriture validee juste apres notre derniere lecture n'est pas perdue.
   const since = !full && c.cursor ? new Date(new Date(c.cursor).getTime() - 120000).toISOString() : '1970-01-01T00:00:00Z';
@@ -1172,7 +1185,7 @@ async function syncPull(full = false){
     offset += 500;
   }
   let docChanged = false;
-  if(docRemote && (c.role === 'secondaire' || full)){
+  if(docRemote && (c.role === 'secondaire' || (full && !keepDoc))){
     const doc = await syncDecrypt(docRemote.contenu);
     const h = syncHash(doc);
     if(sh['doc:main'] !== h){
@@ -1200,13 +1213,14 @@ async function syncNow(opts = {}){
   if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
   _syncBusy = true;
   try{
-    const got = await syncPull(!!opts.full);
+    const got = await syncPull(!!opts.full, !!opts.keepDoc);
     await syncPush();
-    syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null }));
+    syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null, needLogin: false }));
     if(got) rerender();
     else if(state.backupModalOpen) rerender();
   }catch(e){
     const m = String(e && e.message || e);
+    if(e && e.session){ syncSaveCfg(Object.assign(syncCfg(), { lastError: 'Session expirée : reconnecte-toi ci-dessous.', needLogin: true })); if(state.backupModalOpen) rerender(); return; }
     syncSaveCfg(Object.assign(syncCfg(), { lastError: /load failed|failed to fetch|networkerror|network request failed/i.test(m) ? 'Pas de connexion au service pour l’instant : nouvel essai automatique.' : m }));
     if(state.backupModalOpen) rerender();
   }finally{ _syncBusy = false; }
@@ -1216,6 +1230,7 @@ async function syncNow(opts = {}){
 async function syncStep(label, fn){
   try{ return await fn(); }
   catch(e){
+    if(e && e.session) throw new Error(`${label} : connexion refusée par le service, reconnecte-toi`);
     const msg = String(e && e.message || e);
     if(/load failed|failed to fetch|networkerror|network request failed/i.test(msg)){
       let host = ''; try{ host = new URL(syncCfg().url).host; }catch(e2){}
@@ -1247,10 +1262,24 @@ async function syncActivate({ url, anonKey, email, password, phrase, role, code,
     const joint = (state.data.accounts||[]).find(a=>(a.name||'').toLowerCase().includes('joint'));
     if(joint){ state.activeAccountFilter = joint.id; state.defaultAccountFilter = joint.id; }
   } else {
+    // D'abord ce qui est deja en ligne (reactivation, telephone reinstalle, saisies de Julie entre-temps) ;
+    // les reglages de ce telephone l'emportent s'il en a, sinon on reprend ceux en ligne.
+    const hasLocal = (state.data.transactions || []).length > 0;
+    await syncStep('Réception des données', () => syncPull(true, hasLocal));
     await syncStep('Envoi des données', () => syncPush());
   }
   syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null }));
   syncStartLoop();
+}
+// Apres une restauration : on oublie ce qui avait ete synchronise, pour tout reprendre en fusionnant.
+function syncResetForMerge(){ syncSaveShadow({}); syncSaveCfg(Object.assign(syncCfg(), { cursor:null })); }
+// Auteur d'une saisie : l'e-mail du compte (reste le meme si le compte doit etre recree).
+function syncMe(){ const c = syncCfg(); return c && c.session ? (String(c.session.email || '').toLowerCase() || c.session.user || null) : null; }
+// Telephone de Julie : elle modifie ses propres saisies ; celles de Nicolas (ou plus anciennes que la synchro)
+// sont en lecture seule. Le telephone principal peut tout corriger (rapprochement du releve, etc.).
+function canEditTx(t){
+  if(!t || !syncIsSecondary()) return true;
+  return !!t.by && t.by === syncMe();
 }
 function syncDeactivate(){
   clearTimeout(_syncTimer); clearInterval(_syncPullTimer);
@@ -1559,16 +1588,25 @@ function showUndoToast(msg, undoFn){
 }
 // Remplace toutes les donnees (restauration) ou applique une suppression, en proposant « Annuler » :
 // l'etat precedent est garde en memoire tant que le message est affiche.
-function replaceDataWithUndo(newData, msg){
+function replaceDataWithUndo(newData, msg, opts = {}){
   const before = state.data;
+  // Restauration avec la synchro active : on fusionne avec ce qui est en ligne (rien n'est supprime
+  // chez l'autre telephone), en gardant les reglages restaures.
+  const restoreMerge = () => { if(opts.restore && syncOn()){ syncResetForMerge(); setTimeout(()=>syncNow({ full:true, keepDoc:true }), 50); } };
   state.data = newData;
   _forecastCache = null;
+  if(opts.restore) _syncApplying = true;
   const ok = saveData(state.data);
+  _syncApplying = false;
+  restoreMerge();
   applyTheme(state.data.theme);
   showUndoToast(ok ? msg : msg + ' (stockage plein, non enregistré)', ()=>{
     state.data = before;
     _forecastCache = null;
+    if(opts.restore) _syncApplying = true;
     saveData(state.data);
+    _syncApplying = false;
+    restoreMerge();
     applyTheme(state.data.theme);
     showToast('Annulé');
   });
@@ -2005,6 +2043,7 @@ function defaultTxDate(){
 function openEditTx(id){
   const t = state.data.transactions.find(t=>t.id===id);
   if(!t) return;
+  if(!canEditTx(t)){ showToast('Saisie de Nicolas : elle se modifie sur son téléphone'); return; }
   const linkedRule = t.recurringId ? (state.data.recurring||[]).find(r=>r.id===t.recurringId) : null;
   txFormState = { type:t.type, category:t.category, date:localYMD(new Date(t.date)), recurring:!!linkedRule, frequency:linkedRule?linkedRule.frequency:'monthly', note:t.note||'', amount:t.amount, editingId:t.id, photo:t.photo||null, accountId:t.accountId||'main' };
   state.txAdvancedOpen = true;
@@ -2191,6 +2230,7 @@ function computeMonthlyRecap(){
   return { ly, lm, ply, plm, lastExpense, prevExpense, lastIncome, prevIncome, lastSaved, prevSaved, topCat, topCatDiff, expensePctChange, isBestMonth, overBudgets };
 }
 function checkMonthlyRecap(){
+  if(isSimple()) return;   // telephone de Julie : pas de bilan du mois
   const today = new Date();
   const key = today.getFullYear()+'-'+today.getMonth();
   if(state.data.lastMonthlyRecapShown === key) return;
@@ -2623,6 +2663,9 @@ function renderSyncSection(){
         <span style="display:block; font-size:11.5px; color:var(--paperDim); margin-top:1px;">${sec ? 'Téléphone secondaire (version allégée)' : 'Téléphone principal'} · ${escapeHtml((c.session && c.session.email) || '')}</span>
         ${c.lastError ? `<span style="display:block; font-size:11.5px; color:var(--coral); margin-top:2px;">${escapeHtml(c.lastError)}</span>` : ''}</span>
       </div>
+      ${c.needLogin ? `<div style="margin-top:12px;"><label style="display:block;"><span class="field-label">Mot de passe du compte (${escapeHtml((c.session && c.session.email) || '')})</span><input id="syncRelogPass" type="password" class="field-input" style="margin-bottom:8px;" autocomplete="current-password"></label>
+        <button data-sync-relogin="1" class="btn-primary" style="width:100%; justify-content:center;">Me reconnecter</button>
+        ${state.syncError ? `<div style="font-size:12px; color:var(--coral); margin-top:8px;">${escapeHtml(state.syncError)}</div>` : ''}</div>` : ''}
       ${sec ? '' : `<div style="font-size:11.5px; color:var(--paperDim); margin:12px 2px 4px; line-height:1.5;">Code du foyer à donner sur le téléphone de Julie (avec la phrase secrète) :</div>
       <div style="display:flex; gap:8px; align-items:center;"><code class="mono" style="flex:1; min-width:0; font-size:11px; padding:10px; border-radius:10px; background:var(--surfaceHi); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(c.foyer)}</code><button data-sync-copy="1" class="btn-ghost" style="font-size:14px; padding:9px 12px;">Copier</button></div>`}
       <div style="display:flex; gap:8px; margin-top:12px;">
@@ -5463,6 +5506,7 @@ function bindEvents(){
     const id = el.dataset.delTx;
     const tx = state.data.transactions.find(t=>t.id===id);
     if(!tx) return;
+    if(!canEditTx(tx)){ showToast('Saisie de Nicolas : elle se supprime sur son téléphone'); return; }
     const pair = tx.transferId ? state.data.transactions.find(t=>t.transferId===tx.transferId && t.id!==tx.id) : null;
     const reverseGoalEffect = (d, t, sign)=>{
       if(!t.goalId || (t.category!=='epargne' && t.category!=='epargne_retour')) return;
@@ -6168,6 +6212,13 @@ function bindEvents(){
     }
     state.syncBusyUi = false; _forecastCache = null; rerender();
   }));
+  app.querySelectorAll('[data-sync-relogin]').forEach(el=>el.addEventListener('click', async ()=>{
+    const pw = (document.getElementById('syncRelogPass')||{}).value || '';
+    const c = syncCfg();
+    try{ await syncAuth('login', c.session.email, pw); state.syncError = null; syncSaveCfg(Object.assign(syncCfg(), { needLogin:false, lastError:null })); await syncNow(); showToast('Reconnecté'); }
+    catch(e){ state.syncError = String(e.message || e); }
+    rerender();
+  }));
   app.querySelectorAll('[data-sync-now]').forEach(el=>el.addEventListener('click', async ()=>{ await syncNow(); showToast(syncCfg() && syncCfg().lastError ? 'Échec de la synchronisation' : 'Synchronisé'); }));
   app.querySelectorAll('[data-sync-off]').forEach(el=>el.addEventListener('click', ()=>{ if(!confirm('Désactiver la synchronisation sur ce téléphone ? Les données restent sur le téléphone.')) return; syncDeactivate(); rerender(); }));
   app.querySelectorAll('[data-sync-copy]').forEach(el=>el.addEventListener('click', ()=>{ const c = syncCfg(); try{ navigator.clipboard.writeText(c.foyer); showToast('Code copié'); }catch(e){} }));
@@ -6219,7 +6270,7 @@ function bindEvents(){
       (state.data.transactions||[]).forEach(t=>{ if(t.photo) photos[t.id] = t.photo; });
       parsed.transactions.forEach(t=>{ if(!t.photo && photos[t.id]) t.photo = photos[t.id]; });
       state.backupModalOpen = false;
-      replaceDataWithUndo(normalizeData(parsed), `Instantané du ${new Date(dateStr+'T12:00:00').toLocaleDateString('fr-FR')} restauré`);
+      replaceDataWithUndo(normalizeData(parsed), `Instantané du ${new Date(dateStr+'T12:00:00').toLocaleDateString('fr-FR')} restauré`, { restore:true });
     }catch(e){ showToast('Impossible de restaurer cet instantané'); }
   }));
 
@@ -6351,7 +6402,7 @@ function bindEvents(){
         // On garde le verrouillage actuel de l'appareil, même si le fichier (ancien) en contient un.
         parsed.security = JSON.parse(JSON.stringify(state.data.security || { enabled:false, pin:null, useBiometric:false, credentialId:null }));
         state.backupModalOpen = false;
-        replaceDataWithUndo(normalizeData(parsed), 'Sauvegarde restaurée');
+        replaceDataWithUndo(normalizeData(parsed), 'Sauvegarde restaurée', { restore:true });
       }catch(err){
         showToast('Ce fichier ne correspond pas au format attendu');
       }
