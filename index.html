@@ -1076,7 +1076,13 @@ async function syncAuth(kind, email, password){
   const path = kind === 'signup' ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password';
   const res = await fetch(c.url.replace(/\/$/,'') + path, { method:'POST', headers:{ apikey:c.anonKey, 'Content-Type':'application/json' }, body: JSON.stringify({ email, password }) });
   const j = await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error(j.msg || j.error_description || j.message || ('Erreur ' + res.status));
+  if(!res.ok){
+    const m = j.msg || j.error_description || j.message || ('erreur ' + res.status);
+    if(/already registered|already exists/i.test(m)) throw new Error('ce compte existe déjà : touche « J’ai déjà un compte : me connecter »');
+    if(/invalid login credentials/i.test(m)) throw new Error('e-mail ou mot de passe incorrect');
+    if(/email not confirmed/i.test(m)) throw new Error('adresse e-mail pas encore confirmée : clique sur le lien reçu par e-mail, puis reconnecte-toi');
+    throw new Error(m);
+  }
   if(!j.access_token) throw new Error('Compte créé : confirme ton adresse e-mail (lien reçu), puis connecte-toi.');
   syncSaveCfg(Object.assign(syncCfg(), { session: { access_token:j.access_token, refresh_token:j.refresh_token, email: (j.user && j.user.email) || email, user: j.user && j.user.id } }));
 }
@@ -1205,13 +1211,25 @@ async function syncNow(opts = {}){
   }finally{ _syncBusy = false; }
 }
 // Mise en route : principal (envoie tout) ou secondaire (recoit tout, version allegee).
+// Erreur reseau (Safari : « Load failed ») : on dit a quelle etape et vers quelle adresse.
+async function syncStep(label, fn){
+  try{ return await fn(); }
+  catch(e){
+    const msg = String(e && e.message || e);
+    if(/load failed|failed to fetch|networkerror|network request failed/i.test(msg)){
+      let host = ''; try{ host = new URL(syncCfg().url).host; }catch(e2){}
+      throw new Error(`${label} : connexion impossible à ${host || 'au service'}. Vérifie le réseau et l'adresse du service, puis réessaie.`);
+    }
+    throw new Error(`${label} : ${msg}`);
+  }
+}
 async function syncActivate({ url, anonKey, email, password, phrase, role, code, create }){
   url = String(url||'').trim().replace(/\/+$/,'').replace(/\/rest\/v1$/,'').replace(/\/+$/,''); anonKey = String(anonKey||'').trim();
   if(!/^https:\/\/.+/.test(url) || !anonKey) throw new Error('Adresse ou clé du service manquante');
   if(String(phrase||'').trim().length < 8) throw new Error('Phrase secrète trop courte (8 caractères minimum)');
   syncSaveCfg({ url, anonKey, role });
-  await syncAuth(create ? 'signup' : 'login', email, password);
-  const foyer = role === 'principal' ? await syncRpc('creer_foyer') : await syncRpc('rejoindre_foyer', { code: String(code||'').trim() });
+  await syncStep(create ? 'Création du compte' : 'Connexion', () => syncAuth(create ? 'signup' : 'login', email, password));
+  const foyer = await syncStep(role === 'principal' ? 'Création du foyer' : 'Rejoindre le foyer', () => role === 'principal' ? syncRpc('creer_foyer') : syncRpc('rejoindre_foyer', { code: String(code||'').trim() }));
   const key = await syncDeriveKey(phrase, foyer);
   _syncKey = null;
   syncSaveCfg(Object.assign(syncCfg(), { foyer, key, cursor:null }));
@@ -1222,13 +1240,13 @@ async function syncActivate({ url, anonKey, email, password, phrase, role, code,
     const keep = {}; SYNC_LOCAL_KEYS.forEach(k=>{ if(k in state.data) keep[k] = state.data[k]; });
     state.data = Object.assign({}, state.data, keep, { transactions: [] });
     _syncApplying = false;
-    await syncPull(true);
+    await syncStep('Réception des données', () => syncPull(true));
     // La phrase est fausse si rien ne se dechiffre : syncDecrypt leve une erreur avant.
     try{ localStorage.setItem('solde-simple', '1'); }catch(e){}
     const joint = (state.data.accounts||[]).find(a=>(a.name||'').toLowerCase().includes('joint'));
     if(joint){ state.activeAccountFilter = joint.id; state.defaultAccountFilter = joint.id; }
   } else {
-    await syncPush();
+    await syncStep('Envoi des données', () => syncPush());
   }
   syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null }));
   syncStartLoop();
@@ -2613,9 +2631,9 @@ function renderSyncSection(){
       ${field('syncUrl', 'Adresse du service (Project URL)', 'url', 'https://xxxx.supabase.co', v.url || (c && c.url) || SYNC_DEFAULT_URL)}
       ${field('syncKey', 'Clé publique (Publishable key)', 'text', 'sb_publishable_…', v.anonKey || (c && c.anonKey) || SYNC_DEFAULT_KEY)}
       ${field('syncEmail', 'E-mail du compte', 'email', 'prenom@exemple.fr', v.email || '')}
-      ${field('syncPass', 'Mot de passe du compte', 'password', '8 caractères minimum')}
+      ${field('syncPass', 'Mot de passe du compte', 'password', '8 caractères minimum', v.password || '')}
       ${sec ? field('syncCode', 'Code du foyer', 'text', 'affiché sur le téléphone de Nicolas', v.code || '') : ''}
-      ${field('syncPhrase', 'Phrase secrète du foyer', 'password', sec ? 'la même que sur le téléphone de Nicolas' : 'une phrase que vous seuls connaissez')}
+      ${field('syncPhrase', 'Phrase secrète du foyer', 'password', sec ? 'la même que sur le téléphone de Nicolas' : 'une phrase que vous seuls connaissez', v.phrase || '')}
       <div style="font-size:11.5px; color:var(--paperDim); margin:-2px 2px 12px; line-height:1.5;">La phrase secrète chiffre vos données : sans elle, personne ne peut les lire, pas même le service. Notez-la, elle ne peut pas être récupérée.</div>
       ${state.syncError ? `<div style="font-size:12px; color:var(--coral); margin-bottom:10px;">${escapeHtml(state.syncError)}</div>` : ''}
       <div style="display:flex; flex-direction:column; gap:8px;">
@@ -6097,7 +6115,7 @@ function bindEvents(){
 
   app.querySelectorAll('[data-open-backup]').forEach(el=>el.addEventListener('click', ()=>{ state.backupModalOpen = true; state.backupTab = el.dataset.openBackup === 'settings' ? 'settings' : 'save'; rerender(); }));
   // Synchronisation
-  const syncReadDraft = () => { const g = id => (document.getElementById(id)||{}).value || ''; state.syncDraft = { url:g('syncUrl'), anonKey:g('syncKey'), email:g('syncEmail'), code:g('syncCode') }; return Object.assign({}, state.syncDraft, { password:g('syncPass'), phrase:g('syncPhrase') }); };
+  const syncReadDraft = () => { const g = id => (document.getElementById(id)||{}).value || ''; state.syncDraft = { url:g('syncUrl'), anonKey:g('syncKey'), email:g('syncEmail'), code:g('syncCode'), password:g('syncPass'), phrase:g('syncPhrase') }; return Object.assign({}, state.syncDraft); };
   app.querySelectorAll('[data-sync-form]').forEach(el=>el.addEventListener('click', ()=>{ state.syncForm = el.dataset.syncForm; state.syncError = null; rerender(); }));
   app.querySelectorAll('[data-sync-cancel]').forEach(el=>el.addEventListener('click', ()=>{ state.syncForm = null; state.syncError = null; state.syncDraft = null; rerender(); }));
   app.querySelectorAll('[data-sync-start]').forEach(el=>el.addEventListener('click', async ()=>{

@@ -241,4 +241,21 @@ test.describe('Synchronisation', () => {
       assert.deepEqual(julie.errors, []);
     } finally { await nico.close(); await julie.close(); }
   });
+  test('SY8 Service injoignable à l’activation : message clair avec l’étape, formulaire gardé rempli', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    try{
+      fake.state.offline = true;
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const r = await nico.page.evaluate(() => ({ err: state.syncError, on: syncOn(), pass: document.getElementById('syncPass').value, phrase: document.getElementById('syncPhrase').value }));
+      assert.match(r.err, /^Création du compte : connexion impossible à fake\.supabase\.co/);
+      assert.equal(r.on, false);
+      assert.equal(r.pass, 'motdepasse1');
+      assert.equal(r.phrase, 'phrase commune 42');
+      fake.state.offline = false;
+      await nico.page.click('[data-sync-start="create"]');
+      await nico.page.waitForFunction(() => !state.syncBusyUi);
+      assert.equal(await nico.page.evaluate(() => syncOn()), true);
+    } finally { await nico.close(); }
+  });
 });
