@@ -3201,7 +3201,7 @@ function renderDashboard(){
       return `<div class="home-wrap" style="display:flex; flex-direction:column; gap:10px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         ${renderExportReminder()}${renderDay5()}${renderPlannedDue()}
         ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45; margin:0;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
-        <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; gap:14px;">
+        <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div class="card home-balance" style="padding:14px 16px; margin:0;">
           <div style="display:flex; align-items:center; gap:12px;">
            <div style="flex:1; min-width:0;">
@@ -3245,9 +3245,9 @@ function renderDashboard(){
             ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}`}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
           </div>
-          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:1 1 auto; min-height:0; display:flex; flex-direction:column; margin-top:6px;">
-            <div class="row" style="margin:0 0 10px; align-items:baseline;"><div class="section-title" style="font-size:16px; margin:0;">Il me reste</div></div>
-            <div class="env-scroll" style="flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain;">
+          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
+            <div class="section-title" style="font-size:16px; margin:0 0 18px;">Il me reste</div>
+            <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
               ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
                 <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
                 <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
@@ -3799,7 +3799,7 @@ function renderBudgets(){
                 style="width:100%; height:100%; text-align:left; background:var(--surface); border:1px solid ${open ? c.color : 'var(--line)'}; border-radius:18px; padding:11px 13px; display:flex; flex-direction:column; gap:6px; color:var(--paper); min-width:0;">
                 <span style="display:flex; align-items:center; gap:7px; min-width:0; padding-right:26px;"><span style="width:10px; height:10px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span><span style="font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.label)}</span></span>
                 <span class="mono" style="font-size:18px; font-weight:600; color:${ov?'var(--coral)':'var(--paper)'};">${fmt2(sp)}</span>
-                <span style="font-size:12px; color:${ov?'var(--coral)':'var(--paperDim)'};">sur ${fmt0(lim)}${ov ? ` · dépassé de ${fmt0(-lft)}` : ''}</span>
+                <span style="font-size:12px; color:${ov?'var(--coral)':'var(--paperDim)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${ov ? `sur ${fmt0(lim)} · +${fmt0(-lft)}` : `sur ${fmt0(lim)}`}</span>
               </button>
               <button class="env-tile-chev" data-envtab-open="${c.id}" aria-expanded="${open}" aria-label="Détail ${escapeHtml(c.label)}"
                 style="position:absolute; top:0; right:0; width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:${open ? c.color : 'var(--paperDim)'};">
@@ -6450,8 +6450,10 @@ function fitScrollLists(){
   if(!wrap) return;
   if(wrap.dataset.h0 === undefined) wrap.dataset.h0 = wrap.style.height;
   wrap.style.height = wrap.dataset.h0;
-  const over = wrap.getBoundingClientRect().bottom - limit;
-  if(over > 0) wrap.style.height = Math.max(300, wrap.getBoundingClientRect().height - over) + 'px';
+  // Position sans les transformations (l'entree de page decale de 6 px pendant l'animation) : offsetTop.
+  let top = 0; for(let e = wrap; e; e = e.offsetParent) top += e.offsetTop;
+  const over = top - window.scrollY + wrap.offsetHeight - limit;
+  if(over > 0) wrap.style.height = Math.max(300, wrap.offsetHeight - over) + 'px';
   wrap.style.minHeight = over > 0 ? '0' : '';
   // Accueil avec les bandeaux sur un petit ecran : si « Il me reste » n'a plus la place de 2 lignes, on
   // allege les cases (sans leur sous-titre) pour lui rendre de la place.
