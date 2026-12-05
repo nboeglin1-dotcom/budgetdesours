@@ -41,10 +41,10 @@ test('G2 Objectifs : Détails, les cases et les lignes ouvrent Chiffre d’aff. 
   try{
     await page.click('[data-tab="goals"]');
     const card = await page.textContent('.goals-total-card');
-    assert.match(card, /Chiffre d'affaires/);
+    assert.match(card, /Total épargné[\s\S]*Chiffre d’aff\./);      // épargne en haut, activité dans les cases (05/12/2026)
     assert.match(card, /Pérou/);
     for(const sel of ['.ca-card', '.ca-shine-card', '.goal-card']) assert.equal(await page.$(sel), null);
-    await page.click('.obj-top [data-objpanel="ca"]');                // « Détails » : feuille par-dessus la page
+    await page.click('.obj-tile[data-objpanel="ca"]');                // case Chiffre d'aff. : feuille par-dessus la page
     assert.ok(await page.$('.panel-sheet .ca-card #caInput'));
     assert.equal(await page.$('[data-toggle-shineplan]'), null);
     await page.click('.panel-sheet [data-objpanel="virements"]');     // une partie à la fois
@@ -251,11 +251,14 @@ test('G12 Chiffre d’affaires : pastille de couleur comme un objectif, la coule
   const { page, errors } = app;
   try{
     await page.click('[data-tab="goals"]');
-    await page.click('[data-cacolor-open]');
+    await page.click('.obj-tile[data-objpanel="ca"]');                 // la pastille est dans la fenêtre du CA (05/12/2026)
+    await page.click('.panel-sheet [data-cacolor-open]');
     await page.click('[data-cacolor-set="#8B7FD6"]');
     assert.equal(await page.evaluate(() => state.data.caTracker.color), '#8B7FD6');
-    const bar = await page.evaluate(() => getComputedStyle(document.querySelector('.goals-total-card .catbar-fill')).backgroundColor);
+    const bar = await page.evaluate(() => getComputedStyle(document.querySelector('.panel-sheet .ca-card .catbar-fill')).backgroundColor);
     assert.equal(bar, 'rgb(139, 127, 214)');
+    const dot = await page.evaluate(() => getComputedStyle(document.querySelector('.obj-tile[data-objpanel="ca"] span[style*="border-radius:50%"]')).backgroundColor);
+    assert.equal(dot, 'rgb(139, 127, 214)');                           // la case du CA prend la couleur aussi
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });

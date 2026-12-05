@@ -23,9 +23,9 @@ test('T1 Transactions : tuiles du mois justes même passées masquées, recherch
     let sum = await page.textContent('.env-page');
     assert.match(sum, /Revenus\s*2\s000,00\s€\s*1 à ce jour/);
     assert.match(sum, /Dépenses\s*748,00\s€\s*2 à ce jour/);
-    assert.match(sum, /Solde à ce jour[\s\S]*1\s252,00\s€/);          // 2 000 − 748
-    assert.match(sum, /Gagné\s*\+1\s237,00\s€\s*ce mois · estimé/);   // 2 000 − 748 − 15 d'abonnement prévu
-    assert.match(sum, /D’ici le \d+\s*−15,00\s€/);
+    assert.match(sum, /Gagné ce mois\s*· estimé\s*\+1\s237,00\s€/);   // 2 000 − 748 − 15 d'abonnement prévu
+    assert.match(sum, /Entrées à venir\s*—/);
+    assert.match(sum, /Sorties à venir\s*−15,00\s€/);
     assert.equal(await page.$('#txSearch'), null);                   // la recherche est derrière la loupe
     assert.equal(await page.$('.tx-list-card'), null);               // la liste est repliée
     await page.click('[data-toggle-txsearch]');
@@ -62,7 +62,8 @@ test('T2 Dépenses du mois : même total sur l’accueil, dans Transactions et s
     await page.click('[data-txtrend]');                          // la tuile « Gagné » ouvre les derniers mois
     const chart = (await page.textContent('.trend-rows')).replace(/\s+/g,' ');   // ligne du mois : revenus − mêmes dépenses
     const net = 3000 - stats.expense;
-    assert.equal(num(tiles[3]) / 100, net);                    // tuile Gagné = estimé du graphique
+    assert.equal(num(tiles[3]) / 100, up);                     // Sorties à venir = à venir de l'accueil
+    assert.equal(num(await page.textContent('.tx-big')) / 100, net);   // grande carte Gagné = estimé du graphique
     assert.match(chart, new RegExp(`Novembre\\s*· estimé \\+${net.toLocaleString('fr-FR').replace(/\s/g,'\\s')}\\s€`));
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
@@ -290,7 +291,7 @@ test('T8 Transactions au style des Enveloppes : tuiles, mois passé / futur, der
     assert.deepEqual(rows, ['c', 's']);                                   // la plus récente en haut, ce mois seulement
     assert.match(await page.textContent('.env-recent'), /Salaire[\s\S]*\+2\s000,00\s€/);
     await page.evaluate(() => setState({ viewY: 2026, viewM: 8 }));
-    assert.match(await page.textContent('.env-page'), /Solde fin de mois[\s\S]*Dépenses\s*50,00\s€\s*1 sur le mois/);
+    assert.match(await page.textContent('.env-page'), /Gagné sur le mois[\s\S]*Dépenses\s*50,00\s€\s*1 sur le mois/);
     await page.evaluate(() => setState({ viewY: 2026, viewM: 11 }));
     assert.match(await page.textContent('.env-page'), /0 rien encore/);
     assert.match(await page.textContent('.env-recent'), /Aucune opération pour l’instant/);

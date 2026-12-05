@@ -224,10 +224,8 @@ test('B9 Accueil : la case Aujourd’hui donne le solde du jour, la carte la fin
     // mêmes chiffres que Transactions (mêmes noms = mêmes chiffres)
     const home = await page.$$eval('.home-tile .mono', els => els.map(e => e.textContent));
     await page.click('.tabbar [data-tab="transactions"]');
-    const tx = await page.$$eval('.tx-tile .mono', els => els.map(e => e.textContent));
-    assert.equal(home[1], tx[2]);                                             // À venir
-    assert.equal(home[2], tx[3]);                                             // Gagné
-    assert.match(await page.textContent('.tx-summary-card'), new RegExp(home[0].replace(/\s/g,'\\s')));   // Aujourd'hui = Solde à ce jour
+    // Gagné de l'accueil = grande carte de Transactions (05/12/2026 : « Solde à ce jour » retiré, doublon d'Aujourd'hui)
+    assert.equal(await page.textContent('.tx-summary-card .tx-big'), home[2]);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });

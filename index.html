@@ -3672,21 +3672,23 @@ function renderTransactions(){
       return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         <div class="card tx-summary-card" style="padding:14px 16px; margin:0;">
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
-            <div class="section-title" style="font-size:16px; margin:0;">${filtered ? 'Selon ta recherche' : `Solde ${balCut < endToday ? 'fin de mois' : 'à ce jour'}`}</div>
+            <div class="section-title" style="font-size:16px; margin:0;">${filtered ? 'Selon ta recherche' : when==='sur le mois' ? 'Gagné sur le mois' : `Gagné ce mois <span style="color:var(--accent); font-size:13px;">· estimé</span>`}</div>
             <div style="display:flex; gap:6px;">
               <button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn}">${icon('search',14)}</button>
               <button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="${iconBtn}">${icon('more',16)}</button>
             </div>
           </div>
-          ${(()=>{ const big = filtered ? net : balAtDate; return `<div class="mono tx-big" style="font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--paper)'};">${big<0?'−':filtered?'+':''}${fmt2(Math.abs(big))}</div>`; })()}
+          ${(()=>{ const big = filtered ? net : net + upNet; return `<button data-txtrend="1" aria-label="Voir les 4 derniers mois" class="mono tx-big" style="display:block; background:none; border:none; padding:0; text-align:left; font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--mint)'};">${big<0?'−':'+'}${fmt2(Math.abs(big))}</button>`; })()}
           <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(ratio*100)}%; background:${ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--mint)'};"></div></div>
-          <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">${opCount} opération${opCount>1?'s':''}${(()=>{ const last = donePart.map(t=>new Date(t.date)).sort((a,b)=>b-a)[0]; return last ? ` · dernière le ${last.toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : ''; })()}${upPart.length ? ` · ${upPart.length} à venir` : ''}</div>
+          <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">${opCount} opération${opCount>1?'s':''}${(()=>{ const last = donePart.map(t=>new Date(t.date)).sort((a,b)=>b-a)[0]; return last ? ` · dernière le ${last.toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : ''; })()}${(()=>{ const n = upPart.filter(t=>isRealIncExp(t)).length; return n ? ` · ${n} à venir` : ''; })()}</div>
         </div>
         <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
           ${tile('income','Revenus','var(--sage)', fmt2(inDone), 'var(--paper)', `${nIn} ${when}`)}
           ${tile('expense','Dépenses','var(--coral)', fmt2(outDone), 'var(--paper)', `${nOut} ${when}`)}
-          ${tile('upcoming',`D’ici le ${new Date(state.viewY, state.viewM + 1, 0).getDate()}`,'var(--gold)', upCount ? `${upNet>=0?'+':'−'}${fmt2(Math.abs(upNet))}` : '—', 'var(--paper)', `enveloppes comprises`)}
-          ${(()=>{ const est = net + upNet; return tile('trend','Gagné','var(--violet)', `${est>=0?'+':'−'}${fmt2(Math.abs(est))}`, est<0?'var(--coral)':'var(--mint)', when==='sur le mois' ? 'sur le mois' : 'ce mois · estimé'); })()}
+          ${(()=>{ const upIn = sumOf(upPart,'income'), nUpIn = upPart.filter(t=>t.type==='income' && isRealIncExp(t)).length;
+            const upOut = sumOf(upPart,'expense') + envRest, nUpOut = upPart.filter(t=>t.type==='expense' && isRealIncExp(t)).length;
+            return `${tile('upcoming','Entrées à venir','var(--gold)', upIn > 0 ? '+' + fmt2(upIn) : '—', 'var(--paper)', nUpIn ? `${nUpIn} prévue${nUpIn>1?'s':''}` : 'rien de prévu')}
+          ${tile('upcoming','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `${nUpOut} prévue${nUpOut>1?'s':''} + enveloppes` : `${nUpOut} prévue${nUpOut>1?'s':''}`)}`; })()}
         </div>
         <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières opérations</div>
@@ -4278,9 +4280,10 @@ function renderCaCard(){
   return `
     <div class="card ca-card">
       <div class="row" style="margin-bottom:6px; flex-wrap:nowrap;">
-        <div class="section-title" style="margin:0; font-size:15px; white-space:nowrap;">Mon chiffre d'affaires</div>
+        <div class="section-title" style="margin:0; font-size:15px; white-space:nowrap; display:inline-flex; align-items:center; gap:8px;"><button data-cacolor-open="1" aria-label="Changer la couleur du chiffre d'affaires" style="width:22px; height:22px; margin:-7px; display:inline-flex; align-items:center; justify-content:center; background:none; border:none; padding:0;"><span style="width:10px; height:10px; border-radius:50%; background:${ct.color || COLORS.gold};"></span></button>Mon chiffre d'affaires</div>
         <div style="font-size:11.5px; color:var(--paperDim); text-align:right;">${status}</div>
       </div>
+      ${state.caColorOpen ? `<div class="color-row" style="margin:6px 0 8px;">${GOAL_PALETTE.map(c=>`<button data-cacolor-set="${c}" class="color-swatch" aria-label="Couleur" style="background:${c}; outline:${(ct.color || COLORS.gold).toLowerCase()===c.toLowerCase()?'2px solid var(--paper)':'none'}; outline-offset:2px;"></button>`).join('')}</div>` : ''}
       <div class="row" style="align-items:baseline; margin-bottom:0;">
         <div class="mono" style="font-size:26px; font-weight:700; color:${s.has?'var(--paper)':'var(--paperDim)'};">${fmt0(s.ca)}</div>
         <div style="font-size:12.5px; color:var(--paperDim);">sur ${fmt0(s.target)}</div>
@@ -4420,13 +4423,8 @@ function renderGoals(){
       const savedPct = totalTarget>0 ? Math.min(100, Math.round(totalSaved/totalTarget*100)) : 0;
       const head = (title, right) => `<div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;"><div class="section-title" style="font-size:16px; margin:0;">${title}</div><div style="display:flex; gap:6px;">${right}</div></div>`;
       const addBtn = `<button data-open="addGoal" aria-label="Nouvel objectif" style="${iconBtn}">${icon('plus',14)}</button>`;
-      const topCard = act ? `<div class="card obj-top" style="padding:14px 16px; margin:0;">
-          ${head(`<span style="display:inline-flex; align-items:center; gap:8px;"><button data-cacolor-open="1" aria-label="Changer la couleur du chiffre d'affaires" style="width:22px; height:22px; margin:-7px; display:inline-flex; align-items:center; justify-content:center; background:none; border:none; padding:0;"><span style="width:10px; height:10px; border-radius:50%; background:${caCol};"></span></button>Chiffre d'affaires</span>`, `<button data-objpanel="ca" aria-label="Détails du chiffre d'affaires" style="${iconBtn} width:auto; padding:0 10px; font-size:12px; font-weight:500;">Détails</button>${addBtn}`)}
-          <div class="mono" style="font-size:32px; font-weight:600; letter-spacing:-.5px; color:${ca.has ? 'var(--paper)' : 'var(--paperDim)'};">${fmt2(ca.ca)}</div>
-          <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${caPct}%; background:${caCol};"></div></div>
-          ${state.caColorOpen ? `<div class="color-row" style="margin:10px 0 0;">${GOAL_PALETTE.map(c=>`<button data-cacolor-set="${c}" class="color-swatch" aria-label="Couleur" style="background:${c}; outline:${caCol.toLowerCase()===c.toLowerCase()?'2px solid var(--paper)':'none'}; outline-offset:2px;"></button>`).join('')}</div>` : ''}
-          <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(ca.target)} · ${ca.reached ? `<span style="color:var(--sage);">atteint · +${fmt0(ca.ca - ca.target)}</span>` : ca.when==='past' ? `<span style="color:var(--coral);">manqué : ${fmt0(ca.remaining)}</span>` : `reste ${fmt0(ca.remaining)}`}</div>
-        </div>` : `<div class="card obj-top" style="padding:14px 16px; margin:0;">
+      // Haut de l'onglet : l'epargne (le sujet des Objectifs) ; l'activite Skoot passe dans les cases.
+      const topCard = `<div class="card obj-top" style="padding:14px 16px; margin:0;">
           ${head('Total épargné', addBtn)}
           <div class="mono" style="font-size:32px; font-weight:600; letter-spacing:-.5px;">${fmt2(totalSaved)}</div>
           <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${savedPct}%; background:var(--mint);"></div></div>
@@ -4435,8 +4433,8 @@ function renderGoals(){
       const surplusTile = (paidSurplus ? tile('virements', 'Surplus versé', 'var(--sage)', fmt2(paidSurplus.amount), 'var(--sage)', `le ${new Date(paidSurplus.date+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}`)
         : tile('virements', 'Virements du 5', 'var(--gold)', surplus >= 10 ? fmt2(surplus) : '—', surplus >= 10 ? 'var(--sage)' : 'var(--paper)', surplusSI && (surplusSI.amount === null || surplus >= 10) ? surplusSI.sub : surplus >= 10 ? 'surplus à verser' : 'pas de surplus')).replace('class="env-tile obj-tile"', 'class="env-tile obj-tile surplus-box"');
       const tiles = goals.length || act ? `<div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
+          ${act ? tile('ca', 'Chiffre d’aff.', caCol, fmt2(ca.ca), ca.has ? 'var(--paper)' : 'var(--paperDim)', ca.reached ? `atteint · +${fmt0(ca.ca - ca.target)}` : `sur ${fmt0(ca.target)} · reste ${fmt0(Math.max(0, ca.target - ca.ca))}`) : ''}
           ${act ? surplusTile : ''}
-          ${act ? tile('goals', 'Total épargné', 'var(--mint)', fmt2(totalSaved), 'var(--paper)', `sur ${fmt0(totalTarget)}`) : ''}
           ${(()=>{ let more = 0, late = 0;
             goals.forEach(g=>{ if(g.target>0 && g.current>=g.target) return; const f = goalForecast(g); if(f && f.gap < 0){ more += f.perMonthMore || 0; late++; } });
             return tile('goals', 'Effort en plus', late ? 'var(--coral)' : 'var(--sage)', late ? `+${fmt0(more)}/mois` : '0 €', late ? 'var(--coral)' : 'var(--paper)', late ? 'pour finir à temps' : 'tout est dans les temps'); })()}
