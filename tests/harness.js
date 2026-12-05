@@ -34,7 +34,9 @@ function baseData(extra = {}){
 // now : chaîne ISO avec décalage (ex. '2026-09-15T10:00:00+02:00')
 // storage : autres clés localStorage à injecter (ex. instantanés { 'solde-autobackup-2026-09-14': '{...}' }).
 // raw : contenu brut de la clé principale (pour simuler des données illisibles).
-async function openApp({ now, data, shareCapture = false, storage = null, raw = null }){
+async function openApp({ now, data, shareCapture = false, storage = null, raw = null, secure = false }){
+  // secure : page servie en https (WebCrypto, utilise par la synchronisation, l'exige).
+  const ORIGIN_ = secure ? ORIGIN.replace('http:', 'https:') : ORIGIN;
   const b = await getBrowser();
   const context = await b.newContext({ timezoneId:'Europe/Paris', locale:'fr-FR' });
   const page = await context.newPage();
@@ -42,7 +44,7 @@ async function openApp({ now, data, shareCapture = false, storage = null, raw = 
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', route => {
     const url = route.request().url();
-    if(url === ORIGIN + '/' || url === ORIGIN + '/index.html'){
+    if(url === ORIGIN_ + '/' || url === ORIGIN_ + '/index.html'){
       return route.fulfill({ status:200, contentType:'text/html; charset=utf-8', body: HTML });
     }
     // CDN (pdf.js), polices, sw.js : neutralisés pour des tests hors réseau.
@@ -68,7 +70,7 @@ async function openApp({ now, data, shareCapture = false, storage = null, raw = 
       navigator.share = async ({ files }) => { for(const f of files) window.__shared.push({ name:f.name, text: await f.text() }); };
     }
   }, { KEY, json: raw !== null ? raw : (data ? JSON.stringify(data) : null), shareCapture, storage });
-  await page.goto(ORIGIN + '/index.html');
+  await page.goto(ORIGIN_ + '/index.html');
   await page.waitForFunction(() => document.getElementById('app') && document.getElementById('app').innerHTML.length > 0);
   return { page, context, errors, close: () => context.close() };
 }

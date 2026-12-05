@@ -1,0 +1,244 @@
+// Synchronisation entre deux téléphones (Nicolas = principal, Julie = secondaire),
+// contre un faux service qui imite Supabase (auth, fonctions creer_foyer / rejoindre_foyer,
+// table « elements » avec règles d'accès par foyer). Données fictives.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { openApp, closeBrowser, baseData } = require('./harness');
+
+test.after(closeBrowser);
+
+const URL_ = 'https://fake.supabase.co';
+const D = (s) => new Date(s + 'T00:00:00.000Z').toISOString();
+const tx = (o) => Object.assign({ id:Math.random().toString(36).slice(2), type:'expense', accountId:'main', note:'' }, o);
+
+function fakeSupabase(){
+  const users = new Map();      // email -> { id, password }
+  const membres = new Map();    // user id -> foyer
+  const foyers = new Set();
+  const elements = new Map();   // foyer|id -> row
+  let clock = Date.parse('2026-12-05T09:00:00Z');
+  const state = { offline: false, requests: 0 };
+  const now = () => new Date(clock += 7).toISOString();
+  const json = (route, status, body) => route.fulfill({ status, contentType:'application/json', body: JSON.stringify(body) });
+  const userOf = (req) => { const a = req.headers()['authorization'] || ''; const m = a.match(/^Bearer tok-(.+)$/); return m ? m[1] : null; };
+  async function handler(route){
+    const req = route.request(); const u = new URL(req.url()); state.requests++;
+    if(state.offline) return route.abort('internetdisconnected');
+    if(req.headers()['apikey'] !== 'sb_publishable_test') return json(route, 401, { message:'Invalid API key' });
+    const body = req.postData() ? JSON.parse(req.postData()) : null;
+    if(u.pathname === '/auth/v1/signup'){
+      if(users.has(body.email)) return json(route, 422, { msg:'User already registered' });
+      const id = 'u' + users.size; users.set(body.email, { id, password: body.password });
+      return json(route, 200, { access_token:'tok-' + id, refresh_token:'ref-' + id, user:{ id, email: body.email } });
+    }
+    if(u.pathname === '/auth/v1/token'){
+      const usr = users.get(body.email);
+      if(!usr || usr.password !== body.password) return json(route, 400, { error_description:'Invalid login credentials' });
+      return json(route, 200, { access_token:'tok-' + usr.id, refresh_token:'ref-' + usr.id, user:{ id: usr.id, email: body.email } });
+    }
+    const uid = userOf(req);
+    if(!uid) return json(route, 401, { message:'JWT expired' });
+    if(u.pathname === '/rest/v1/rpc/creer_foyer'){
+      if(!membres.has(uid)){ const f = 'f-' + (foyers.size + 1) + '-0000-4000-8000-000000000000'; foyers.add(f); membres.set(uid, f); }
+      return json(route, 200, membres.get(uid));
+    }
+    if(u.pathname === '/rest/v1/rpc/rejoindre_foyer'){
+      if(!foyers.has(body.code)) return json(route, 400, { message:'Code du foyer inconnu' });
+      membres.set(uid, body.code); return json(route, 200, body.code);
+    }
+    if(u.pathname === '/rest/v1/elements'){
+      const mine = membres.get(uid);
+      if(req.method() === 'POST'){
+        for(const r of body){
+          if(r.foyer_id !== mine) return json(route, 403, { message:'RLS' });
+          elements.set(r.foyer_id + '|' + r.id, Object.assign({}, r, { modifie_le: now(), modifie_par: uid }));
+        }
+        return route.fulfill({ status:201, body:'' });
+      }
+      const foyer = (u.searchParams.get('foyer_id') || '').replace(/^eq\./, '');
+      const since = (u.searchParams.get('modifie_le') || 'gt.1970').replace(/^gt\./, '');
+      const limit = Number(u.searchParams.get('limit') || 1000), offset = Number(u.searchParams.get('offset') || 0);
+      if(foyer !== mine) return json(route, 200, []);   // règles d'accès : rien d'un autre foyer
+      const rows = [...elements.values()].filter(r => r.foyer_id === foyer && r.modifie_le > since).sort((a,b)=> a.modifie_le < b.modifie_le ? -1 : 1);
+      return json(route, 200, rows.slice(offset, offset + limit).map(r => ({ id:r.id, contenu:r.contenu, supprime:r.supprime, modifie_le:r.modifie_le })));
+    }
+    return json(route, 404, { message:'not found ' + u.pathname });
+  }
+  return { handler, elements, membres, state };
+}
+
+async function phone(fake, data, extra = {}){
+  const app = await openApp(Object.assign({ now:'2026-12-05T10:00:00+01:00', data, secure:true, storage:{ 'solde-ui-prefs':'{}' } }, extra));
+  await app.page.route(URL_ + '/**', fake.handler);
+  app.page.on('dialog', d => d.accept());
+  return app;
+}
+// Remplit le formulaire de Mes données > Réglages > Synchronisation.
+async function activate(page, role, { email, pass, phrase, code, create = true }){
+  await page.evaluate(() => { state.backupModalOpen = true; state.backupTab = 'settings'; rerender(); });
+  await page.click(`[data-sync-form="${role}"]`);
+  await page.fill('#syncUrl', URL_);
+  await page.fill('#syncKey', 'sb_publishable_test');
+  await page.fill('#syncEmail', email);
+  await page.fill('#syncPass', pass);
+  if(code) await page.fill('#syncCode', code);
+  await page.fill('#syncPhrase', phrase);
+  await page.click(`[data-sync-start="${create ? 'create' : 'login'}"]`);
+  await page.waitForFunction(() => !state.syncBusyUi, null, { timeout: 15000 });
+}
+const nicoData = () => baseData({
+  budgets: { alimentation:600, loisirs:150 },
+  lastRolloverCheck:'2026-11', rolloverEnabled:false,
+  recurring: [{ id:'r1', type:'expense', amount:40, category:'abonnements', note:'Free', frequency:'monthly', accountId:'main', nextDate: D('2026-12-20') }],
+  transactions: [
+    tx({ id:'t1', type:'income', amount:2300, category:'salaire', note:'Salaire Julie', date:D('2026-12-01') }),
+    tx({ id:'t2', amount:78, category:'autres_d', note:'Noël Hyènes', date:D('2026-12-04') }),
+  ],
+});
+
+test.describe('Synchronisation', () => {
+  test('SY1 Nicolas active, Julie rejoint : elle reçoit tout, en version allégée, et le service ne voit que du chiffré', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'nicolas@test.fr', pass:'motdepasse1', phrase:'les ours du sentier' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      assert.ok(code, await nico.page.evaluate(() => state.syncError));
+      assert.match(await nico.page.textContent('.data-sheet'), /Synchronisé/);
+      // Rien de lisible chez le service
+      const stored = JSON.stringify([...fake.elements.values()]);
+      assert.ok(stored.length > 200);
+      assert.doesNotMatch(stored, /Hyènes|Salaire|alimentation/);
+      assert.deepEqual([...fake.elements.keys()].map(k => k.split('|')[1]).sort(), ['doc:main', 'tx:t1', 'tx:t2']);
+
+      await activate(julie.page, 'secondaire', { email:'julie@test.fr', pass:'motdepasse2', phrase:'les ours du sentier', code });
+      const j = await julie.page.evaluate(() => ({ err: state.syncError, n: state.data.transactions.length, budgets: state.data.budgets, simple: isSimple(), sec: syncIsSecondary(), tabs: document.querySelectorAll('.tabbar button').length }));
+      assert.equal(j.err, null);
+      assert.equal(j.n, 2);
+      assert.deepEqual(j.budgets, { alimentation:600, loisirs:150 });
+      assert.equal(j.simple, true);
+      assert.equal(j.sec, true);
+      assert.equal(j.tabs, 0);                       // pas de barre d'onglets chez Julie
+      assert.deepEqual(nico.errors, []); assert.deepEqual(julie.errors, []);
+    } finally { await nico.close(); await julie.close(); }
+  });
+
+  test('SY2 Julie saisit une dépense d’enveloppe : elle arrive chez Nicolas ; Nicolas supprime une opération : elle disparaît chez Julie', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      await julie.page.evaluate(() => { state.backupModalOpen = false; rerender(); });
+      // Julie : toucher Alimentation, taper 23, Ajouter
+      await julie.page.$eval('[data-env-pad="alimentation"]', b => b.click());
+      for(const k of ['2','3']) await julie.page.click(`[data-pad-key="${k}"]`);
+      await julie.page.fill('#envPadNote', 'Carrefour');
+      await julie.page.click('[data-envpad-add]');
+      await julie.page.evaluate(() => syncNow());
+      await nico.page.evaluate(() => syncNow());
+      const got = await nico.page.evaluate(() => state.data.transactions.find(t => t.amount === 23 && t.category === 'alimentation'));
+      assert.ok(got, 'la dépense de Julie est arrivée chez Nicolas');
+      assert.doesNotMatch(JSON.stringify([...fake.elements.values()]), /Carrefour/);
+      // Nicolas supprime t2
+      await nico.page.evaluate(() => mutateData(d => { d.transactions = d.transactions.filter(t => t.id !== 't2'); }));
+      await nico.page.evaluate(() => syncNow());
+      await julie.page.evaluate(() => syncNow());
+      assert.equal(await julie.page.evaluate(() => state.data.transactions.some(t => t.id === 't2')), false);
+      assert.equal(await julie.page.evaluate(() => state.data.transactions.length), 2);   // t1 + la dépense de Julie
+      assert.deepEqual(nico.errors, []); assert.deepEqual(julie.errors, []);
+    } finally { await nico.close(); await julie.close(); }
+  });
+
+  test('SY3 Réglages : seul le principal les écrit ; une nouvelle limite d’enveloppe arrive chez Julie', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      await nico.page.evaluate(() => { mutateData(d => { d.budgets.alimentation = 700; }); return syncNow(); });
+      // Julie change une limite chez elle : ce n'est jamais envoyé
+      await julie.page.evaluate(() => { mutateData(d => { d.budgets.loisirs = 999; }); return syncNow(); });
+      await julie.page.evaluate(() => syncNow());
+      const b = await julie.page.evaluate(() => state.data.budgets);
+      assert.equal(b.alimentation, 700);
+      await nico.page.evaluate(() => syncNow());
+      assert.equal(await nico.page.evaluate(() => state.data.budgets.loisirs), 150);
+    } finally { await nico.close(); await julie.close(); }
+  });
+
+  test('SY4 Mauvaise phrase secrète : refus clair, rien n’est activé', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'la bonne phrase' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'une autre phrase', code });
+      const r = await julie.page.evaluate(() => ({ err: state.syncError, on: syncOn(), simple: isSimple() }));
+      assert.match(r.err || '', /Phrase secrète différente/);
+      assert.equal(r.on, false);
+      assert.equal(r.simple, false);
+    } finally { await nico.close(); await julie.close(); }
+  });
+
+  test('SY5 Hors réseau : Julie saisit quand même, l’envoi part au retour du réseau', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      fake.state.offline = true;
+      await julie.page.evaluate(() => { mutateData(d => { d.transactions.unshift({ id:'off1', type:'expense', amount:12.5, category:'alimentation', note:'Boulangerie', accountId:'main', date:new Date().toISOString() }); }); return syncNow(); });
+      assert.ok(await julie.page.evaluate(() => syncCfg().lastError));
+      fake.state.offline = false;
+      await julie.page.evaluate(() => syncNow());
+      assert.equal(await julie.page.evaluate(() => syncCfg().lastError), null);
+      await nico.page.evaluate(() => syncNow());
+      assert.ok(await nico.page.evaluate(() => state.data.transactions.some(t => t.id === 'off1' && t.amount === 12.5)));
+    } finally { await nico.close(); await julie.close(); }
+  });
+
+  test('SY6 Téléphone de Julie : pas de récurrences ni de virements automatiques passés en double', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      // Le 20, l'échéance « Free » passe : seul le téléphone principal l'enregistre.
+      const before = await julie.page.evaluate(() => state.data.transactions.length);
+      await julie.page.evaluate(() => { state.data.recurring[0].nextDate = new Date(2026, 11, 1).toISOString(); processRecurring(); });
+      assert.equal(await julie.page.evaluate(() => state.data.transactions.length), before);
+      await nico.page.evaluate(() => { mutateData(d => { d.recurring[0].nextDate = new Date(2026, 11, 1).toISOString(); }); processRecurring(); return syncNow(); });
+      await julie.page.evaluate(() => syncNow());
+      const n = await julie.page.evaluate(() => state.data.transactions.filter(t => t.recurringId === 'r1').length);
+      assert.equal(n, 1);
+    } finally { await nico.close(); await julie.close(); }
+  });
+  test('SY7 Montant corrigé chez Nicolas : corrigé chez Julie ; l’appli de Julie rouverte reste connectée et allégée', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      await nico.page.evaluate(() => { mutateData(d => { d.transactions.find(t => t.id === 't2').amount = 80; }); return syncNow(); });
+      await julie.page.reload();
+      await julie.page.waitForFunction(() => document.getElementById('app') && document.getElementById('app').innerHTML.length > 0);
+      await julie.page.evaluate(() => syncNow());
+      const r = await julie.page.evaluate(() => ({ amt: state.data.transactions.find(t => t.id === 't2').amount, on: syncOn(), simple: isSimple(), envs: document.querySelectorAll('[data-env-pad]').length }));
+      assert.deepEqual(r, { amt: 80, on: true, simple: true, envs: 2 });
+      assert.deepEqual(julie.errors, []);
+    } finally { await nico.close(); await julie.close(); }
+  });
+});

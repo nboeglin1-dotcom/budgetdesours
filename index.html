@@ -993,10 +993,266 @@ function pruneAutoBackups(keep){
     while(keys.length > keep){ localStorage.removeItem(keys.shift()); }
   }catch(e){}
 }
+/* ================= Synchronisation (Supabase, chiffree) =================
+   Deux telephones du meme foyer partagent les donnees du compte commun.
+   - Chaque operation (transaction) voyage seule : element « tx:<id> ».
+   - Le reste (reglages, enveloppes, objectifs, CA…) est un seul element « doc:main »,
+     ecrit uniquement par le telephone principal (celui de Nicolas).
+   - Tout est chiffre sur le telephone (AES-GCM, cle tiree de la phrase secrete du foyer) :
+     le service ne voit que du chiffre.
+   - Hors reseau, chacun travaille sur sa copie ; les changements partent au retour du reseau.
+*/
+const SYNC_CFG_KEY = 'solde-sync-config';
+// Service du foyer (la cle « publishable » est publique par nature : ce sont le chiffrement et les regles d'acces qui protegent).
+const SYNC_DEFAULT_URL = 'https://qvgqwiojnddwfbwfxann.supabase.co';
+const SYNC_DEFAULT_KEY = 'sb_publishable_jB1NTmiW5e9EQme48HtJIw_Lkq1Kq0y';
+const SYNC_SHADOW_KEY = 'solde-sync-shadow';
+// Champs propres a chaque telephone : jamais envoyes, jamais ecrases.
+const SYNC_LOCAL_KEYS = ['security', 'changesSinceExport', 'lastExportDate', 'exportReminderSnooze', 'lastNotifiedDate', 'notificationsEnabled', 'theme', 'lastMonthlyRecapShown', 'lastBankImport'];
+let _syncKey = null, _syncTimer = null, _syncBusy = false, _syncPullTimer = null, _syncApplying = false;
+
+function syncCfg(){ try{ return JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || 'null'); }catch(e){ return null; } }
+function syncSaveCfg(c){ try{ if(c) localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(c)); else localStorage.removeItem(SYNC_CFG_KEY); }catch(e){} }
+function syncOn(){ const c = syncCfg(); return !!(c && c.foyer && c.session && c.key); }
+function syncIsSecondary(){ const c = syncCfg(); return !!(c && c.role === 'secondaire' && c.foyer); }
+function syncShadow(){ try{ return JSON.parse(localStorage.getItem(SYNC_SHADOW_KEY) || '{}'); }catch(e){ return {}; } }
+function syncSaveShadow(sh){ try{ localStorage.setItem(SYNC_SHADOW_KEY, JSON.stringify(sh)); }catch(e){} }
+
+// --- chiffrement ---
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function syncDeriveKey(phrase, foyer){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(phrase.normalize('NFC').trim()), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name:'PBKDF2', salt:new TextEncoder().encode('solde-des-ours:' + foyer), iterations:200000, hash:'SHA-256' }, base, { name:'AES-GCM', length:256 }, true, ['encrypt','decrypt']);
+  return b64(await crypto.subtle.exportKey('raw', key));
+}
+async function syncCryptoKey(){
+  if(_syncKey) return _syncKey;
+  const c = syncCfg();
+  _syncKey = await crypto.subtle.importKey('raw', unb64(c.key), 'AES-GCM', false, ['encrypt','decrypt']);
+  return _syncKey;
+}
+async function syncEncrypt(obj){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, await syncCryptoKey(), new TextEncoder().encode(JSON.stringify(obj)));
+  const out = new Uint8Array(12 + ct.byteLength); out.set(iv); out.set(new Uint8Array(ct), 12);
+  return b64(out);
+}
+async function syncDecrypt(str){
+  const raw = unb64(str);
+  const pt = await crypto.subtle.decrypt({ name:'AES-GCM', iv: raw.slice(0,12) }, await syncCryptoKey(), raw.slice(12));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+// Empreinte stable d'un objet (pour savoir ce qui a change depuis la derniere synchro).
+function syncCanon(v){
+  if(Array.isArray(v)) return '[' + v.map(syncCanon).join(',') + ']';
+  if(v && typeof v === 'object') return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ':' + syncCanon(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+function syncHash(obj){
+  const str = syncCanon(obj);
+  let h = 5381; for(let i=0;i<str.length;i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return String(h) + ':' + str.length;
+}
+function syncDocOf(d){
+  const doc = {};
+  Object.keys(d).forEach(k=>{ if(k !== 'transactions' && !SYNC_LOCAL_KEYS.includes(k)) doc[k] = d[k]; });
+  return doc;
+}
+
+// --- acces au service (REST, sans bibliotheque) ---
+async function syncFetch(path, opts = {}, retry = true){
+  const c = syncCfg();
+  const headers = Object.assign({ apikey: c.anonKey, 'Content-Type':'application/json' }, opts.headers || {});
+  if(c.session && c.session.access_token && !opts.noAuth) headers.Authorization = 'Bearer ' + c.session.access_token;
+  const res = await fetch(c.url.replace(/\/$/,'') + path, Object.assign({}, opts, { headers }));
+  if(res.status === 401 && retry && c.session && c.session.refresh_token && !opts.noAuth){
+    if(await syncRefresh()) return syncFetch(path, opts, false);
+  }
+  return res;
+}
+async function syncAuth(kind, email, password){
+  const c = syncCfg();
+  const path = kind === 'signup' ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password';
+  const res = await fetch(c.url.replace(/\/$/,'') + path, { method:'POST', headers:{ apikey:c.anonKey, 'Content-Type':'application/json' }, body: JSON.stringify({ email, password }) });
+  const j = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(j.msg || j.error_description || j.message || ('Erreur ' + res.status));
+  if(!j.access_token) throw new Error('Compte créé : confirme ton adresse e-mail (lien reçu), puis connecte-toi.');
+  syncSaveCfg(Object.assign(syncCfg(), { session: { access_token:j.access_token, refresh_token:j.refresh_token, email: (j.user && j.user.email) || email, user: j.user && j.user.id } }));
+}
+async function syncRefresh(){
+  const c = syncCfg();
+  try{
+    const res = await fetch(c.url.replace(/\/$/,'') + '/auth/v1/token?grant_type=refresh_token', { method:'POST', headers:{ apikey:c.anonKey, 'Content-Type':'application/json' }, body: JSON.stringify({ refresh_token: c.session.refresh_token }) });
+    if(!res.ok) return false;
+    const j = await res.json();
+    syncSaveCfg(Object.assign(syncCfg(), { session: Object.assign({}, c.session, { access_token:j.access_token, refresh_token:j.refresh_token }) }));
+    return true;
+  }catch(e){ return false; }
+}
+async function syncRpc(name, args){
+  const res = await syncFetch('/rest/v1/rpc/' + name, { method:'POST', body: JSON.stringify(args || {}) });
+  const j = await res.json().catch(()=>null);
+  if(!res.ok) throw new Error((j && (j.message || j.hint)) || ('Erreur ' + res.status));
+  return j;
+}
+
+// --- envoi des changements ---
+function syncSchedulePush(){
+  if(_syncApplying || !syncOn()) return;
+  clearTimeout(_syncTimer);
+  _syncTimer = setTimeout(()=>{ syncNow().catch(()=>{}); }, 1500);
+}
+async function syncPush(){
+  const c = syncCfg(); const sh = syncShadow();
+  const rows = []; const next = {};
+  const txs = state.data.transactions || [];
+  const seen = new Set();
+  for(const t of txs){
+    const id = 'tx:' + t.id; seen.add(id);
+    const h = syncHash(t);
+    if(sh[id] !== h){ rows.push({ foyer_id:c.foyer, id, contenu: await syncEncrypt(t), supprime:false }); }
+    next[id] = h;
+  }
+  // Operations supprimees ici depuis la derniere synchro.
+  for(const id of Object.keys(sh)){
+    if(id.startsWith('tx:') && !seen.has(id) && sh[id] !== 'deleted'){ rows.push({ foyer_id:c.foyer, id, contenu: await syncEncrypt({}), supprime:true }); next[id] = 'deleted'; }
+    else if(id.startsWith('tx:') && !seen.has(id)) next[id] = 'deleted';
+  }
+  if(c.role !== 'secondaire'){
+    const doc = syncDocOf(state.data); const h = syncHash(doc);
+    if(sh['doc:main'] !== h) rows.push({ foyer_id:c.foyer, id:'doc:main', contenu: await syncEncrypt(doc), supprime:false });
+    next['doc:main'] = h;
+  } else if(sh['doc:main']) next['doc:main'] = sh['doc:main'];
+  for(let i=0; i<rows.length; i+=200){
+    const res = await syncFetch('/rest/v1/elements?on_conflict=foyer_id,id', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows.slice(i, i+200)) });
+    if(!res.ok) throw new Error('Envoi refusé (' + res.status + ')');
+  }
+  syncSaveShadow(next);
+  return rows.length;
+}
+// --- reception ---
+async function syncPull(full = false){
+  const c = syncCfg(); const sh = syncShadow();
+  // Petit recouvrement (2 min) : une ecriture validee juste apres notre derniere lecture n'est pas perdue.
+  const since = !full && c.cursor ? new Date(new Date(c.cursor).getTime() - 120000).toISOString() : '1970-01-01T00:00:00Z';
+  let changed = 0, cursor = c.cursor || null, offset = 0;
+  const local = new Map((state.data.transactions||[]).map(t=>['tx:' + t.id, t]));
+  let docRemote = null;
+  for(;;){
+    const res = await syncFetch(`/rest/v1/elements?select=id,contenu,supprime,modifie_le&foyer_id=eq.${c.foyer}&modifie_le=gt.${encodeURIComponent(since)}&order=modifie_le.asc&limit=500&offset=${offset}`);
+    if(!res.ok) throw new Error('Lecture refusée (' + res.status + ')');
+    const rows = await res.json();
+    for(const r of rows){
+      if(!cursor || r.modifie_le > cursor) cursor = r.modifie_le;
+      if(r.id === 'doc:main'){ docRemote = r; continue; }
+      if(!r.id.startsWith('tx:')) continue;
+      const mine = local.get(r.id);
+      // Modifiee ici et pas encore envoyee : la version locale part au prochain envoi et l'emporte.
+      if(mine && sh[r.id] && syncHash(mine) !== sh[r.id]) continue;
+      // Supprimee ici et pas encore envoyee : on ne la fait pas revenir.
+      if(!mine && sh[r.id] && sh[r.id] !== 'deleted') continue;
+      if(r.supprime){
+        if(mine){ local.delete(r.id); changed++; }
+        sh[r.id] = 'deleted';
+        continue;
+      }
+      const t = await syncDecrypt(r.contenu);
+      const h = syncHash(t);
+      if(mine && syncHash(mine) === h){ sh[r.id] = h; continue; }
+      local.set(r.id, t); sh[r.id] = h; changed++;
+    }
+    if(rows.length < 500) break;
+    offset += 500;
+  }
+  let docChanged = false;
+  if(docRemote && (c.role === 'secondaire' || full)){
+    const doc = await syncDecrypt(docRemote.contenu);
+    const h = syncHash(doc);
+    if(sh['doc:main'] !== h){
+      _syncApplying = true;
+      const keep = {}; SYNC_LOCAL_KEYS.forEach(k=>{ if(k in state.data) keep[k] = state.data[k]; });
+      const txs = state.data.transactions;
+      state.data = Object.assign({}, doc, keep, { transactions: txs });
+      _syncApplying = false;
+      sh['doc:main'] = h; docChanged = true;
+    }
+  }
+  if(changed || docChanged){
+    _syncApplying = true;
+    state.data.transactions = [...local.values()].sort((a,b)=> new Date(b.date) - new Date(a.date));
+    saveData(state.data);
+    _syncApplying = false;
+    _forecastCache = null;
+  }
+  syncSaveShadow(sh);
+  syncSaveCfg(Object.assign(syncCfg(), { cursor }));
+  return changed + (docChanged ? 1 : 0);
+}
+async function syncNow(opts = {}){
+  if(!syncOn() || _syncBusy) return;
+  if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  _syncBusy = true;
+  try{
+    const got = await syncPull(!!opts.full);
+    await syncPush();
+    syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null }));
+    if(got) rerender();
+    else if(state.backupModalOpen) rerender();
+  }catch(e){
+    syncSaveCfg(Object.assign(syncCfg(), { lastError: String(e.message || e) }));
+    if(state.backupModalOpen) rerender();
+  }finally{ _syncBusy = false; }
+}
+// Mise en route : principal (envoie tout) ou secondaire (recoit tout, version allegee).
+async function syncActivate({ url, anonKey, email, password, phrase, role, code, create }){
+  url = String(url||'').trim().replace(/\/+$/,'').replace(/\/rest\/v1$/,'').replace(/\/+$/,''); anonKey = String(anonKey||'').trim();
+  if(!/^https:\/\/.+/.test(url) || !anonKey) throw new Error('Adresse ou clé du service manquante');
+  if(String(phrase||'').trim().length < 8) throw new Error('Phrase secrète trop courte (8 caractères minimum)');
+  syncSaveCfg({ url, anonKey, role });
+  await syncAuth(create ? 'signup' : 'login', email, password);
+  const foyer = role === 'principal' ? await syncRpc('creer_foyer') : await syncRpc('rejoindre_foyer', { code: String(code||'').trim() });
+  const key = await syncDeriveKey(phrase, foyer);
+  _syncKey = null;
+  syncSaveCfg(Object.assign(syncCfg(), { foyer, key, cursor:null }));
+  syncSaveShadow({});
+  if(role === 'secondaire'){
+    // Le telephone de Julie part de zero : il prend tout ce qui est en ligne.
+    _syncApplying = true;
+    const keep = {}; SYNC_LOCAL_KEYS.forEach(k=>{ if(k in state.data) keep[k] = state.data[k]; });
+    state.data = Object.assign({}, state.data, keep, { transactions: [] });
+    _syncApplying = false;
+    await syncPull(true);
+    // La phrase est fausse si rien ne se dechiffre : syncDecrypt leve une erreur avant.
+    try{ localStorage.setItem('solde-simple', '1'); }catch(e){}
+    const joint = (state.data.accounts||[]).find(a=>(a.name||'').toLowerCase().includes('joint'));
+    if(joint){ state.activeAccountFilter = joint.id; state.defaultAccountFilter = joint.id; }
+  } else {
+    await syncPush();
+  }
+  syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null }));
+  syncStartLoop();
+}
+function syncDeactivate(){
+  clearTimeout(_syncTimer); clearInterval(_syncPullTimer);
+  const c = syncCfg();
+  if(c && c.role === 'secondaire'){ try{ localStorage.removeItem('solde-simple'); }catch(e){} }
+  syncSaveCfg(null); syncSaveShadow({}); _syncKey = null;
+}
+function syncStartLoop(){
+  clearInterval(_syncPullTimer);
+  if(!syncOn()) return;
+  _syncPullTimer = setInterval(()=>{ if(document.visibilityState === 'visible') syncNow(); }, 30000);
+}
+if(typeof document !== 'undefined'){
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible') syncNow(); });
+  window.addEventListener('online', ()=>syncNow());
+}
 function saveData(d){
   const json = JSON.stringify(d);
   try{
     localStorage.setItem(STORAGE_KEY, json);
+    syncSchedulePush();
     return true;
   }catch(e){
     // Stockage plein : on sacrifie d'abord les instantanes automatiques (jamais les donnees).
@@ -1076,6 +1332,7 @@ let state = {
 };
 
 function processRecurring(){
+  if(syncIsSecondary()) return;   // telephone de Julie : les echeances arrivent par la synchronisation
   const today = new Date();
   let changed = false;
   (state.data.recurring||[]).forEach(rule=>{
@@ -1120,6 +1377,7 @@ function processRecurring(){
 }
 // Pas de report : chaque mois les enveloppes repartent de leur budget de base. On avance seulement le repere du mois.
 function processCategoryRollover(){
+  if(syncIsSecondary()) return;
   const today = new Date();
   const curKey = today.getFullYear() + '-' + today.getMonth();
   if(state.data.lastRolloverCheck === curKey) return;
@@ -1131,6 +1389,7 @@ function effectiveLimit(catId){
   return state.data.budgets[catId]||0;
 }
 function processGoalTransfers(){
+  if(syncIsSecondary()) return;
   const today = new Date();
   let changed = false;
   (state.data.goalTransfers||[]).forEach(rule=>{
@@ -1203,6 +1462,7 @@ applyTheme(state.data.theme);
 processCategoryRollover();
 processGoalTransfers();
 runAutoBackup();
+setTimeout(()=>{ syncStartLoop(); syncNow(); }, 800);
 // Demande a Safari de ne pas effacer les donnees de l'app (accorde automatiquement aux apps
 // installees sur l'ecran d'accueil ; sans effet ailleurs).
 try{
@@ -2259,7 +2519,7 @@ function renderHeader(){
           </div>
         </div>
         <div style="display:flex; gap:8px;">
-          ${isSimple() ? '' : `<button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>`}
+          ${isSimple() ? `<button data-open-backup="settings" class="btn-ghost" style="padding:9px; display:flex; position:relative;" aria-label="Synchronisation">${icon('repeat',16)}</button>` : `<button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>`}
           <button data-open-security="1" class="btn-ghost" style="padding:9px; display:flex;" aria-label="Sécurité">${icon('lock',16)}</button>
         </div>
       </div>
@@ -2324,6 +2584,55 @@ function renderSecurityModal(){
   `;
 }
 
+// Section « Synchronisation » de Mes donnees > Reglages.
+function renderSyncSection(){
+  const c = syncCfg();
+  const ago = iso => { if(!iso) return 'jamais'; const m = Math.round((Date.now() - new Date(iso).getTime())/60000); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m/60)} h` : `il y a ${Math.round(m/1440)} j`; };
+  const field = (id, label, type, ph, val='') => `<label style="display:block; margin-bottom:10px;"><span class="field-label">${label}</span><input id="${id}" type="${type}" class="field-input" style="margin-bottom:0;" placeholder="${ph}" value="${escapeHtml(val)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
+  let body;
+  if(syncOn()){
+    const sec = c.role === 'secondaire';
+    body = `
+      <div style="display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:14px; background:var(--surfaceHi); border:1px solid var(--line);">
+        <span style="width:10px; height:10px; border-radius:50%; background:${c.lastError ? 'var(--coral)' : 'var(--mint)'}; flex-shrink:0;"></span>
+        <span style="flex:1; min-width:0;"><span style="display:block; font-size:13.5px; font-weight:600;">${c.lastError ? 'Synchronisation en échec' : 'Synchronisé ' + ago(c.lastOk)}</span>
+        <span style="display:block; font-size:11.5px; color:var(--paperDim); margin-top:1px;">${sec ? 'Téléphone secondaire (version allégée)' : 'Téléphone principal'} · ${escapeHtml((c.session && c.session.email) || '')}</span>
+        ${c.lastError ? `<span style="display:block; font-size:11.5px; color:var(--coral); margin-top:2px;">${escapeHtml(c.lastError)}</span>` : ''}</span>
+      </div>
+      ${sec ? '' : `<div style="font-size:11.5px; color:var(--paperDim); margin:12px 2px 4px; line-height:1.5;">Code du foyer à donner sur le téléphone de Julie (avec la phrase secrète) :</div>
+      <div style="display:flex; gap:8px; align-items:center;"><code class="mono" style="flex:1; min-width:0; font-size:11px; padding:10px; border-radius:10px; background:var(--surfaceHi); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(c.foyer)}</code><button data-sync-copy="1" class="btn-ghost" style="font-size:14px; padding:9px 12px;">Copier</button></div>`}
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <button data-sync-now="1" class="btn-primary" style="flex:1; justify-content:center;">Synchroniser maintenant</button>
+        <button data-sync-off="1" class="btn-ghost" style="font-size:14px; flex:1; justify-content:center;">Désactiver ici</button>
+      </div>`;
+  } else if(state.syncForm){
+    const sec = state.syncForm === 'secondaire';
+    const v = state.syncDraft || {};
+    body = `
+      <div style="font-size:12px; color:var(--paperDim); margin-bottom:12px; line-height:1.5;">${sec ? 'Téléphone de Julie : il recevra tout le compte commun et passera en version allégée (enveloppes seulement).' : 'Ce téléphone devient le principal : il envoie toutes tes données (chiffrées) et garde seul les réglages.'}</div>
+      ${field('syncUrl', 'Adresse du service (Project URL)', 'url', 'https://xxxx.supabase.co', v.url || (c && c.url) || SYNC_DEFAULT_URL)}
+      ${field('syncKey', 'Clé publique (Publishable key)', 'text', 'sb_publishable_…', v.anonKey || (c && c.anonKey) || SYNC_DEFAULT_KEY)}
+      ${field('syncEmail', 'E-mail du compte', 'email', 'prenom@exemple.fr', v.email || '')}
+      ${field('syncPass', 'Mot de passe du compte', 'password', '8 caractères minimum')}
+      ${sec ? field('syncCode', 'Code du foyer', 'text', 'affiché sur le téléphone de Nicolas', v.code || '') : ''}
+      ${field('syncPhrase', 'Phrase secrète du foyer', 'password', sec ? 'la même que sur le téléphone de Nicolas' : 'une phrase que vous seuls connaissez')}
+      <div style="font-size:11.5px; color:var(--paperDim); margin:-2px 2px 12px; line-height:1.5;">La phrase secrète chiffre vos données : sans elle, personne ne peut les lire, pas même le service. Notez-la, elle ne peut pas être récupérée.</div>
+      ${state.syncError ? `<div style="font-size:12px; color:var(--coral); margin-bottom:10px;">${escapeHtml(state.syncError)}</div>` : ''}
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button data-sync-start="create" class="btn-primary" style="justify-content:center;" ${state.syncBusyUi ? 'disabled' : ''}>${state.syncBusyUi ? 'Un instant…' : 'Créer le compte et activer'}</button>
+        <button data-sync-start="login" class="btn-ghost" style="font-size:14px; justify-content:center;" ${state.syncBusyUi ? 'disabled' : ''}>J’ai déjà un compte : me connecter</button>
+        <button data-sync-cancel="1" style="background:none; border:none; color:var(--paperDim); font-size:12px; text-decoration:underline; padding:6px;">Annuler</button>
+      </div>`;
+  } else {
+    body = `
+      <div style="font-size:12px; color:var(--paperDim); margin-bottom:12px; line-height:1.5;">Partage le compte commun avec le téléphone de Julie : chaque dépense saisie apparaît sur l’autre téléphone. Données chiffrées sur vos téléphones avant de partir.</div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button data-sync-form="principal" class="btn-primary" style="justify-content:center;">Activer sur ce téléphone (principal)</button>
+        <button data-sync-form="secondaire" class="btn-ghost" style="font-size:14px; justify-content:center;">Rejoindre un foyer (téléphone de Julie)</button>
+      </div>`;
+  }
+  return `${backupSectionHeader('repeat', 'Synchronisation')}${body}`;
+}
 function backupSectionHeader(iconName, label){
   return `<div style="display:flex; align-items:center; gap:8px; margin:26px 0 12px;">
     <div style="color:var(--gold); display:flex;">${icon(iconName,15)}</div>
@@ -2395,6 +2704,7 @@ function renderBackupModal(){
         ` : ''}
 
         ${tab==='settings' ? `<div style="margin-top:-12px;">
+        ${renderSyncSection()}
         ${backupSectionHeader('bulb', 'Apparence')}
         <div class="field-label" style="margin-bottom:10px;">Thème</div>
         <div style="display:flex; gap:10px; margin-bottom:8px;">
@@ -5785,7 +6095,31 @@ function bindEvents(){
     showToast('Virement automatique arrêté');
   }));
 
-  app.querySelectorAll('[data-open-backup]').forEach(el=>el.addEventListener('click', ()=>{ state.backupModalOpen = true; state.backupTab = 'save'; rerender(); }));
+  app.querySelectorAll('[data-open-backup]').forEach(el=>el.addEventListener('click', ()=>{ state.backupModalOpen = true; state.backupTab = el.dataset.openBackup === 'settings' ? 'settings' : 'save'; rerender(); }));
+  // Synchronisation
+  const syncReadDraft = () => { const g = id => (document.getElementById(id)||{}).value || ''; state.syncDraft = { url:g('syncUrl'), anonKey:g('syncKey'), email:g('syncEmail'), code:g('syncCode') }; return Object.assign({}, state.syncDraft, { password:g('syncPass'), phrase:g('syncPhrase') }); };
+  app.querySelectorAll('[data-sync-form]').forEach(el=>el.addEventListener('click', ()=>{ state.syncForm = el.dataset.syncForm; state.syncError = null; rerender(); }));
+  app.querySelectorAll('[data-sync-cancel]').forEach(el=>el.addEventListener('click', ()=>{ state.syncForm = null; state.syncError = null; state.syncDraft = null; rerender(); }));
+  app.querySelectorAll('[data-sync-start]').forEach(el=>el.addEventListener('click', async ()=>{
+    const v = syncReadDraft();
+    if(!v.email || v.password.length < 8){ state.syncError = 'E-mail et mot de passe (8 caractères minimum) requis'; rerender(); return; }
+    if(state.syncForm === 'secondaire' && !v.code.trim()){ state.syncError = 'Code du foyer requis (affiché sur le téléphone de Nicolas)'; rerender(); return; }
+    state.syncBusyUi = true; state.syncError = null; rerender();
+    try{
+      await syncActivate(Object.assign(v, { role: state.syncForm, create: el.dataset.syncStart === 'create' }));
+      state.syncForm = null; state.syncDraft = null;
+      showToast('Synchronisation activée');
+    }catch(e){
+      const keepRole = state.syncForm;
+      syncDeactivate();
+      state.syncForm = keepRole;
+      state.syncError = /decrypt|operation/i.test(String(e && (e.name + e.message))) ? 'Phrase secrète différente de celle du téléphone de Nicolas' : String(e.message || e);
+    }
+    state.syncBusyUi = false; _forecastCache = null; rerender();
+  }));
+  app.querySelectorAll('[data-sync-now]').forEach(el=>el.addEventListener('click', async ()=>{ await syncNow(); showToast(syncCfg() && syncCfg().lastError ? 'Échec de la synchronisation' : 'Synchronisé'); }));
+  app.querySelectorAll('[data-sync-off]').forEach(el=>el.addEventListener('click', ()=>{ if(!confirm('Désactiver la synchronisation sur ce téléphone ? Les données restent sur le téléphone.')) return; syncDeactivate(); rerender(); }));
+  app.querySelectorAll('[data-sync-copy]').forEach(el=>el.addEventListener('click', ()=>{ const c = syncCfg(); try{ navigator.clipboard.writeText(c.foyer); showToast('Code copié'); }catch(e){} }));
   app.querySelectorAll('[data-backup-tab]').forEach(el=>el.addEventListener('click', ()=>{ state.backupTab = el.dataset.backupTab; rerender(); const sh = document.querySelector('.data-sheet'); if(sh) sh.scrollTop = 0; }));
   app.querySelectorAll('[data-close-backup]').forEach(el=>el.addEventListener('click', (e)=>{ if(e.target===el){ state.backupModalOpen=false; rerender(); } }));
   app.querySelectorAll('[data-close-x-backup]').forEach(el=>el.addEventListener('click', ()=>{ state.backupModalOpen=false; rerender(); }));
