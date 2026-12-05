@@ -314,3 +314,24 @@ test('G16 « Le 5 » : bandeau compact qui déplie la liste ; « Rien ce mois-ci
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('G17 Virement Shine déjà enregistré le 5 à l’ancien montant : la saisie du CA le remet au bon montant', async () => {
+  const app = await openApp({ now:'2027-01-05T09:00:00+01:00', data: baseData({}) });
+  const { page, errors } = app;
+  try{
+    const r = await page.evaluate(() => {
+      const d = JSON.parse(JSON.stringify(state.data));
+      d.recurring = [{ id:'shv', type:'income', amount:1010, category:'salaire', note:'Virement Shine', frequency:'monthly', nextDate:'2027-02-05T00:00:00.000Z', anchorDay:5, accountId:'main' }];
+      d.transactions.push({ id:'posted', type:'income', amount:1010, category:'salaire', note:'Virement Shine', date:new Date(2027,0,5,8).toISOString(), accountId:'main', recurringId:'shv' });
+      d.caTracker = Object.assign({}, d.caTracker || {}, { rate:0.375, floor:1500, urssaf:0.23, persoBase:220, moto:697, motoEnd:'2027-08', communNeed:370, communCushion:500,
+        months:{ '2026-12':4300 }, shineMonths:{ '2027-01':{ amount:3600, after:true, date:'2027-01-04' } }, shineRuleId:'shv' });
+      const plan = shineTransferPlan(2027, 0, d);
+      const out = syncShineRecurring(d, '2027-01');
+      return { commun: plan && plan.commun, out, posted: d.transactions.find(t=>t.id==='posted').amount, rule: d.recurring[0].amount };
+    });
+    assert.ok(r.commun > 0 && r.commun !== 1010, JSON.stringify(r));
+    assert.equal(r.posted, r.commun);      // l'operation deja passee suit le calcul
+    assert.equal(r.rule, r.commun);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});

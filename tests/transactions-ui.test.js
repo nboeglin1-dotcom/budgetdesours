@@ -297,3 +297,33 @@ test('T8 Transactions au style des Enveloppes : tuiles, mois passé / futur, der
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('T11 Import du relevé de décembre le 1er janvier : salaire de janvier versé le 31/12 reconnu en avance (changement d’année)', async () => {
+  const csv = [
+    '﻿01/12/2026;500,00;;00594 691922P',
+    '31/12/2026;2300;Virement;;VIREMENT SALAIRE JULIE;;;',
+    '31/12/2026;2800,00;;00594 691922P',
+  ].join('\r\n');
+  const fs = require('fs'), path = require('path'), os = require('os');
+  const file = path.join(os.tmpdir(), 'releve-test-3.csv'); fs.writeFileSync(file, csv, 'utf8');
+  const app = await openApp({ now:'2027-01-01T09:00:00+01:00', data: baseData({ transactions:[
+    { id:'start', type:'income', amount:500, category:'ajustement', note:'', accountId:'main', date:D('2026-11-30') },
+    { id:'jul', type:'income', amount:2300, category:'salaire', note:'Salaire Julie', accountId:'main', date:D('2027-01-01') } ] }) });
+  const { page, errors } = app;
+  try{
+    await page.evaluate(() => { state.data.lastMonthlyRecap = '2027-01'; });
+    if(await page.$('[data-close-x-monthlyrecap]')) await page.click('[data-close-x-monthlyrecap]');
+    await page.click('[data-tab="transactions"]');
+    await page.click('[data-toggle-txmore]'); await page.click('[data-open-bankimport]');
+    await page.setInputFiles('#bankImportFile', file);
+    await page.waitForSelector('[data-apply-bankimport]');
+    const txt = (await page.textContent('.bank-import')).replace(/\s+/g,' ');
+    assert.match(txt, /Retrouvées 1 À corriger 0 Manquantes 0/);
+    assert.match(txt, /dont versé en avance \(mois suivant\)\s*\+2 300,00/);
+    assert.match(txt, /Écart restant\s*0 €/);
+    await page.click('[data-apply-bankimport]');
+    const d = await page.evaluate(() => state.data.transactions.find(t=>t.id==='jul').date);
+    assert.equal(new Date(d).getFullYear(), 2027);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});

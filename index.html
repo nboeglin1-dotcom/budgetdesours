@@ -4148,11 +4148,17 @@ function syncShineRecurring(d = state.data, payKey = null){
     // Mois deja passe : on fixe seulement son echeance, sans toucher au montant des mois suivants.
     if(occ) rule.exceptions[occ.occKey] = p.commun > 0 ? { amount: p.commun } : { skip:true };
   } else if(p.commun > 0){
+    const oldAmount = Number(rule.amount);
     rule.amount = p.commun;
     if(ex && ex.skip) delete rule.exceptions[occ.occKey];
     else if(ex && ex.amount != null) delete ex.amount;
+    // Virement de ce mois deja enregistre (l'appli ouverte le 5 avant la saisie) a l'ancien montant :
+    // on le met au bon montant, sauf s'il a ete modifie a la main.
+    (d.transactions||[]).forEach(t=>{ if(t.recurringId===rule.id && sameMonth(t.date, p.payY, p.payM) && Math.abs(Number(t.amount) - oldAmount) < 0.005) t.amount = p.commun; });
   } else if(occ){
     rule.exceptions[occ.occKey] = { skip:true };
+    const oldAmount = Number(rule.amount);
+    d.transactions = (d.transactions||[]).filter(t=>!(t.recurringId===rule.id && sameMonth(t.date, p.payY, p.payM) && Math.abs(Number(t.amount) - oldAmount) < 0.005));
   }
   return p.commun;
 }
