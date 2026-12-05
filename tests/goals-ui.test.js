@@ -264,7 +264,7 @@ test('G13 Retrait d’épargne saisi en revenu : on choisit l’objectif et il b
   const app = await openApp({ now:'2026-11-30T15:00:00+01:00', data: baseData({ goals }) });
   const { page, errors } = app;
   try{
-    await page.click('[data-open="addTx"][data-tx-type="income"]');
+    await page.click('.tab-add'); await page.click('.add-menu [data-open="addTx"][data-tx-type="income"]');
     await page.fill('#txAmount', '300');
     await page.selectOption('#txCategorySelect', 'epargne_retour');
     await page.waitForSelector('[data-tx-goal="g2"]');

@@ -72,6 +72,20 @@
     border-top:1px solid var(--line); display:flex; padding:8px 6px calc(env(safe-area-inset-bottom) + 8px);}
   .tabbar button{flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; border-radius:12px; color:var(--paperDim);}
   .tabbar button.active{color:var(--gold);}
+  .tab-add-slot{flex:1; display:flex; justify-content:center; align-items:flex-start;}
+  .tabbar .tab-add{flex:none; width:54px; height:54px; margin-top:-22px; border-radius:50%; background:var(--gold); color:var(--ink); padding:0; justify-content:center; box-shadow:0 6px 18px rgba(0,0,0,.35), 0 0 0 5px var(--bg); transition:transform .2s ease;}
+  .tabbar .tab-add svg{transition:transform .25s ease;}
+  .tabbar .tab-add.open svg{transform:rotate(45deg);}
+  .add-menu-overlay{position:fixed; inset:0; z-index:28; background:rgba(8,12,20,.55); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); animation:fadeIn .2s ease;}
+  .add-menu{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--tabbar-h,76px) + 18px); z-index:29; width:min(320px, calc(100vw - 36px)); background:var(--surface); border:1px solid var(--line); border-radius:20px; padding:8px; display:flex; flex-direction:column; gap:4px; box-shadow:0 14px 40px rgba(0,0,0,.45); animation:addPop .22s cubic-bezier(.2,.9,.3,1.2);}
+  @keyframes fadeIn{from{opacity:0} to{opacity:1}}
+  @keyframes addPop{from{opacity:0; transform:translateX(-50%) translateY(14px) scale(.96);} to{opacity:1; transform:translateX(-50%);}}
+  .add-opt{display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:none; border:none; border-radius:14px; padding:10px; color:var(--paper);}
+  .add-opt:active{background:var(--surfaceHi);}
+  .add-opt-ic{width:38px; height:38px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:var(--ink); font-size:20px; flex-shrink:0;}
+  .add-opt-txt{display:flex; flex-direction:column; min-width:0;}
+  .add-opt-label{font-size:15px; font-weight:600;}
+  .add-opt-sub{font-size:12px; color:var(--paperDim);}
   .tabbar svg{width:20px; height:20px;}
   .tabbar span{font-size:10px; font-weight:500;}
   .page{padding:0 18px 18px;} /* pas de marge en haut : chaque onglet commence par le sélecteur de mois collant */
@@ -2753,13 +2767,23 @@ function renderTabbar(){
     {id:'budgets', label:'Enveloppes', ic:'piggy'},
     {id:'goals', label:'Objectifs', ic:'target'},
   ];
-  return `<div class="tabbar">
-    ${items.map(it=>`
+  const btn = it => `
       <button data-tab="${it.id}" class="${state.tab===it.id?'active':''}">
         ${icon(it.ic,20)}
         <span>${it.label}</span>
-      </button>`).join('')}
-  </div>`;
+      </button>`;
+  const opt = (attrs, color, ic, label, sub) => `<button ${attrs} class="add-opt"><span class="add-opt-ic" style="background:${color};">${ic}</span><span class="add-opt-txt"><span class="add-opt-label">${label}</span><span class="add-opt-sub">${sub}</span></span></button>`;
+  return `<div class="tabbar">
+    ${items.slice(0,2).map(btn).join('')}
+    <div class="tab-add-slot"><button class="tab-add${state.addMenu?' open':''}" data-toggle-addmenu="1" aria-label="Ajouter une opération">${icon('plus',24)}</button></div>
+    ${items.slice(2).map(btn).join('')}
+  </div>
+  ${state.addMenu ? `<div class="add-menu-overlay" data-toggle-addmenu="1"></div>
+  <div class="add-menu">
+    ${opt('data-open="addTx" data-tx-type="expense"', 'var(--coral)', '<b>−</b>', 'Dépense', 'Courses, factures, sorties…')}
+    ${opt('data-open="addTx" data-tx-type="income"', 'var(--sage)', '<b>+</b>', 'Revenu', 'Salaire, virement Shine, remboursement')}
+    ${opt('data-open="addTx" data-tx-cat="epargne"', 'var(--teal)', icon('target',16), 'Épargne', 'Mettre de côté vers un objectif')}
+  </div>` : ''}`;
 }
 
 /* ---------------- Dashboard ---------------- */
@@ -3182,16 +3206,14 @@ function renderDashboard(){
           <div style="display:flex; align-items:center; gap:12px;">
            <div style="flex:1; min-width:0;">
             <div class="row" style="margin:0; flex-wrap:nowrap; align-items:center; min-height:32px;">
-              <div class="section-title" style="font-size:16px; margin:0; white-space:nowrap; display:flex; align-items:center; gap:8px;">${showToday ? 'Aujourd’hui' : 'Fin de mois'}<span class="home-bear" title="Humeur du mois" style="display:inline-flex; margin:-8px 0;">${bearMascot(bearMoodFromEnd(endShown), 30)}</span></div>
+              <div class="section-title" style="font-size:16px; margin:0; white-space:nowrap; display:flex; align-items:center; gap:8px;">${showToday ? 'Aujourd’hui' : 'Fin de mois'}</div>
             </div>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
               <div class="mono home-end" style="font-size:${Math.abs(shown)>=10000 ? 26 : 32}px; font-weight:600; letter-spacing:-.5px; white-space:nowrap; min-width:0; color:${shown<0?'var(--coral)':'var(--paper)'};">${shown<0?'−':''}${fmt2(Math.abs(shown))}</div>
             </div>
            </div>
-           <div class="bal-actions" style="display:flex; gap:10px; flex-shrink:0; align-self:center;">
-             <button data-open="addTx" data-tx-type="expense" style="background:var(--coral); color:var(--ink); font-weight:800; font-size:26px; width:52px; height:52px; border-radius:14px; border:none;" aria-label="Ajouter une dépense">−</button>
-             <button data-open="addTx" data-tx-type="income" style="background:var(--sage); color:var(--ink); font-weight:800; font-size:26px; width:52px; height:52px; border-radius:14px; border:none;" aria-label="Ajouter un revenu">+</button>
-           </div>
+           <span class="home-bear" title="Humeur du mois" style="display:inline-flex; flex-shrink:0; margin:-6px -4px -6px 0;">${bearMascot(bearMoodFromEnd(endShown), 66)}</span>
+
           </div>
           ${(()=>{ const eL = env.rows.reduce((a,r)=>a+r.limit,0), eS = env.rows.reduce((a,r)=>a+r.spent,0); const er = eL>0 ? Math.min(1, eS/eL) : 0;
             const cushion = (state.data.caTracker && state.data.caTracker.communCushion) ?? 500; const warn = endShown < 0 || (hasCaActivity() && endShown < cushion);
@@ -3589,7 +3611,6 @@ function renderTransactions(){
               <button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn}">${icon('search',14)}</button>
               <button data-open-bankimport="1" aria-label="Importer le relevé de la banque" style="${iconBtn}">${icon('upload',14)}</button>
               <button data-open-recurmodal="1" aria-label="Récurrences" style="${iconBtn}">${icon('repeat',14)}</button>
-              <button data-open="addTx" aria-label="Ajouter une opération" style="${iconBtn} background:var(--gold); border-color:var(--gold); color:var(--ink);">${icon('plus',14)}</button>
             </div>
           </div>
           ${(()=>{ const big = filtered ? net : balAtDate; return `<div class="mono tx-big" style="font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--paper)'};">${big<0?'−':filtered?'+':''}${fmt2(Math.abs(big))}</div>`; })()}
@@ -4974,9 +4995,12 @@ function bindEvents(){
     window.scrollTo(0,0);
     dashboardTopAfterMonthChange();
   }));
+  document.querySelectorAll('[data-toggle-addmenu]').forEach(el=>el.addEventListener('click', ()=>{ setState({ addMenu: !state.addMenu }); }));
   app.querySelectorAll('[data-open]').forEach(el=>el.addEventListener('click', ()=>{
+    state.addMenu = false;
     if(el.dataset.open==='addTx'){ txFormState = { type:'expense', category:EXPENSE_CATS[0].id, date:defaultTxDate(), recurring:false, frequency:'monthly', note:'', amount:'', editingId:null, photo:null, accountId: state.activeAccountFilter || txFormState.accountId || 'main' }; state.txAdvancedOpen = false; state.txDuplicateWarning = false;
-      if(el.dataset.txType==='income'){ txFormState.type = 'income'; txFormState.category = INCOME_CATS[0].id; } }
+      if(el.dataset.txType==='income'){ txFormState.type = 'income'; txFormState.category = INCOME_CATS[0].id; }
+      if(el.dataset.txCat){ txFormState.category = el.dataset.txCat; } }
     if(el.dataset.open==='addGoal'){ goalFormState = { color: COLORS.sage }; }
     state.modalReturnY = window.scrollY;           // position avant le clavier, pour y revenir a la fermeture
     setState({modal: el.dataset.open});

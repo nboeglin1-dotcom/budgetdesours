@@ -107,7 +107,7 @@ test('B4 Plus de + flottant : + dans la carte de Transactions, nouvelle envelopp
   try{
     await page.click('.tabbar [data-tab="transactions"]');
     assert.equal(await page.$('.fab-add'), null);           // le + est dans la carte du haut, plus flottant
-    await page.click('.tx-summary-card [data-open="addTx"]');
+    await page.click('.tab-add'); await page.click('.add-menu [data-open="addTx"][data-tx-type="expense"]');   // un seul + au centre de la barre d'onglets (05/12/2026)
     assert.equal(await page.evaluate(() => state.modal), 'addTx');
     await page.evaluate(() => { state.modal = null; rerender(); });
     await page.click('.tabbar [data-tab="budgets"]');
