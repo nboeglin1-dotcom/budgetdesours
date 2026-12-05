@@ -239,7 +239,7 @@ test('G11 Arrondis supprimés avant le rattachement : les deux échéances (15 e
     const r = await app.page.evaluate(() => state.data.recurring.map(r=>[r.note, r.amount, r.anchorDay, r.nextDate.slice(0,10), r.goalId]));
     assert.deepEqual(r, [['Arrondis LCL',15,15,'2026-12-15','g1'], ['Arrondis LCL',15,30,'2026-11-30','g1']]);
     await app.page.click('[data-tab="transactions"]');
-    await app.page.click('[data-txlist="upcoming"]');
+    await app.page.click('[data-txlist="upOut"]');
     assert.match(await app.page.textContent('.tx-list-card'), /Arrondis LCL\s*PRÉVU/);
     assert.deepEqual(app.errors, []);
   } finally { await app.close(); }

@@ -188,7 +188,7 @@ test('T8 Récurrence créée avec une 1re date future : PRÉVU jusqu’à sa dat
     const r = await page.evaluate(() => ({ n: state.data.transactions.filter(t=>t.recurringId==='rr').length, next: state.data.recurring[0].nextDate.slice(0,10) }));
     assert.deepEqual(r, { n:0, next:'2026-11-30' });
     await page.click('[data-tab="transactions"]');
-    await page.click('[data-txlist="upcoming"]');
+    await page.click('[data-txlist="upOut"]');
     assert.match(await page.textContent('.tx-list-card'), /PRÉVU/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }

@@ -4027,8 +4027,8 @@ function renderTransactions(){
           ${tile('expense','Dépenses','var(--coral)', fmt2(outDone), 'var(--paper)', `${nOut} ${when}`)}
           ${(()=>{ const upIn = sumOf(upPart,'income'), nUpIn = upPart.filter(t=>t.type==='income' && isRealIncExp(t)).length;
             const upOut = sumOf(upPart,'expense') + envRest, nUpOut = upPart.filter(t=>t.type==='expense' && isRealIncExp(t)).length;
-            return `${tile('upcoming','Entrées à venir','var(--gold)', upIn > 0 ? '+' + fmt2(upIn) : '—', 'var(--paper)', nUpIn ? `${nUpIn} prévue${nUpIn>1?'s':''}` : 'rien de prévu')}
-          ${tile('upcoming','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `${nUpOut} prévue${nUpOut>1?'s':''} + enveloppes` : `${nUpOut} prévue${nUpOut>1?'s':''}`)}`; })()}
+            return `${tile('upIn','Entrées à venir','var(--gold)', upIn > 0 ? '+' + fmt2(upIn) : '—', 'var(--paper)', nUpIn ? `${nUpIn} prévue${nUpIn>1?'s':''}` : 'rien de prévu')}
+          ${tile('upOut','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `${nUpOut} prévue${nUpOut>1?'s':''} + enveloppes` : `${nUpOut} prévue${nUpOut>1?'s':''}`)}`; })()}
         </div>
         <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières opérations</div>
@@ -5594,7 +5594,9 @@ function bindEvents(){
   app.querySelectorAll('[data-txtrend]').forEach(el=>el.addEventListener('click', ()=> setState({ txTrendOpen:true })));
   app.querySelectorAll('[data-txlist]').forEach(el=>el.addEventListener('click', ()=>{
     const id = el.dataset.txlist;
-    setState({ txListOpen:true, txFilter: id==='upcoming' ? 'all' : id, hidePastTx: id==='upcoming' });
+    // Entrées / Sorties à venir : seulement les opérations à venir de ce sens-là.
+    const f = { upcoming:'all', upIn:'income', upOut:'expense' };
+    setState({ txListOpen:true, txFilter: f[id] || id, hidePastTx: id in f });
     const sh = document.querySelector('.panel-sheet'); if(sh) sh.scrollTop = 0;
   }));
   app.querySelectorAll('[data-envlist]').forEach(el=>el.addEventListener('click', ()=>{
