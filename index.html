@@ -1168,6 +1168,8 @@ async function syncPull(full = false, keepDoc = false){
       if(r.id === 'doc:main'){ docRemote = r; continue; }
       if(!r.id.startsWith('tx:')) continue;
       const mine = local.get(r.id);
+      // Restauration : la version restauree gagne et repart au prochain envoi.
+      if(mine && c.restoreWins){ sh[r.id] = 'restaure'; continue; }
       // Modifiee ici et pas encore envoyee : la version locale part au prochain envoi et l'emporte.
       if(mine && sh[r.id] && syncHash(mine) !== sh[r.id]) continue;
       // Supprimee ici et pas encore envoyee : on ne la fait pas revenir.
@@ -1233,7 +1235,7 @@ async function syncNow(opts = {}){
     const got = await syncPull(!!opts.full, !!opts.keepDoc);
     await syncFixAuthors();
     await syncPush();
-    syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null, needLogin: false }));
+    syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null, needLogin: false, restoreWins: false }));
     if(got) rerender();
     else if(state.backupModalOpen) rerender();
   }catch(e){
@@ -1290,7 +1292,10 @@ async function syncActivate({ url, anonKey, email, password, phrase, role, code,
   syncStartLoop();
 }
 // Apres une restauration : on oublie ce qui avait ete synchronise, pour tout reprendre en fusionnant.
-function syncResetForMerge(){ syncSaveShadow({}); syncSaveCfg(Object.assign(syncCfg(), { cursor:null })); }
+// Apres une restauration : on relit tout le service, mais la sauvegarde restauree l'emporte sur ce qu'elle
+// contient (categories corrigees, montants…) ; seules les operations absentes de la sauvegarde (saisies de
+// Julie faites depuis) sont reprises du service.
+function syncResetForMerge(){ syncSaveShadow({}); syncSaveCfg(Object.assign(syncCfg(), { cursor:null, restoreWins:true })); }
 // Auteur d'une saisie : l'e-mail du compte (reste le meme si le compte doit etre recree).
 function syncMe(){ const c = syncCfg(); return c && c.session ? (String(c.session.email || '').toLowerCase() || c.session.user || null) : null; }
 // Telephone de Julie : elle modifie ses propres saisies ; celles de Nicolas (ou plus anciennes que la synchro)

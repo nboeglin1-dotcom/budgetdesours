@@ -346,6 +346,31 @@ test.describe('Synchronisation', () => {
       assert.equal(await julie.page.evaluate(() => syncCfg().byFixed), true);
     } finally { await nico.close(); await julie.close(); }
   });
+  test('SY14 Restaurer une sauvegarde corrigée (catégorie changée) : la correction gagne partout, la saisie récente de Julie reste', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      // Sauvegarde corrigée : t2 change de catégorie
+      const fixed = await nico.page.evaluate(() => { const d = JSON.parse(JSON.stringify(state.data)); d.transactions.find(t => t.id === 't2').category = 'loisirs'; return JSON.stringify(d); });
+      const before = await nico.page.evaluate(() => state.data.transactions.find(t => t.id === 't2').category);
+      assert.notEqual(before, 'loisirs');
+      // Entre-temps, Julie saisit une dépense
+      await julie.page.evaluate(() => { state.backupModalOpen = false; mutateData(d => { d.transactions.unshift({ id:'jul9', type:'expense', amount:7, category:'alimentation', note:'Café', accountId:'main', date:new Date().toISOString() }); }); return syncNow(); });
+      await nico.page.evaluate((raw) => { replaceDataWithUndo(normalizeData(JSON.parse(raw)), 'Sauvegarde restaurée', { restore:true }); }, fixed);
+      await nico.page.waitForTimeout(300);
+      await nico.page.evaluate(() => syncNow());
+      const n = await nico.page.evaluate(() => ({ cat: state.data.transactions.find(t => t.id === 't2').category, jul: state.data.transactions.some(t => t.id === 'jul9'), flag: !!syncCfg().restoreWins }));
+      assert.deepEqual(n, { cat:'loisirs', jul:true, flag:false });
+      await julie.page.evaluate(() => syncNow());
+      const j = await julie.page.evaluate(() => ({ cat: state.data.transactions.find(t => t.id === 't2').category, jul: state.data.transactions.some(t => t.id === 'jul9') }));
+      assert.deepEqual(j, { cat:'loisirs', jul:true });
+      assert.deepEqual(nico.errors, []); assert.deepEqual(julie.errors, []);
+    } finally { await nico.close(); await julie.close(); }
+  });
   test('SY11 Session expirée : l’appli le dit et propose « Me reconnecter » sans tout refaire', async () => {
     const fake = fakeSupabase();
     const nico = await phone(fake, nicoData());
