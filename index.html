@@ -2078,7 +2078,7 @@ function openEditTx(id){
   if(!t) return;
   if(!canEditTx(t)){ showToast('Saisie de Nicolas : elle se modifie sur son téléphone'); return; }
   const linkedRule = t.recurringId ? (state.data.recurring||[]).find(r=>r.id===t.recurringId) : null;
-  txFormState = { type:t.type, category:t.category, date:localYMD(new Date(t.date)), recurring:!!linkedRule, frequency:linkedRule?linkedRule.frequency:'monthly', note:t.note||'', amount:t.amount, editingId:t.id, photo:t.photo||null, accountId:t.accountId||'main' };
+  txFormState = { refundEnv:t.refundEnv||'', type:t.type, category:t.category, date:localYMD(new Date(t.date)), recurring:!!linkedRule, frequency:linkedRule?linkedRule.frequency:'monthly', note:t.note||'', amount:t.amount, editingId:t.id, photo:t.photo||null, accountId:t.accountId||'main' };
   state.txAdvancedOpen = true;
   setState({modal:'addTx'});
 }
@@ -3302,7 +3302,10 @@ function envelopeStatus(y, m){
   const spentBy = {};
   visibleTransactions().forEach(t=>{
     if(t.type==='expense' && !isTxStrictlyRecurring(t) && sameMonth(t.date, y, m)) spentBy[t.category] = (spentBy[t.category]||0) + t.amount;
+    // Remboursement rattache a une enveloppe (ex. place de spectacle payee pour un ami) : il diminue ce qui y a ete depense.
+    else if(t.type==='income' && t.refundEnv && sameMonth(t.date, y, m)) spentBy[t.refundEnv] = (spentBy[t.refundEnv]||0) - t.amount;
   });
+  Object.keys(spentBy).forEach(k=>{ if(spentBy[k] < 0) spentBy[k] = 0; });
   const rows = catsForType('expense')
     .filter(c=> !hidden.includes(c.id) && !NOT_INC_EXP_CATS.has(c.id) && effectiveLimit(c.id) > 0)
     .map(c=>{
@@ -4255,6 +4258,7 @@ function renderBudgets(){
   const tx = monthTx();
   const byCat = {};
   tx.filter(t=>t.type==='expense' && !isTxStrictlyRecurring(t)).forEach(t=>{ byCat[t.category]=(byCat[t.category]||0)+t.amount; });
+  tx.filter(t=>t.type==='income' && t.refundEnv).forEach(t=>{ byCat[t.refundEnv] = Math.max(0, (byCat[t.refundEnv]||0) - t.amount); });   // remboursements rattaches
   const hidden = state.data.hiddenBudgetCategories||[];
   const hiddenCount = hidden.length;
   const recurringCatIds = new Set((state.data.recurring||[]).filter(r=>r.type==='expense').map(r=>r.category));
@@ -4290,7 +4294,7 @@ function renderBudgets(){
       const fmtD = d => new Date(d).toLocaleDateString('fr-FR',{day:'numeric', month:'short'});
       const openCat = allExpenseCats.find(c=>c.id===state.envTabOpen) || null;
       const endToday = new Date(); endToday.setHours(23,59,59,999);
-      const openList = openCat ? tx.filter(t=>t.type==='expense' && t.category===openCat.id && !isTxStrictlyRecurring(t)).sort((a,b)=> new Date(b.date) - new Date(a.date)) : [];
+      const openList = openCat ? tx.filter(t=>((t.type==='expense' && t.category===openCat.id) || (t.type==='income' && t.refundEnv===openCat.id)) && !isTxStrictlyRecurring(t)).sort((a,b)=> new Date(b.date) - new Date(a.date)) : [];
       return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         <div class="card budgets-total-card" style="padding:14px 16px; margin:0;">
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
@@ -4337,7 +4341,7 @@ function renderBudgets(){
               ${authorBadge(t)}
               <span style="width:52px; font-size:12px; color:var(--paperDim); flex-shrink:0;">${fmtD(t.date)}</span>
               <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || openCat.label)}${fut ? ' <span style="color:var(--gold); font-size:11px;">· prévu</span>' : ''}</span>
-              <span class="mono" style="font-size:14px; font-weight:600;">−${fmt2(t.amount)}</span>
+              <span class="mono" style="font-size:14px; font-weight:600;${t.type==='income' ? ' color:var(--mint);' : ''}">${t.type==='income' ? '+' : '−'}${fmt2(t.amount)}</span>
             </div>`); }).join('')
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
           </div>
@@ -5134,7 +5138,8 @@ function envPadAmount(){ const v = parseFloat(String(envPadState.amount||'').rep
 function renderEnvPadModal(){
   const info = catInfo(envPadState.category);
   const lim = effectiveLimit(envPadState.category);
-  const sp = monthTx().filter(t=>t.type==='expense' && t.category===envPadState.category && !isTxStrictlyRecurring(t)).reduce((s,t)=>s+t.amount,0);
+  const sp = Math.max(0, monthTx().filter(t=>t.type==='expense' && t.category===envPadState.category && !isTxStrictlyRecurring(t)).reduce((s,t)=>s+t.amount,0)
+    - monthTx().filter(t=>t.type==='income' && t.refundEnv===envPadState.category).reduce((s,t)=>s+t.amount,0));
   const lft = lim - sp;
   const has = envPadAmount() > 0;
   const keys = ['1','2','3','4','5','6','7','8','9',',','0','del'];
@@ -5273,6 +5278,15 @@ function renderAddTxModal(){
             ${[{ id:'', name:'Aucun', color:'var(--slate, #7C89A6)' }, ...state.data.goals].map(g=>`
               <button data-tx-goal="${g.id}" class="cat-opt" style="border-color:${(txFormState.goalId||'')===g.id ? g.color : 'var(--line)'};">
                 <span class="dot" style="background:${g.color}"></span><span>${escapeHtml(g.name)}</span>
+              </button>`).join('')}
+          </div>` : ''}
+
+        ${txFormState.type==='income' && !/^(epargne_retour|virement_retour|salaire)$/.test(txFormState.category||'') && !txFormState.previewException && envelopeStatus(new Date(txFormState.date||Date.now()).getFullYear(), new Date(txFormState.date||Date.now()).getMonth()).rows.length ? `
+          <label class="field-label">Rembourse une dépense d'une enveloppe ?</label>
+          <div class="cat-grid" style="margin-bottom:13px;">
+            ${[{ id:'', label:'Non', color:'var(--slate, #7C89A6)' }, ...envelopeStatus(new Date(txFormState.date||Date.now()).getFullYear(), new Date(txFormState.date||Date.now()).getMonth()).rows].map(r=>`
+              <button data-tx-refund="${r.id}" class="cat-opt" style="border-color:${(txFormState.refundEnv||'')===r.id ? r.color : 'var(--line)'};">
+                <span class="dot" style="background:${r.color}"></span><span>${escapeHtml(r.label)}</span>
               </button>`).join('')}
           </div>` : ''}
 
@@ -5812,6 +5826,7 @@ function bindEvents(){
     if(wasGoal || /^epargne(_retour)?$/.test(txFormState.category)) rerender();
   });
   app.querySelectorAll('[data-tx-cat-quick]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.category = el.dataset.txCatQuick; rerender(); }));
+  app.querySelectorAll('[data-tx-refund]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.refundEnv = el.dataset.txRefund || ''; rerender(); }));
   app.querySelectorAll('[data-tx-goal]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.goalId = el.dataset.txGoal || null; rerender(); }));
   app.querySelectorAll('[data-tx-account]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.accountId = el.dataset.txAccount; rerender(); }));
   app.querySelectorAll('[data-toggle-tx-advanced]').forEach(el=>el.addEventListener('click', ()=>{ state.txAdvancedOpen = !state.txAdvancedOpen; rerender(); }));
@@ -5866,7 +5881,7 @@ function bindEvents(){
               g.current = Math.max(0, g.current + delta);
             }
           }
-          t.type=txFormState.type; t.amount=amount; t.category=txFormState.category; t.note=note; t.date=isoDate; t.photo=photo; t.accountId=accountId;
+          t.type=txFormState.type; t.amount=amount; t.category=txFormState.category; t.note=note; t.date=isoDate; t.photo=photo; t.accountId=accountId; if(t.type==='income' && txFormState.refundEnv) t.refundEnv = txFormState.refundEnv; else delete t.refundEnv;
           if(txFormState.recurring && !t.recurringId){
             const newRuleId = uid();
             d.recurring.push({ id:newRuleId, type:txFormState.type, amount, category:txFormState.category, note, frequency:txFormState.frequency, accountId, nextDate: addPeriod(isoDate, txFormState.frequency).toISOString(), anchorDay: new Date(isoDate).getUTCDate() });
@@ -5906,7 +5921,7 @@ function bindEvents(){
         d.recurring.push({ id:newRuleId, type:txFormState.type, amount, category:txFormState.category, note, frequency:txFormState.frequency, accountId, nextDate: future ? isoDate : addPeriod(isoDate, txFormState.frequency).toISOString(), anchorDay: new Date(isoDate).getUTCDate(), ...(goal ? { goalId: goal.id } : {}) });
         if(!future){ d.transactions.unshift({ id:newTxId, type:txFormState.type, amount, category:txFormState.category, note, date: isoDate, photo, accountId, recurringId:newRuleId, ...(goal ? { goalId: goal.id } : {}) }); goalMove(goal); }
       } else {
-        d.transactions.unshift({ id:newTxId, type:txFormState.type, amount, category:txFormState.category, note, date: isoDate, photo, accountId, ...(goal ? { goalId: goal.id } : {}) });
+        d.transactions.unshift({ id:newTxId, type:txFormState.type, amount, category:txFormState.category, note, date: isoDate, photo, accountId, ...(goal ? { goalId: goal.id } : {}), ...(txFormState.type==='income' && txFormState.refundEnv ? { refundEnv: txFormState.refundEnv } : {}) });
         goalMove(goal);
       }
     });

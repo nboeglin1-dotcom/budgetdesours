@@ -453,3 +453,25 @@ test('B20 Accueil épuré : Fin de mois avec l’écart au coussin, Il me reste 
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B21 Remboursement rattaché à une enveloppe : il diminue la dépense de l’enveloppe (3 places, 1 remboursée)', async () => {
+  const app = await openApp({ now:'2026-12-06T12:00:00+01:00', data: baseData({ budgets:{ loisirs:150 }, lastRolloverCheck:'2026-11',
+    transactions:[tx({ type:'income', amount:2000, category:'salaire', date:D('2026-12-01') }), tx({ id:'sp', amount:190.99, category:'loisirs', note:'Spectacle', date:D('2026-12-02') }), tx({ id:'rb', type:'income', amount:63, category:'autres_i', note:'Place ami', date:D('2026-12-03') })] }) });
+  const { page, errors } = app;
+  try{
+    assert.match(await page.textContent('.home-env'), /Loisirs\s*−40,99\s€/);
+    await page.evaluate(() => openEditTx('rb'));
+    await page.click('[data-tx-refund="loisirs"]');
+    await page.click('[data-submit-tx]');
+    assert.equal(await page.evaluate(() => state.data.transactions.find(t => t.id === 'rb').refundEnv), 'loisirs');
+    assert.match(await page.textContent('.home-env'), /Loisirs\s*22,01\s€/);
+    await page.click('.tabbar [data-tab="budgets"]');
+    assert.match(await page.textContent('.env-grid'), /Loisirs\s*22,01\s€\s*restants sur 150\s€/);
+    // on peut le détacher
+    await page.evaluate(() => openEditTx('rb'));
+    await page.click('[data-tx-refund=""]');
+    await page.click('[data-submit-tx]');
+    assert.equal(await page.evaluate(() => state.data.transactions.find(t => t.id === 'rb').refundEnv), undefined);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
