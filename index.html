@@ -2044,93 +2044,142 @@ function renderToReview(){
     <span class="day5-chev">${icon('chevronR',15)}</span>
   </button>`;
 }
-// ===== Defi du mois (enveloppes) =====
-// Chaque mois, un petit defi propose d'apres le mois precedent : l'enveloppe qui a deborde doit tenir sa
-// limite, sinon la plus entamee doit finir 15 % sous la sienne, sinon « toutes les enveloppes dans le vert ».
-// Choisi par le telephone principal (« Changer »), vu des deux cotes. L'ours fete les defis reussis.
+// ===== Defis du mois (enveloppes, pour Julie) =====
+// Un ou deux defis par mois, choisis par le telephone principal dans « Régler » (cases a cocher), vus par
+// Julie dans son onglet Enveloppes. Sans choix, l'appli en propose un d'apres le mois precedent.
+// Genres : une enveloppe sous un plafond, toutes dans le vert, un reste minimum en fin de mois,
+// des jours sans depense, un nombre d'achats maximum dans une enveloppe. L'ours fete les mois reussis.
 const CHALLENGE_START = '2026-12';
 function monthKeyOf(y, m){ return `${y}-${String(m+1).padStart(2,'0')}`; }
+function envTxOfMonth(y, m){
+  const env = new Set(envelopeStatus(y, m).rows.filter(r=>r.limit > 0).map(r=>r.id));
+  return visibleTransactions().filter(t=>t.type==='expense' && env.has(t.category) && !isTxStrictlyRecurring(t) && sameMonth(t.date, y, m));
+}
 function proposeChallenge(y, m){
   const py = m === 0 ? y-1 : y, pm = m === 0 ? 11 : m-1;
   const prev = envelopeStatus(py, pm).rows.filter(r=>r.limit > 0);
   const over = prev.filter(r=>r.spent > r.limit).sort((a,b)=>(b.spent-b.limit)-(a.spent-a.limit))[0];
   if(over) return { kind:'cap', cat: over.id, limit: over.limit, why:`${over.label} a débordé de ${fmt0(over.spent - over.limit)} le mois dernier` };
-  const busy = prev.sort((a,b)=>b.spent/b.limit - a.spent/a.limit)[0];
+  const busy = [...prev].sort((a,b)=>b.spent/b.limit - a.spent/a.limit)[0];
   if(busy && busy.spent > 0){ const lim = Math.max(10, Math.round(busy.limit * 0.85 / 10) * 10); return { kind:'cap', cat: busy.id, limit: lim, why:`toutes tenues le mois dernier : on serre ${busy.label} d'un cran` }; }
-  return { kind:'green', why:'garder toutes les enveloppes dans le vert' };
+  return { kind:'green', why:'aucune enveloppe dépassée' };
 }
 function challengeOptions(y, m){
   const rows = envelopeStatus(y, m).rows.filter(r=>r.limit > 0);
+  const total = rows.reduce((a,r)=>a+r.limit, 0);
   const p = proposeChallenge(y, m);
   const opts = [p];
-  rows.forEach(r=>{ const lim = Math.max(10, Math.round(r.limit * 0.85 / 10) * 10); if(!(p.kind==='cap' && p.cat===r.id)) opts.push({ kind:'cap', cat:r.id, limit:lim, why:`${r.label} 15 % sous sa limite` }); });
-  if(p.kind !== 'green') opts.push({ kind:'green', why:'aucune enveloppe dépassée' });
-  return opts.slice(0, 5);
+  const add = o => { if(!opts.some(x=>sameChallenge(x, o))) opts.push(o); };
+  rows.forEach(r=>add({ kind:'cap', cat:r.id, limit: Math.max(10, Math.round(r.limit * 0.85 / 10) * 10), why:`${r.label} 15 % sous sa limite` }));
+  add({ kind:'green', why:'aucune enveloppe dépassée à la fin du mois' });
+  if(total > 0) add({ kind:'reste', min: Math.max(20, Math.round(total * 0.1 / 10) * 10), why:'il reste de quoi souffler au 31' });
+  add({ kind:'nospend', days: Math.round(new Date(y, m+1, 0).getDate() / 4), why:'des journées sans rien sortir des enveloppes' });
+  // L'enveloppe ou l'on passe le plus souvent : un peu moins de passages que le mois dernier.
+  const py = m === 0 ? y-1 : y, pm = m === 0 ? 11 : m-1, cnt = {};
+  envTxOfMonth(py, pm).forEach(t=>{ cnt[t.category] = (cnt[t.category]||0) + 1; });
+  const top = Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  if(top && cnt[top] >= 4) add({ kind:'count', cat: top, max: Math.max(2, Math.round(cnt[top] * 0.8)), why:`${cnt[top]} passages le mois dernier : on regroupe` });
+  return opts;
 }
-function currentChallenge(y, m){
+function sameChallenge(a, b){ return a && b && a.kind === b.kind && (a.cat||'') === (b.cat||'') && (a.limit||0) === (b.limit||0) && (a.min||0) === (b.min||0) && (a.days||0) === (b.days||0) && (a.max||0) === (b.max||0); }
+// Defis du mois : liste de 0 a 2 (anciennes donnees : un seul objet, ou { kind:'none' }).
+function currentChallenges(y, m){
   const c = (state.data.challenges||{})[monthKeyOf(y, m)];
-  if(c && c.kind === 'none') return null;
-  return c || proposeChallenge(y, m);
+  if(c === undefined) return [proposeChallenge(y, m)];
+  if(Array.isArray(c)) return c.slice(0, 2);
+  return c.kind === 'none' ? [] : [c];
 }
-function challengeLabel(c){ return c.kind === 'green' ? 'Toutes les enveloppes dans le vert' : `${catInfo(c.cat).label} sous ${fmt0(c.limit)}`; }
+function currentChallenge(y, m){ return currentChallenges(y, m)[0] || null; }
+function challengeLabel(c){
+  if(c.kind === 'green') return 'Toutes les enveloppes dans le vert';
+  if(c.kind === 'reste') return `Finir avec au moins ${fmt0(c.min)} dans les enveloppes`;
+  if(c.kind === 'nospend') return `${c.days} jours sans dépense`;
+  if(c.kind === 'count') return `${catInfo(c.cat).label} : ${c.max} passages max`;
+  return `${catInfo(c.cat).label} sous ${fmt0(c.limit)}`;
+}
 function challengeStatus(c, y, m){
-  const rows = envelopeStatus(y, m).rows;
+  const rows = envelopeStatus(y, m).rows.filter(r=>r.limit > 0);
   const now = new Date(), past = monthIndex(y, m) < monthIndex(now.getFullYear(), now.getMonth());
+  const dim = new Date(y, m+1, 0).getDate();
   if(c.kind === 'green'){
-    const over = rows.filter(r=>r.limit > 0 && r.spent > r.limit);
-    return { spent: over.length, pct: over.length ? 100 : 0, lost: over.length > 0, won: past && !over.length, past, text: over.length ? `${over.map(r=>r.label).join(', ')} dépassée${over.length>1?'s':''}` : 'aucune enveloppe dépassée' };
+    const over = rows.filter(r=>r.spent > r.limit);
+    return { pct: over.length ? 100 : 0, lost: over.length > 0, won: past && !over.length, past, good:false, text: over.length ? `${over.map(r=>r.label).join(', ')} dépassée${over.length>1?'s':''}` : 'aucune enveloppe dépassée' };
+  }
+  if(c.kind === 'reste'){
+    const total = rows.reduce((a,r)=>a+r.limit,0), left = rows.reduce((a,r)=>a+r.limit-r.spent,0);
+    const room = Math.max(1, total - c.min);
+    return { pct: (total - left) / room * 100, lost: left < c.min, won: past && left >= c.min, past, good:false, text: left < c.min ? `il reste ${fmt0(left)}, sous les ${fmt0(c.min)}` : `il reste ${fmt0(left)}, marge ${fmt0(left - c.min)}` };
+  }
+  if(c.kind === 'nospend'){
+    const days = new Set(envTxOfMonth(y, m).map(t=>new Date(t.date).getDate()));
+    const upTo = past ? dim : (monthIndex(y, m) > monthIndex(now.getFullYear(), now.getMonth()) ? 0 : now.getDate() - 1);
+    let free = 0; for(let d = 1; d <= upTo; d++) if(!days.has(d)) free++;
+    const left = dim - upTo;
+    return { pct: free / c.days * 100, lost: free + left < c.days, won: (past || free >= c.days) && free >= c.days, past, good:true, text: free >= c.days ? `${free} jours sans dépense, c'est gagné` : `${free} sur ${c.days} jours sans dépense` };
+  }
+  if(c.kind === 'count'){
+    const n = envTxOfMonth(y, m).filter(t=>t.category === c.cat).length;
+    return { pct: n / c.max * 100, lost: n > c.max, won: past && n <= c.max, past, good:false, text: n > c.max ? `${n} passages, ${n - c.max} de trop` : `${n} passage${n>1?'s':''} sur ${c.max} max` };
   }
   const r = rows.find(r=>r.id === c.cat) || { spent:0 };
   const pct = c.limit > 0 ? r.spent / c.limit * 100 : 0;
-  return { spent: r.spent, pct, lost: r.spent > c.limit, won: past && r.spent <= c.limit, past, text: r.spent > c.limit ? `${fmt0(r.spent - c.limit)} de trop` : `${fmt0(r.spent)} dépensés, encore ${fmt0(c.limit - r.spent)}` };
+  return { pct, lost: r.spent > c.limit, won: past && r.spent <= c.limit, past, good:false, text: r.spent > c.limit ? `${fmt0(r.spent - c.limit)} de trop` : `${fmt0(r.spent)} dépensés, encore ${fmt0(c.limit - r.spent)}` };
 }
-// Serie : defis reussis d'affilee, en remontant depuis le dernier mois termine.
+// Serie : mois dont tous les defis sont reussis, d'affilee, depuis le dernier mois termine (a partir de dec. 2026).
 function challengeStreak(){
   const now = new Date(); let y = now.getFullYear(), m = now.getMonth(), n = 0;
   for(let k = 0; k < 24; k++){
     m--; if(m < 0){ m = 11; y--; }
-    if(monthKeyOf(y, m) < CHALLENGE_START) break;   // les defis comptent a partir de leur arrivee dans l'appli
-    const has = (state.data.transactions||[]).some(t=>sameMonth(t.date, y, m));
-    if(!has) break;
-    const c = currentChallenge(y, m); if(!c) break;
-    if(challengeStatus(c, y, m).won) n++; else break;
+    if(monthKeyOf(y, m) < CHALLENGE_START) break;
+    if(!(state.data.transactions||[]).some(t=>sameMonth(t.date, y, m))) break;
+    const cs = currentChallenges(y, m); if(!cs.length) break;
+    if(cs.every(c=>challengeStatus(c, y, m).won)) n++; else break;
   }
   return n;
 }
 function renderChallengeCard(){
-  if(!isSimple()) return '';   // la carte est pour Julie ; Nicolas choisit le defi depuis « Régler »
+  if(!isSimple()) return '';   // la carte est pour Julie ; Nicolas choisit les defis depuis « Régler »
   const y = state.viewY, m = state.viewM;
   if(!envelopeStatus(y, m).rows.some(r=>r.limit > 0)) return '';
-  const c = currentChallenge(y, m);
-  if(!c) return '';
-  const st = challengeStatus(c, y, m);
-  const tone = st.lost ? 'var(--coral)' : st.won ? 'var(--sage)' : st.pct >= 80 ? 'var(--gold)' : 'var(--mint)';
-  const mood = st.lost ? 'worried' : st.won ? 'happy' : st.pct >= 80 ? 'neutral' : 'content';
+  const cs = currentChallenges(y, m);
+  if(!cs.length) return '';
+  const sts = cs.map(c=>challengeStatus(c, y, m));
+  const allWon = sts.every(s=>s.won), anyLost = sts.some(s=>s.lost);
+  const mood = anyLost ? 'worried' : allWon ? 'happy' : sts.some(s=>!s.good && s.pct >= 80) ? 'neutral' : 'content';
   const streak = challengeStreak();
-  return `<button class="card challenge-card" data-challenge-open="1" aria-label="Défi du mois : ${escapeHtml(challengeLabel(c))}. ${escapeHtml(st.text)}" style="display:flex; align-items:center; gap:10px; padding:7px 12px; margin:0; text-align:left; color:var(--paper); width:100%; flex-shrink:0;${st.won ? ' background:color-mix(in srgb, var(--sage) 16%, var(--surface)); border-color:color-mix(in srgb, var(--sage) 45%, transparent);' : st.lost ? ' border-color:color-mix(in srgb, var(--coral) 40%, transparent);' : ''}">
-    <span style="flex-shrink:0; display:inline-flex; margin:-4px 0;">${bearMascot(mood, 32)}</span>
-    <span style="flex:1; min-width:0;">
-      <span style="display:flex; justify-content:space-between; gap:8px; font-size:13px;"><b style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st.won ? 'Défi réussi · ' : 'Défi · '}${escapeHtml(challengeLabel(c))}</b>${streak ? `<span style="color:var(--gold); font-size:11.5px; white-space:nowrap; display:inline-flex; align-items:center; gap:3px;">${icon('star',12)} ${streak} d'affilée</span>` : ''}</span>
-      ${c.kind === 'cap' ? `<span class="catbar-track" style="display:block; margin-top:5px; height:4px;"><span class="catbar-fill" style="display:block; width:${Math.min(100, Math.round(st.pct))}%; background:${tone};"></span></span>` : ''}
-      <span style="display:block; font-size:11.5px; line-height:1.3; color:${st.lost ? 'var(--coral)' : 'var(--paperDim)'}; margin-top:3px;">${st.lost ? (st.past ? 'Raté de peu ? On se rattrape le mois prochain' : `Raté : ${escapeHtml(st.text)}. On se rattrape le mois prochain`) : st.won ? 'Bravo à vous deux !' : escapeHtml(st.text)}</span>
+  const line = (c, st) => {
+    const tone = st.lost ? 'var(--coral)' : st.won ? 'var(--sage)' : st.good ? 'var(--mint)' : st.pct >= 80 ? 'var(--gold)' : 'var(--mint)';
+    const barred = c.kind !== 'green';
+    return `<span style="display:block; min-width:0;">
+      <span style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px;"><b style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st.won ? `${icon('check',11)} ` : ''}${escapeHtml(challengeLabel(c))}</b><span style="font-size:11px; white-space:nowrap; color:${st.lost ? 'var(--coral)' : 'var(--paperDim)'};">${escapeHtml(st.lost ? (st.past ? 'raté' : st.text) : st.won ? 'réussi' : st.text)}</span></span>
+      ${barred ? `<span class="catbar-track" style="display:block; margin-top:4px; height:4px;"><span class="catbar-fill" style="display:block; width:${Math.max(0, Math.min(100, Math.round(st.pct)))}%; background:${tone};"></span></span>` : ''}
+    </span>`;
+  };
+  return `<button class="card challenge-card" data-challenge-open="1" aria-label="Défis du mois : ${cs.map(c=>escapeHtml(challengeLabel(c))).join(' ; ')}" style="display:flex; align-items:center; gap:10px; padding:8px 12px; margin:0; text-align:left; color:var(--paper); width:100%; flex-shrink:0;${allWon ? ' background:color-mix(in srgb, var(--sage) 16%, var(--surface)); border-color:color-mix(in srgb, var(--sage) 45%, transparent);' : anyLost ? ' border-color:color-mix(in srgb, var(--coral) 40%, transparent);' : ''}">
+    <span style="flex-shrink:0; display:inline-flex; flex-direction:column; align-items:center; gap:2px; margin:-4px 0;">${bearMascot(mood, 32)}${streak ? `<span style="color:var(--gold); font-size:10.5px; white-space:nowrap; display:inline-flex; align-items:center; gap:2px;">${icon('star',10)}${streak}</span>` : ''}</span>
+    <span style="flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;">
+      ${allWon ? `<span style="font-size:11.5px; color:var(--sage); font-weight:700;">Défi${cs.length>1?'s':''} réussi${cs.length>1?'s':''}, bravo !</span>` : ''}
+      ${cs.map((c,i)=>line(c, sts[i])).join('')}
     </span>
   </button>`;
 }
 function renderChallengePanel(){
   if(!state.challengeOpen) return '';
-  const y = state.viewY, m = state.viewM, key = monthKeyOf(y, m);
-  const cur = currentChallenge(y, m);
+  const y = state.viewY, m = state.viewM;
+  const cur = currentChallenges(y, m);
   const canEdit = !isSimple() && !((syncCfg() || {}).role === 'secondaire');
-  const opts = challengeOptions(y, m);
-  const same = (a, b) => a && b && a.kind === b.kind && (a.kind === 'green' || (a.cat === b.cat && a.limit === b.limit));
+  const opts = canEdit ? challengeOptions(y, m) : cur;
   const streak = challengeStreak();
-  setPanel('challenge', `Défi de ${MONTHS[m].toLowerCase()}`, '', `
-    <div style="font-size:13px; color:var(--paperDim); line-height:1.5; margin:-2px 0 12px;">${canEdit ? `Le défi que Julie voit dans son onglet Enveloppes. L'ours le suit avec elle et fait la fête à la fin du mois si c'est tenu.` : `Un petit défi par mois. L'ours le suit avec toi et fait la fête à la fin du mois si c'est tenu.`}${streak ? ` Série en cours : <b style="color:var(--gold);">${streak} défi${streak>1?'s':''} réussi${streak>1?'s':''}</b>.` : ''}</div>
-    ${opts.map(o=>`<button ${canEdit ? `data-challenge-pick="${escapeHtml(JSON.stringify({ kind:o.kind, cat:o.cat, limit:o.limit }))}"` : 'disabled'} class="tx-opt${same(o, cur) ? ' on' : ''}" style="width:100%; margin-bottom:8px; min-height:52px;">
-      <span class="tx-opt-ic">${icon(o.kind === 'green' ? 'check' : 'tag', 15)}</span>
-      <span class="tx-opt-txt"><b>${escapeHtml(challengeLabel(o))}</b><span>${escapeHtml(o.why || '')}</span></span>
-    </button>`).join('')}
-    ${canEdit ? `<button data-challenge-pick="${escapeHtml('{"kind":"none"}')}" class="btn-ghost" style="width:100%; justify-content:center; margin-top:4px;">Pas de défi ce mois-ci</button>` : `<div style="font-size:12px; color:var(--paperDim); text-align:center; margin-top:4px;">Le défi est choisi par Nicolas.</div>`}
+  const isOn = o => cur.some(c=>sameChallenge(c, o));
+  setPanel('challenge', canEdit ? `Défis de Julie · ${MONTHS[m].toLowerCase()}` : `Défi${cur.length>1?'s':''} de ${MONTHS[m].toLowerCase()}`, '', `
+    <div style="font-size:13px; color:var(--paperDim); line-height:1.5; margin:-2px 0 12px;">${canEdit ? `Coche un ou deux défis : Julie les voit dans son onglet Enveloppes, l'ours les suit avec elle et fait la fête à la fin du mois s'ils sont tenus.` : `L'ours les suit avec toi et fait la fête à la fin du mois s'ils sont tenus.`}${streak ? ` Série en cours : <b style="color:var(--gold);">${streak} mois réussi${streak>1?'s':''}</b>.` : ''}</div>
+    ${canEdit ? `<div style="font-size:12px; color:var(--paperDim); margin:-4px 0 10px;">${cur.length}/2 coché${cur.length>1?'s':''}</div>` : ''}
+    ${opts.map(o=>{ const on = isOn(o), st = challengeStatus(o, y, m), full = !on && cur.length >= 2;
+      return `<button ${canEdit ? `data-challenge-toggle="${escapeHtml(JSON.stringify({ kind:o.kind, cat:o.cat, limit:o.limit, min:o.min, days:o.days, max:o.max }))}"` : 'disabled'} class="tx-opt${on ? ' on' : ''}" style="width:100%; margin-bottom:8px; min-height:52px;${full ? ' opacity:.5;' : ''}">
+        <span class="tx-opt-ic" style="${on ? 'background:var(--accent); color:#fff;' : ''}">${icon(on ? 'check' : 'plus', 14)}</span>
+        <span class="tx-opt-txt" style="flex:1;"><b>${escapeHtml(challengeLabel(o))}</b><span>${escapeHtml(o.why ? `${o.why} · ${st.text}` : st.text)}</span></span>
+      </button>`; }).join('')}
+    ${canEdit ? `<div style="font-size:12px; color:var(--paperDim); text-align:center; margin-top:4px;">${cur.length ? 'Décoche tout pour ne pas faire de défi ce mois-ci.' : 'Aucun défi ce mois-ci.'}</div>` : `<div style="font-size:12px; color:var(--paperDim); text-align:center; margin-top:4px;">Les défis sont choisis par Nicolas.</div>`}
   `);
   return '';
 }
@@ -4513,8 +4562,8 @@ function renderBudgets(){
         <button class="btn-ghost env-cats-btn" data-open-managecat="1" style="display:inline-flex; align-items:center; gap:6px; justify-content:center; font-size:13.5px; font-weight:600; padding:0 14px;">${icon('tag',14)} Catégories</button>
         ${hiddenCount ? `<button class="btn-ghost" data-open-hiddencat="1" aria-label="Catégories masquées" style="display:inline-flex; align-items:center; gap:4px;">${icon('x',11)} ${hiddenCount}</button>` : ''}
       </div>
-      ${(()=>{ const c = currentChallenge(state.viewY, state.viewM);
-        return `<button class="tx-opt" data-challenge-open="1" style="width:100%; margin-top:10px; min-height:50px;"><span style="flex-shrink:0; display:inline-flex;">${bearMascot('content', 30)}</span><span class="tx-opt-txt" style="flex:1;"><b>Défi de Julie · ${MONTHS[state.viewM].toLowerCase()}</b><span>${c ? escapeHtml(challengeLabel(c)) : 'pas de défi ce mois-ci'}</span></span><span style="font-size:12.5px; color:var(--accent); font-weight:600;">Changer</span></button>`; })()}`,
+      ${(()=>{ const cs = currentChallenges(state.viewY, state.viewM);
+        return `<button class="tx-opt" data-challenge-open="1" style="width:100%; margin-top:10px; min-height:50px;"><span style="flex-shrink:0; display:inline-flex;">${bearMascot('content', 30)}</span><span class="tx-opt-txt" style="flex:1; min-width:0;"><b>Défis de Julie · ${MONTHS[state.viewM].toLowerCase()}</b><span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${cs.length ? cs.map(c=>escapeHtml(challengeLabel(c))).join(' · ') : 'pas de défi ce mois-ci'}</span></span><span style="font-size:12.5px; color:var(--accent); font-weight:600;">Changer</span></button>`; })()}`,
       (()=>{ const shown = allExpenseCats.filter(c=>{
         const lim = effectiveLimit(c.id), sp = byCat[c.id]||0;
         return envListActive==='all' ? true : envListActive==='over' ? sp > lim : sp >= lim*0.8;
@@ -6292,11 +6341,13 @@ function bindEvents(){
     mutateData(d=>{ const cur = d.caTracker.day5[key] || {}; d.caTracker.day5 = { ...d.caTracker.day5, [key]: { ...cur, [step]: !cur[step] } }; });
   }));
   app.querySelectorAll('[data-challenge-open]').forEach(el=>el.addEventListener('click', ()=>setState({ challengeOpen:true })));
-  app.querySelectorAll('[data-challenge-pick]').forEach(el=>el.addEventListener('click', ()=>{
-    const c = JSON.parse(el.dataset.challengePick); delete c.why;
-    const key = monthKeyOf(state.viewY, state.viewM);
-    mutateData(d=>{ d.challenges = { ...(d.challenges||{}), [key]: c }; });
-    setState({ challengeOpen:false });
+  app.querySelectorAll('[data-challenge-toggle]').forEach(el=>el.addEventListener('click', ()=>{
+    const o = JSON.parse(el.dataset.challengeToggle); Object.keys(o).forEach(k=>{ if(o[k] === undefined || o[k] === null) delete o[k]; });
+    const y = state.viewY, m = state.viewM, key = monthKeyOf(y, m);
+    const cur = currentChallenges(y, m).map(c=>{ const x = { ...c }; delete x.why; return x; });
+    let next = cur.some(c=>sameChallenge(c, o)) ? cur.filter(c=>!sameChallenge(c, o)) : cur.length >= 2 ? null : [...cur, o];
+    if(!next){ showToast('Deux défis au maximum : décoche-en un d\'abord'); return; }
+    mutateData(d=>{ d.challenges = { ...(d.challenges||{}), [key]: next }; });
   }));
   app.querySelectorAll('[data-review-open]').forEach(el=>el.addEventListener('click', ()=>setState({ reviewOpen:true })));
   const setReview = (id, cat) => mutateData(d=>{ const t = d.transactions.find(t=>t.id===id); if(t){ if(cat) t.category = cat; delete t.review; } });

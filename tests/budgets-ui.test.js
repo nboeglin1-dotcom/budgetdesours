@@ -492,7 +492,7 @@ test('B22 Transactions : un remboursement rattaché diminue les dépenses (pas u
   } finally { await app.close(); }
 });
 
-test('B24 Défi du mois : carte chez Julie seulement, choisi par Nicolas depuis « Régler », réussi à la fin du mois', async () => {
+test('B24 Défis du mois : carte chez Julie seulement, jusqu’à 2 défis cochés par Nicolas dans « Régler », réussis à la fin du mois', async () => {
   const app = await openApp({ now:'2026-12-06T12:00:00+01:00', data: baseData({ budgets:{ autres_d:150, loisirs:100 }, lastRolloverCheck:'2026-11',
     transactions:[ tx({ amount:177, category:'autres_d', date:D('2026-11-10') }), tx({ amount:40, category:'loisirs', date:D('2026-11-12') }), tx({ amount:30, category:'autres_d', date:D('2026-12-02') }) ] }) });
   const { page, errors } = app;
@@ -500,21 +500,35 @@ test('B24 Défi du mois : carte chez Julie seulement, choisi par Nicolas depuis 
     await page.evaluate(() => setState({ tab:'budgets', monthlyRecapOpen:false, modal:null }));
     assert.equal(await page.$('.challenge-card'), null);                    // pas de carte chez Nicolas
     await page.click('[data-envlist="all"]');
-    assert.match(await page.textContent('[data-challenge-open]'), /Défi de Julie · décembre\s*Autres sous 150\s€\s*Changer/);
+    assert.match(await page.textContent('[data-challenge-open]'), /Défis de Julie · décembre\s*Autres sous 150\s€\s*Changer/);
     await page.click('[data-challenge-open]');
-    assert.match(await page.textContent('.panel-challenge'), /Autres a débordé de 27\s€ le mois dernier/);
-    await page.click('[data-challenge-pick*="loisirs"]');
-    assert.deepEqual(await page.evaluate(() => state.data.challenges['2026-12']), { kind:'cap', cat:'loisirs', limit:90 });
-    // chez Julie (version simple) : la carte, qui suit le defi choisi
-    await page.evaluate(() => { localStorage.setItem('solde-simple','1'); closePanel('env'); rerender(); });
-    assert.match(await page.textContent('.challenge-card'), /Défi · Loisirs sous 90\s€/);
+    const t = await page.textContent('.panel-challenge');
+    assert.match(t, /1\/2 coché/);
+    assert.match(t, /Autres a débordé de 27\s€ le mois dernier/);
+    assert.match(t, /Finir avec au moins 30\s€ dans les enveloppes/);
+    assert.match(t, /8 jours sans dépense/);
+    await page.click('[data-challenge-toggle*="nospend"]');
+    assert.match(await page.textContent('.panel-challenge'), /2\/2 cochés/);
+    await page.click('[data-challenge-toggle*="reste"]');                      // un troisieme : refuse
+    assert.equal((await page.evaluate(() => state.data.challenges['2026-12'])).length, 2);
+    await page.click('[data-challenge-toggle*="autres_d"]');                   // on decoche le premier
+    assert.deepEqual(await page.evaluate(() => state.data.challenges['2026-12']), [{ kind:'nospend', days:8 }]);
+    await page.click('[data-challenge-toggle*="loisirs"]');
+    assert.deepEqual(await page.evaluate(() => state.data.challenges['2026-12']), [{ kind:'nospend', days:8 }, { kind:'cap', cat:'loisirs', limit:90 }]);
+    // chez Julie (version simple) : la carte avec les deux defis
+    await page.evaluate(() => { localStorage.setItem('solde-simple','1'); closePanel('challenge'); closePanel('env'); rerender(); });
+    const card = await page.textContent('.challenge-card');
+    assert.match(card, /8 jours sans dépense\s*4 sur 8 jours sans dépense/);      // 1er, 3, 4, 5 dec. sans depense
+    assert.match(card, /Loisirs sous 90\s€\s*0\s€ dépensés, encore 90\s€/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
-  const app2 = await openApp({ now:'2027-01-02T10:00:00+01:00', storage:{ 'solde-simple':'1' }, data: baseData({ budgets:{ autres_d:150 }, lastRolloverCheck:'2026-12', challenges:{ '2026-12':{ kind:'cap', cat:'autres_d', limit:150 } },
+  const app2 = await openApp({ now:'2027-01-02T10:00:00+01:00', storage:{ 'solde-simple':'1' }, data: baseData({ budgets:{ autres_d:150 }, lastRolloverCheck:'2026-12', challenges:{ '2026-12':[{ kind:'cap', cat:'autres_d', limit:150 }, { kind:'count', cat:'autres_d', max:3 }] },
     transactions:[ tx({ amount:30, category:'autres_d', date:D('2026-12-02') }) ] }) });
   try{
     await app2.page.evaluate(() => setState({ tab:'budgets', viewY:2026, viewM:11 }));
-    assert.match(await app2.page.textContent('.challenge-card'), /Défi réussi · Autres sous 150\s€[\s\S]*1 d'affilée[\s\S]*Bravo à vous deux/);
+    const c2 = await app2.page.textContent('.challenge-card');
+    assert.match(c2, /1[\s\S]*Défis réussis, bravo/);
+    assert.match(c2, /Autres : 3 passages max\s*réussi/);
     assert.deepEqual(app2.errors, []);
   } finally { await app2.close(); }
 });
