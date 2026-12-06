@@ -66,7 +66,7 @@ function fakeSupabase(){
       const limit = Number(u.searchParams.get('limit') || 1000), offset = Number(u.searchParams.get('offset') || 0);
       if(foyer !== mine) return json(route, 200, []);   // règles d'accès : rien d'un autre foyer
       const rows = [...elements.values()].filter(r => r.foyer_id === foyer && r.modifie_le > since).sort((a,b)=> a.modifie_le < b.modifie_le ? -1 : 1);
-      return json(route, 200, rows.slice(offset, offset + limit).map(r => ({ id:r.id, contenu:r.contenu, supprime:r.supprime, modifie_le:r.modifie_le })));
+      return json(route, 200, rows.slice(offset, offset + limit).map(r => ({ id:r.id, contenu:r.contenu, supprime:r.supprime, modifie_le:r.modifie_le, modifie_par:r.modifie_par })));
     }
     return json(route, 404, { message:'not found ' + u.pathname });
   }
@@ -315,6 +315,35 @@ test.describe('Synchronisation', () => {
       await julie.page.evaluate(() => syncNow());
       const after = await julie.page.evaluate(() => { const t = state.data.transactions.find(t => t.id === 'jul2'); return { amt: t.amount, can: canEditTx(t) }; });
       assert.deepEqual(after, { amt: 9.5, can: true });       // toujours à elle
+    } finally { await nico.close(); await julie.close(); }
+  });
+  test('SY13 Saisies de Julie parties sans auteur (ancienne version) : rattrapées une fois, Nicolas voit J', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      // Ancienne version : l'opération part sans auteur, et le rattrapage n'a jamais tourné
+      await julie.page.evaluate(() => {
+        state.backupModalOpen = false;
+        mutateData(d => { d.transactions.unshift({ id:'old1', type:'expense', amount:12, category:'alimentation', note:'Boulangerie', accountId:'main', date:new Date().toISOString() }); });
+        const sh = syncShadow(); sh['tx:old1'] = 'x'; localStorage.setItem('solde-sync-shadow', JSON.stringify(sh));
+        syncSaveCfg(Object.assign(syncCfg(), { byFixed: false }));
+        return syncPush();
+      });
+      await nico.page.evaluate(() => syncNow());
+      assert.equal(await nico.page.evaluate(() => state.data.transactions.find(t => t.id === 'old1').by), undefined);
+      await julie.page.evaluate(() => syncNow());
+      assert.equal(await julie.page.evaluate(() => state.data.transactions.find(t => t.id === 'old1').by), 'j@test.fr');
+      await nico.page.evaluate(() => syncNow());
+      const r = await nico.page.evaluate(() => { const t = state.data.transactions.find(t => t.id === 'old1'); return [t.by, authorBadge(t)]; });
+      assert.equal(r[0], 'j@test.fr');
+      assert.match(r[1], /Saisi par J/);
+      // Les saisies de Nicolas ne sont jamais attribuées à Julie
+      assert.notEqual(await julie.page.evaluate(() => state.data.transactions.find(t => t.id === 't2').by), 'j@test.fr');
+      assert.equal(await julie.page.evaluate(() => syncCfg().byFixed), true);
     } finally { await nico.close(); await julie.close(); }
   });
   test('SY11 Session expirée : l’appli le dit et propose « Me reconnecter » sans tout refaire', async () => {

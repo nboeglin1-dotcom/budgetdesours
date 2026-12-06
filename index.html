@@ -1209,12 +1209,29 @@ async function syncPull(full = false, keepDoc = false){
   syncSaveCfg(Object.assign(syncCfg(), { cursor }));
   return changed + (docChanged ? 1 : 0);
 }
+// Rattrapage (une fois, telephone secondaire) : les saisies faites avec une ancienne version de l'appli
+// sont parties sans auteur. Le service sait qui a ecrit chaque ligne (modifie_par) : celles ecrites par
+// ce compte et sans auteur recoivent l'adresse de ce telephone, puis repartent au prochain envoi.
+async function syncFixAuthors(){
+  const c = syncCfg();
+  if(c.role !== 'secondaire' || c.byFixed) return;
+  const uid = c.session && c.session.user, me = syncMe();
+  if(!uid || !me) return;
+  const res = await syncFetch(`/rest/v1/elements?select=id,modifie_par&foyer_id=eq.${c.foyer}&modifie_par=eq.${uid}&supprime=is.false`);
+  if(!res.ok) return;
+  const ids = new Set((await res.json()).filter(r=>r.modifie_par === uid).map(r=>r.id));
+  let n = 0;
+  for(const t of state.data.transactions || []){ if(!t.by && ids.has('tx:' + t.id)){ t.by = me; n++; } }
+  if(n) saveData(state.data);
+  syncSaveCfg(Object.assign(syncCfg(), { byFixed: true }));
+}
 async function syncNow(opts = {}){
   if(!syncOn() || _syncBusy) return;
   if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
   _syncBusy = true;
   try{
     const got = await syncPull(!!opts.full, !!opts.keepDoc);
+    await syncFixAuthors();
     await syncPush();
     syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null, needLogin: false }));
     if(got) rerender();
