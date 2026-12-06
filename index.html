@@ -1130,6 +1130,7 @@ async function syncPush(){
     else if(id.startsWith('tx:') && !seen.has(id)) next[id] = 'deleted';
   }
   if(c.role !== 'secondaire'){
+    if(me && state.data.syncOwner !== me){ state.data.syncOwner = me; tagged = true; }
     const doc = syncDocOf(state.data); const h = syncHash(doc);
     if(sh['doc:main'] !== h) rows.push({ foyer_id:c.foyer, id:'doc:main', contenu: await syncEncrypt(doc), supprime:false });
     next['doc:main'] = h;
@@ -1277,6 +1278,16 @@ function syncResetForMerge(){ syncSaveShadow({}); syncSaveCfg(Object.assign(sync
 function syncMe(){ const c = syncCfg(); return c && c.session ? (String(c.session.email || '').toLowerCase() || c.session.user || null) : null; }
 // Telephone de Julie : elle modifie ses propres saisies ; celles de Nicolas (ou plus anciennes que la synchro)
 // sont en lecture seule. Le telephone principal peut tout corriger (rapprochement du releve, etc.).
+// Pastille de l'auteur (N, J…) devant une operation, quand la synchro tourne. Les operations plus
+// anciennes que la synchro sont au telephone principal. Couleur : or pour le principal, violet pour l'autre.
+function authorBadge(t){
+  if(!syncOn()) return '';
+  const owner = state.data.syncOwner || (syncIsSecondary() ? '' : syncMe()) || '';
+  const by = (t.by || owner || '').toLowerCase();
+  const mine = !by || by === owner;
+  const letter = ((by.split('@')[0] || '?').replace(/[^a-zà-ÿ]/gi,'')[0] || '?').toUpperCase();
+  return `<span class="author-badge" aria-label="Saisi par ${letter}" style="width:22px; height:22px; border-radius:50%; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:var(--ink); background:${mine ? 'var(--gold)' : 'var(--violet)'};">${letter}</span>`;
+}
 function canEditTx(t){
   if(!t || !syncIsSecondary()) return true;
   return !!t.by && t.by === syncMe();
@@ -4103,7 +4114,7 @@ function renderTransactions(){
           ${recentOps.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune opération ${filtered ? 'ne correspond' : 'pour l’instant'}.</div>`}
           <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto;">
             ${recentOps.map(t=>{ const c = catInfo(t.category); const inc = t.type==='income'; return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
-              <span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>
+              ${authorBadge(t) || `<span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>`}
               <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)} · ${fmtD(t.date)}</span></span>
               <span class="mono" style="font-size:14px; font-weight:600; color:${inc?'var(--mint)':'var(--paper)'};">${inc?'+':'−'}${fmt2(t.amount)}</span>
             </div>`); }).join('')}
@@ -4290,6 +4301,7 @@ function renderBudgets(){
           </div>
           <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
           ${openList.length ? openList.map(t=>{ const fut = new Date(t.date) > endToday; return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
+              ${authorBadge(t)}
               <span style="width:52px; font-size:12px; color:var(--paperDim); flex-shrink:0;">${fmtD(t.date)}</span>
               <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || openCat.label)}${fut ? ' <span style="color:var(--gold); font-size:11px;">· prévu</span>' : ''}</span>
               <span class="mono" style="font-size:14px; font-weight:600;">−${fmt2(t.amount)}</span>
@@ -4301,7 +4313,7 @@ function renderBudgets(){
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières dépenses</div>
           <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
           ${recent.length ? recent.map(t=>{ const c = catInfo(t.category); return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
-              <span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>
+              ${authorBadge(t) || `<span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>`}
               <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)} · ${fmtD(t.date)}</span></span>
               <span class="mono" style="font-size:14px; font-weight:600;">−${fmt2(t.amount)}</span>
             </div>`); }).join('')
