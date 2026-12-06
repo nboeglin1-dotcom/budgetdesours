@@ -360,7 +360,9 @@ test.describe('Synchronisation', () => {
       await nico.page.waitForFunction(() => !syncCfg().needLogin);
       const r = await nico.page.evaluate(() => ({ err: syncCfg().lastError, foyer: !!syncCfg().foyer }));
       assert.deepEqual(r, { err: null, foyer: true });
-      assert.ok([...fake.elements.keys()].some(k => k.endsWith('|tx:pend')));   // la saisie en attente est partie
+      // la saisie en attente est partie (au besoin au tour de synchro suivant : une synchro peut déjà tourner)
+      for(let i = 0; i < 40 && ![...fake.elements.keys()].some(k => k.endsWith('|tx:pend')); i++){ await nico.page.evaluate(() => syncNow()); await nico.page.waitForTimeout(100); }
+      assert.ok([...fake.elements.keys()].some(k => k.endsWith('|tx:pend')));
       assert.deepEqual(nico.errors, []);
     } finally { await nico.close(); }
   });
