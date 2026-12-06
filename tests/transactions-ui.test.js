@@ -423,7 +423,6 @@ test('T15 Catégories proposées : à l’import (libellé jamais vu), confirmé
     assert.equal(await page.$('[data-review-open]'), null);
     // saisie : la note propose la catégorie tant qu'on n'en a pas choisi une
     await page.evaluate(() => { txFormState = { type:'expense', category:EXPENSE_CATS[0].id, date:localYMD(new Date()), recurring:false, frequency:'monthly', note:'', amount:'', editingId:null, photo:null, accountId:'main' }; state.txAdvancedOpen = true; setState({ modal:'addTx' }); });
-    if(!(await page.$('#txNote'))) await page.click('[data-toggle-tx-advanced]');
     await page.type('#txNote', 'Pharmacie');
     assert.equal(await page.evaluate(() => txFormState.category), 'autres_d');
     assert.match(await page.textContent('#txCatHint'), /Catégorie proposée : Autres/);

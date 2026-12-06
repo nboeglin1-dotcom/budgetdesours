@@ -5384,6 +5384,9 @@ function renderAddTxModal(){
         </div>
         <label class="field-label">Montant</label>
         <input id="txAmount" type="number" inputmode="decimal" class="field-input amount" placeholder="0,00 €" value="${txFormState.amount || ''}">
+        <label class="field-label">Libellé</label>
+        <input id="txNote" class="field-input" placeholder="Ex : Carrefour, pharmacie…" autocomplete="off" value="${escapeHtml(txFormState.note || '')}">
+        <div id="txCatHint" style="font-size:11.5px; color:var(--gold); margin:-8px 0 10px; min-height:0;">${txFormState.catHint && !txFormState.catTouched && txFormState.category===txFormState.catHint ? `Catégorie proposée : ${escapeHtml(catInfo(txFormState.catHint).label)}` : ''}</div>
         <label class="field-label">Catégorie</label>
         ${(()=>{
           const counts = {};
@@ -5448,13 +5451,10 @@ function renderAddTxModal(){
           </div>` : ''}
 
         <button data-toggle-tx-advanced="1" class="btn-ghost" style="width:100%; justify-content:center; margin-bottom:${advOpen?'14px':'4px'};">
-          ${advOpen ? 'Masquer les options avancées' : 'Plus d’options (note, photo, compte, récurrence)'} ${icon(advOpen?'chevronL':'chevronR',13)}
+          ${advOpen ? 'Masquer les options avancées' : 'Plus d’options (photo, compte, récurrence)'} ${icon(advOpen?'chevronL':'chevronR',13)}
         </button>
 
         ${advOpen ? `
-          <label class="field-label">Note (facultatif)</label>
-          <input id="txNote" class="field-input" placeholder="Ex : courses de la semaine" value="${escapeHtml(txFormState.note || '')}">
-          <div id="txCatHint" style="font-size:11.5px; color:var(--gold); margin:-8px 0 10px; min-height:0;">${txFormState.catHint && !txFormState.catTouched && txFormState.category===txFormState.catHint ? `Catégorie proposée : ${escapeHtml(catInfo(txFormState.catHint).label)}` : ''}</div>
           ${(state.data.accounts||[]).length>1 ? `
             <label class="field-label">Compte</label>
             <div class="cat-grid">
@@ -5702,7 +5702,7 @@ function bindEvents(){
     state.addMenu = false;
     if(el.dataset.open==='addTx'){ txFormState = { type:'expense', category:EXPENSE_CATS[0].id, date:defaultTxDate(), recurring:false, frequency:'monthly', note:'', amount:'', editingId:null, photo:null, accountId: state.activeAccountFilter || txFormState.accountId || 'main' }; state.txAdvancedOpen = false; state.txDuplicateWarning = false;
       if(el.dataset.txType==='income'){ txFormState.type = 'income'; txFormState.category = INCOME_CATS[0].id; }
-      if(el.dataset.txCat){ txFormState.category = el.dataset.txCat; } }
+      if(el.dataset.txCat){ txFormState.category = el.dataset.txCat; txFormState.catTouched = true; } }
     if(el.dataset.open==='addGoal'){ goalFormState = { color: COLORS.sage }; }
     state.modalReturnY = window.scrollY;           // position avant le clavier, pour y revenir a la fermeture
     setState({modal: el.dataset.open});
@@ -5968,6 +5968,8 @@ function bindEvents(){
   app.querySelectorAll('[data-tx-type]').forEach(el=>el.addEventListener('click', ()=>{
     txFormState.type = el.dataset.txType;
     txFormState.category = (el.dataset.txType==='expense'?EXPENSE_CATS:INCOME_CATS)[0].id;
+    // Libelle deja tape : on repropose une categorie du bon sens.
+    if(txFormState.note && !txFormState.editingId){ const g = guessCategoryFromText(txFormState.note, txFormState.type); if(g){ txFormState.category = g; txFormState.catHint = g; txFormState.catTouched = false; } }
     rerender();
   }));
   const txCategorySelect = app.querySelector('#txCategorySelect');
