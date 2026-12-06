@@ -491,3 +491,27 @@ test('B22 Transactions : un remboursement rattaché diminue les dépenses (pas u
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B24 Défi du mois : proposé d’après le mois précédent, suivi, choisi par le principal, réussi à la fin du mois', async () => {
+  const app = await openApp({ now:'2026-12-06T12:00:00+01:00', data: baseData({ budgets:{ autres_d:150, loisirs:100 }, lastRolloverCheck:'2026-11',
+    transactions:[ tx({ amount:177, category:'autres_d', date:D('2026-11-10') }), tx({ amount:40, category:'loisirs', date:D('2026-11-12') }), tx({ amount:30, category:'autres_d', date:D('2026-12-02') }) ] }) });
+  const { page, errors } = app;
+  try{
+    await page.evaluate(() => setState({ tab:'budgets', monthlyRecapOpen:false, modal:null }));
+    assert.match(await page.textContent('.challenge-card'), /Défi · Autres sous 150\s€[\s\S]*30\s€ dépensés, encore 120\s€/);
+    assert.doesNotMatch(await page.textContent('.challenge-card'), /d'affilée/);   // la serie part de decembre 2026
+    await page.click('[data-challenge-open]');
+    assert.match(await page.textContent('.panel-challenge'), /Autres a débordé de 27\s€ le mois dernier/);
+    await page.click('[data-challenge-pick*="loisirs"]');
+    assert.deepEqual(await page.evaluate(() => state.data.challenges['2026-12']), { kind:'cap', cat:'loisirs', limit:90 });
+    assert.match(await page.textContent('.challenge-card'), /Loisirs sous 90\s€/);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+  const app2 = await openApp({ now:'2027-01-02T10:00:00+01:00', data: baseData({ budgets:{ autres_d:150 }, lastRolloverCheck:'2026-12', challenges:{ '2026-12':{ kind:'cap', cat:'autres_d', limit:150 } },
+    transactions:[ tx({ amount:30, category:'autres_d', date:D('2026-12-02') }) ] }) });
+  try{
+    await app2.page.evaluate(() => setState({ tab:'budgets', viewY:2026, viewM:11 }));
+    assert.match(await app2.page.textContent('.challenge-card'), /Défi réussi · Autres sous 150\s€[\s\S]*1 d'affilée[\s\S]*Bravo à vous deux/);
+    assert.deepEqual(app2.errors, []);
+  } finally { await app2.close(); }
+});

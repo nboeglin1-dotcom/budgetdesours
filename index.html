@@ -2044,6 +2044,95 @@ function renderToReview(){
     <span class="day5-chev">${icon('chevronR',15)}</span>
   </button>`;
 }
+// ===== Defi du mois (enveloppes) =====
+// Chaque mois, un petit defi propose d'apres le mois precedent : l'enveloppe qui a deborde doit tenir sa
+// limite, sinon la plus entamee doit finir 15 % sous la sienne, sinon « toutes les enveloppes dans le vert ».
+// Choisi par le telephone principal (« Changer »), vu des deux cotes. L'ours fete les defis reussis.
+const CHALLENGE_START = '2026-12';
+function monthKeyOf(y, m){ return `${y}-${String(m+1).padStart(2,'0')}`; }
+function proposeChallenge(y, m){
+  const py = m === 0 ? y-1 : y, pm = m === 0 ? 11 : m-1;
+  const prev = envelopeStatus(py, pm).rows.filter(r=>r.limit > 0);
+  const over = prev.filter(r=>r.spent > r.limit).sort((a,b)=>(b.spent-b.limit)-(a.spent-a.limit))[0];
+  if(over) return { kind:'cap', cat: over.id, limit: over.limit, why:`${over.label} a débordé de ${fmt0(over.spent - over.limit)} le mois dernier` };
+  const busy = prev.sort((a,b)=>b.spent/b.limit - a.spent/a.limit)[0];
+  if(busy && busy.spent > 0){ const lim = Math.max(10, Math.round(busy.limit * 0.85 / 10) * 10); return { kind:'cap', cat: busy.id, limit: lim, why:`toutes tenues le mois dernier : on serre ${busy.label} d'un cran` }; }
+  return { kind:'green', why:'garder toutes les enveloppes dans le vert' };
+}
+function challengeOptions(y, m){
+  const rows = envelopeStatus(y, m).rows.filter(r=>r.limit > 0);
+  const p = proposeChallenge(y, m);
+  const opts = [p];
+  rows.forEach(r=>{ const lim = Math.max(10, Math.round(r.limit * 0.85 / 10) * 10); if(!(p.kind==='cap' && p.cat===r.id)) opts.push({ kind:'cap', cat:r.id, limit:lim, why:`${r.label} 15 % sous sa limite` }); });
+  if(p.kind !== 'green') opts.push({ kind:'green', why:'aucune enveloppe dépassée' });
+  return opts.slice(0, 5);
+}
+function currentChallenge(y, m){
+  const c = (state.data.challenges||{})[monthKeyOf(y, m)];
+  if(c && c.kind === 'none') return null;
+  return c || proposeChallenge(y, m);
+}
+function challengeLabel(c){ return c.kind === 'green' ? 'Toutes les enveloppes dans le vert' : `${catInfo(c.cat).label} sous ${fmt0(c.limit)}`; }
+function challengeStatus(c, y, m){
+  const rows = envelopeStatus(y, m).rows;
+  const now = new Date(), past = monthIndex(y, m) < monthIndex(now.getFullYear(), now.getMonth());
+  if(c.kind === 'green'){
+    const over = rows.filter(r=>r.limit > 0 && r.spent > r.limit);
+    return { spent: over.length, pct: over.length ? 100 : 0, lost: over.length > 0, won: past && !over.length, past, text: over.length ? `${over.map(r=>r.label).join(', ')} dépassée${over.length>1?'s':''}` : 'aucune enveloppe dépassée' };
+  }
+  const r = rows.find(r=>r.id === c.cat) || { spent:0 };
+  const pct = c.limit > 0 ? r.spent / c.limit * 100 : 0;
+  return { spent: r.spent, pct, lost: r.spent > c.limit, won: past && r.spent <= c.limit, past, text: r.spent > c.limit ? `${fmt0(r.spent - c.limit)} de trop` : `${fmt0(r.spent)} dépensés, encore ${fmt0(c.limit - r.spent)}` };
+}
+// Serie : defis reussis d'affilee, en remontant depuis le dernier mois termine.
+function challengeStreak(){
+  const now = new Date(); let y = now.getFullYear(), m = now.getMonth(), n = 0;
+  for(let k = 0; k < 24; k++){
+    m--; if(m < 0){ m = 11; y--; }
+    if(monthKeyOf(y, m) < CHALLENGE_START) break;   // les defis comptent a partir de leur arrivee dans l'appli
+    const has = (state.data.transactions||[]).some(t=>sameMonth(t.date, y, m));
+    if(!has) break;
+    const c = currentChallenge(y, m); if(!c) break;
+    if(challengeStatus(c, y, m).won) n++; else break;
+  }
+  return n;
+}
+function renderChallengeCard(){
+  const y = state.viewY, m = state.viewM;
+  if(!envelopeStatus(y, m).rows.some(r=>r.limit > 0)) return '';
+  const c = currentChallenge(y, m);
+  if(!c) return '';
+  const st = challengeStatus(c, y, m);
+  const tone = st.lost ? 'var(--coral)' : st.won ? 'var(--sage)' : st.pct >= 80 ? 'var(--gold)' : 'var(--mint)';
+  const mood = st.lost ? 'worried' : st.won ? 'happy' : st.pct >= 80 ? 'neutral' : 'content';
+  const streak = challengeStreak();
+  return `<button class="card challenge-card" data-challenge-open="1" aria-label="Défi du mois : ${escapeHtml(challengeLabel(c))}. ${escapeHtml(st.text)}" style="display:flex; align-items:center; gap:10px; padding:7px 12px; margin:0; text-align:left; color:var(--paper); width:100%; flex-shrink:0;${st.won ? ' background:color-mix(in srgb, var(--sage) 16%, var(--surface)); border-color:color-mix(in srgb, var(--sage) 45%, transparent);' : st.lost ? ' border-color:color-mix(in srgb, var(--coral) 40%, transparent);' : ''}">
+    <span style="flex-shrink:0; display:inline-flex; margin:-4px 0;">${bearMascot(mood, 32)}</span>
+    <span style="flex:1; min-width:0;">
+      <span style="display:flex; justify-content:space-between; gap:8px; font-size:13px;"><b style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st.won ? 'Défi réussi · ' : 'Défi · '}${escapeHtml(challengeLabel(c))}</b>${streak ? `<span style="color:var(--gold); font-size:11.5px; white-space:nowrap; display:inline-flex; align-items:center; gap:3px;">${icon('star',12)} ${streak} d'affilée</span>` : ''}</span>
+      ${c.kind === 'cap' ? `<span class="catbar-track" style="display:block; margin-top:5px; height:4px;"><span class="catbar-fill" style="display:block; width:${Math.min(100, Math.round(st.pct))}%; background:${tone};"></span></span>` : ''}
+      <span style="display:block; font-size:11.5px; line-height:1.3; color:${st.lost ? 'var(--coral)' : 'var(--paperDim)'}; margin-top:3px;">${st.lost ? (st.past ? 'Raté de peu ? On se rattrape le mois prochain' : `Raté : ${escapeHtml(st.text)}. On se rattrape le mois prochain`) : st.won ? 'Bravo à vous deux !' : escapeHtml(st.text)}</span>
+    </span>
+  </button>`;
+}
+function renderChallengePanel(){
+  if(!state.challengeOpen) return '';
+  const y = state.viewY, m = state.viewM, key = monthKeyOf(y, m);
+  const cur = currentChallenge(y, m);
+  const canEdit = !isSimple() && !((syncCfg() || {}).role === 'secondaire');
+  const opts = challengeOptions(y, m);
+  const same = (a, b) => a && b && a.kind === b.kind && (a.kind === 'green' || (a.cat === b.cat && a.limit === b.limit));
+  const streak = challengeStreak();
+  setPanel('challenge', `Défi de ${MONTHS[m].toLowerCase()}`, '', `
+    <div style="font-size:13px; color:var(--paperDim); line-height:1.5; margin:-2px 0 12px;">Un petit défi par mois, pour vous deux. L'ours le suit avec vous et fait la fête à la fin du mois si c'est tenu.${streak ? ` Série en cours : <b style="color:var(--gold);">${streak} défi${streak>1?'s':''} réussi${streak>1?'s':''}</b>.` : ''}</div>
+    ${opts.map(o=>`<button ${canEdit ? `data-challenge-pick="${escapeHtml(JSON.stringify({ kind:o.kind, cat:o.cat, limit:o.limit }))}"` : 'disabled'} class="tx-opt${same(o, cur) ? ' on' : ''}" style="width:100%; margin-bottom:8px; min-height:52px;">
+      <span class="tx-opt-ic">${icon(o.kind === 'green' ? 'check' : 'tag', 15)}</span>
+      <span class="tx-opt-txt"><b>${escapeHtml(challengeLabel(o))}</b><span>${escapeHtml(o.why || '')}</span></span>
+    </button>`).join('')}
+    ${canEdit ? `<button data-challenge-pick="${escapeHtml('{"kind":"none"}')}" class="btn-ghost" style="width:100%; justify-content:center; margin-top:4px;">Pas de défi ce mois-ci</button>` : `<div style="font-size:12px; color:var(--paperDim); text-align:center; margin-top:4px;">Le défi se choisit sur le téléphone de Nicolas.</div>`}
+  `);
+  return '';
+}
 function renderPlannedDue(){
   const due = plannedDue();
   if(!due.length) return '';
@@ -2206,6 +2295,7 @@ const ICONS = {
   spark: `<path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2z" stroke="currentColor" stroke-width="1.3" fill="currentColor"/>`,
   repeat: `<path d="M17 3v4H7a4 4 0 00-4 4v1M7 21v-4h10a4 4 0 004-4v-1" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 1l3 3-3 3M10 23l-3-3 3-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
   tag: `<path d="M12 2H4a2 2 0 00-2 2v8l10 10 10-10-10-10z" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linejoin="round"/><circle cx="7.5" cy="7.5" r="1.4" fill="currentColor"/>`,
+  star: `<path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.5l-5.1 2.7 1-5.6-4.1-4 5.7-.8z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>`,
   lock: `<rect x="4" y="10" width="16" height="10" rx="2" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M7 10V7a5 5 0 0110 0v3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="12" cy="15" r="1.3" fill="currentColor"/>`,
   faceid: `<path d="M4 8V6a2 2 0 012-2h2M4 16v2a2 2 0 002 2h2M20 8V6a2 2 0 00-2-2h-2M20 16v2a2 2 0 01-2 2h-2" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/><circle cx="9" cy="10" r=".9" fill="currentColor"/><circle cx="15" cy="10" r=".9" fill="currentColor"/><path d="M9 15c1 1 5 1 6 0" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round"/>`,
   backspace: `<path d="M9 6h10a2 2 0 012 2v8a2 2 0 01-2 2H9l-6-6 6-6z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><path d="M13 10l4 4m0-4l-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>`,
@@ -2711,6 +2801,7 @@ function closePanel(key){
   else if(key==='env') setState({ envListFilter:null, expandedBudgetCat:null });
   else if(key==='day5') setState({ day5Open:false });
   else if(key==='review') setState({ reviewOpen:false });
+  else if(key==='challenge') setState({ challengeOpen:false });
   else if(key==='txmore') setState({ txMoreOpen:false });
   else if(key==='trend') setState({ txTrendOpen:false });
   else if(key==='obj'){ ['caPanel','shinePlan','goalsDetail'].forEach(k=>setUiPref(k, false)); rerender(); }
@@ -2729,7 +2820,7 @@ function renderApp(){
       ${state.tab==='goals' ? renderGoals() : ''}`}
     </div>
     ${renderTabbar()}
-    ${_panelSheet}
+    ${renderChallengePanel()}${_panelSheet}
     ${state.modal==='addTx' ? renderAddTxModal() : ''}
     ${state.modal==='addGoal' ? renderAddGoalModal() : ''}
     ${state.manageCatOpen ? renderManageCategoriesModal() : ''}
@@ -4366,6 +4457,7 @@ function renderBudgets(){
           <div class="catbar-track env-total-bar" style="margin-top:8px;"><div class="catbar-fill" style="width:${totalLimit>0 ? Math.min(100, Math.round(totalSpent/totalLimit*100)) : 0}%; background:${left<0?'var(--coral)':totalSpent>totalLimit*0.8?'var(--gold)':'var(--mint)'};"></div></div>
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(totalLimit)}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''}${left>0 ? ` · ≈ ${fmt0(left/daysLeft)}/jour` : ''}` : ' · mois terminé'}</div>`}
         </div>
+        ${renderChallengeCard()}
         ${allExpenseCats.length ? `
         <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px; ${allExpenseCats.length>6 ? 'max-height:52%; overflow-y:auto;' : ''}">
           ${allExpenseCats.map(c=>{
@@ -6195,6 +6287,13 @@ function bindEvents(){
     if(step === 'surplus'){ document.querySelector(`[data-undo-surplus="${key}"]`)?.click(); return; }
     if(step === 'update' && !((state.data.caTracker.day5||{})[key]||{}).update){ const g = dataGaps().ca; if(g.length){ showToast(`D'abord : ${g.join(' et ')} (bouton « CA et Shine »)`); return; } }
     mutateData(d=>{ const cur = d.caTracker.day5[key] || {}; d.caTracker.day5 = { ...d.caTracker.day5, [key]: { ...cur, [step]: !cur[step] } }; });
+  }));
+  app.querySelectorAll('[data-challenge-open]').forEach(el=>el.addEventListener('click', ()=>setState({ challengeOpen:true })));
+  app.querySelectorAll('[data-challenge-pick]').forEach(el=>el.addEventListener('click', ()=>{
+    const c = JSON.parse(el.dataset.challengePick); delete c.why;
+    const key = monthKeyOf(state.viewY, state.viewM);
+    mutateData(d=>{ d.challenges = { ...(d.challenges||{}), [key]: c }; });
+    setState({ challengeOpen:false });
   }));
   app.querySelectorAll('[data-review-open]').forEach(el=>el.addEventListener('click', ()=>setState({ reviewOpen:true })));
   const setReview = (id, cat) => mutateData(d=>{ const t = d.transactions.find(t=>t.id===id); if(t){ if(cat) t.category = cat; delete t.review; } });
