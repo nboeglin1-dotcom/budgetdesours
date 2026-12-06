@@ -356,7 +356,7 @@
   .home-balance > *, .tx-summary-card > *, .budgets-total-card > *, .obj-top > *{position:relative; z-index:1;}
   /* La couleur des barres est posee en ligne (background) : le reflet doit passer par-dessus. */
   .catbar-fill{background-image:linear-gradient(90deg, transparent, rgba(255,255,255,.28)) !important; box-shadow:0 0 10px -1px currentColor;}
-  .env-recent > .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
+  .env-recent > .section-title::after, .home-env .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
   html[data-scheme="light"] .modal-sheet{background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%, var(--surface) 45%);}
   /* Cartes a l'interieur des feuilles : meme degrade que les cases des onglets, en plus leger. */
   .panel-sheet .card{background:linear-gradient(150deg, color-mix(in srgb, var(--accent) 12%, var(--surfaceHi)) 0%, var(--surfaceHi) 70%); border-color:color-mix(in srgb, var(--accent) 22%, var(--line));}
@@ -3693,7 +3693,7 @@ function renderDashboard(){
         ${renderExportReminder()}${renderDay5()}${renderPlannedDue()}
         ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45; margin:0;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
         <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
-          <div class="card home-balance" style="padding:14px 16px; margin:0;">
+          <div class="card home-balance" style="padding:14px 16px; margin:0; min-height:135px; display:flex; flex-direction:column; justify-content:center;">
           <div style="display:flex; align-items:center; gap:12px;">
            <div style="flex:1; min-width:0;">
             <div class="row" style="margin:0; flex-wrap:nowrap; align-items:center; min-height:32px;">
@@ -3713,8 +3713,12 @@ function renderDashboard(){
             const gaps = isNow ? dataGaps() : { ca: [], other: [] };
             const gapCa = gaps.ca.length && !renderDay5() ? gaps.ca.join(' et ') : '';
             const gapOther = gaps.other.join(' · ');
-            return `<div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(er*100)}%; background:${eS>eL?'var(--coral)':er>0.8?'var(--gold)':'var(--mint)'};"></div></div>
-          <div class="home-sub" style="font-size:12px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${gapCa ? `<span class="data-gap" style="color:var(--gold);">Estimation : ${gapCa} à saisir</span>` : warn ? `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, past)}</span>` : gapOther ? `<span class="data-gap" style="color:var(--gold);">À vérifier : ${gapOther}</span>` : eL>0 ? `Enveloppes : ${fmt0(eS)} sur ${fmt0(eL)}` : 'Aucune enveloppe ce mois-ci'}</div>`; })()}
+            // Case epuree : le montant seul ; une ligne n'apparait que pour une alerte (saisie manquante, sous le coussin).
+            // Mois en cours avec activite : ecart au coussin (vert au-dessus, or en dessous) ; il remplace l'alerte « sous le coussin ». Sous zero : la phrase de l'ours (« X € a trouver »).
+            const dc = endShown - cushion;
+            const cushionTxt = isNow && hasCaActivity() && endShown >= 0 ? `<span class="home-cushion" style="color:${dc >= 0 ? 'var(--sage)' : 'var(--gold)'};">${dc >= 0 ? `${fmt2(dc)} au-dessus du coussin de ${fmt0(cushion)}` : `${fmt2(-dc)} sous le coussin de ${fmt0(cushion)}`}</span>` : '';
+            const alertTxt = gapCa ? `<span class="data-gap" style="color:var(--gold);">Estimation : ${gapCa} à saisir</span>` : gapOther ? `<span class="data-gap" style="color:var(--gold);">À vérifier : ${gapOther}</span>` : cushionTxt || (warn ? `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, past)}</span>` : '');
+            return alertTxt ? `<div class="home-sub" style="font-size:12.5px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${alertTxt}</div>` : ''; })()}
 
           </div>
           <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
@@ -3741,12 +3745,19 @@ function renderDashboard(){
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
           </div>
           ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
-            <div class="section-title" style="font-size:16px; margin:0 0 18px;">Il me reste</div>
+            ${(()=>{ const eL = rows.reduce((x,r)=>x+r.limit,0), eS = rows.reduce((x,r)=>x+r.spent,0), lf = eL - eS;
+              return `<div style="display:flex; align-items:baseline; justify-content:space-between; gap:10px;">
+                <div class="section-title" style="font-size:16px; margin:0;">Il me reste</div>
+                <span style="white-space:nowrap;"><span class="mono home-env-left" style="font-size:18px; font-weight:600; color:${lf<0?'var(--coral)':'var(--paper)'};">${lf<0?'−':''}${fmt2(Math.abs(lf))}</span><span style="font-size:12px; color:var(--paperDim);"> sur ${fmt0(eL)}</span></span>
+              </div>
+              <div style="height:10px;"></div>
+`; })()}
             <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
               ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
                 <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
-                <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
-                <span data-env-left class="mono" style="font-size:14px; font-weight:600; color:${lft<0?'var(--coral)':'var(--paper)'};">${lft<0?'−':''}${fmt2(Math.abs(lft))}</span>
+                <span style="width:104px; flex-shrink:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
+                <span class="env-gauge" style="flex:1; min-width:30px; height:6px; border-radius:3px; background:var(--lineSoft); overflow:hidden;"><span style="display:block; height:100%; border-radius:3px; width:${r.limit>0 ? Math.round(Math.min(1, r.spent/r.limit)*100) : (r.spent>0 ? 100 : 0)}%; background:${lft<0 ? 'var(--coral)' : r.limit>0 && r.spent/r.limit>0.8 ? 'var(--gold)' : 'var(--mint)'};"></span></span>
+                <span data-env-left class="mono" style="min-width:86px; text-align:right; font-size:14px; font-weight:600; color:${lft<0?'var(--coral)':'var(--paper)'};">${lft<0?'−':''}${fmt2(Math.abs(lft))}</span>
               </button>`; }).join('')}
             </div>
           </div>` : ''}

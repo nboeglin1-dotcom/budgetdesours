@@ -435,3 +435,21 @@ test('B18 Accueil avec activité : cases Prélèvement (prochaine sortie) et Pou
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B20 Accueil épuré : Fin de mois avec l’écart au coussin, Il me reste en lignes avec une barre par enveloppe', async () => {
+  const app = await openApp({ now:'2026-11-24T12:00:00+01:00', data: baseData({ caTracker:{ enabled:true }, budgets:{ alimentation:300, loisirs:100 }, lastRolloverCheck:'2026-10',
+    transactions:[tx({ type:'income', amount:1500, category:'salaire', date:D('2026-11-02') }), tx({ amount:100, category:'alimentation', date:D('2026-11-03') }), tx({ amount:120, category:'loisirs', date:D('2026-11-04') })] }) });
+  const { page, errors } = app;
+  try{
+    // fin de mois = 1 500 − 100 − 120 − 200 restant en Alimentation = 1 080 → 580 au-dessus du coussin
+    assert.match(await page.textContent('.home-balance'), /Fin de mois\s*1\s080,00\s€[\s\S]*580,00\s€ au-dessus du coussin de 500\s€/);
+    assert.equal(await page.$('.home-balance .catbar-track'), null);            // plus de barre dans la case
+    assert.match(await page.textContent('.home-env'), /Il me reste\s*180,00\s€\s*sur 400\s€/);
+    const g = await page.$$eval('.home-env .env-gauge > span', els => els.map(e => [e.style.width, e.style.background]));
+    assert.deepEqual(g.map(x => x[0]), ['33%', '100%']);                       // Alimentation 100/300, Loisirs dépassée
+    assert.match(g[1][1], /coral/);
+    await page.evaluate(() => { state.data.caTracker.communCushion = 1500; rerender(); });
+    assert.match(await page.textContent('.home-balance'), /420,00\s€ sous le coussin de 1\s500\s€/);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
