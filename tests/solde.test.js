@@ -161,25 +161,6 @@ test.describe('Récurrences', () => {
     }));
 });
 
-test.describe('Rapprochement des récurrences (source unique)', () => {
-  test('R10 isLinkedToRecurring : identifiant, catégorie + montant, montant + note ; sinon non lié', () =>
-    withApp({ now: NOW_SEPT, data: baseData({
-      recurring:[ rule({ id:'r1', note:'Box internet', amount:15, category:'abonnements', nextDate: D('2026-09-20') }) ],
-    })}, async ({ page, errors }) => {
-      const r = await page.evaluate(() => ({
-        parId: isLinkedToRecurring({ recurringId:'r1', amount:1, category:'x', note:'' }),
-        idInconnu: isLinkedToRecurring({ recurringId:'zz', amount:1, category:'x', note:'' }),
-        catMontant: isLinkedToRecurring({ amount:15, category:'abonnements', note:'autre' }),
-        montantNote: isLinkedToRecurring({ amount:15, category:'divers', note:' Box internet ' }),
-        montantSeul: isLinkedToRecurring({ amount:15, category:'divers', note:'' }),
-        autreMontant: isLinkedToRecurring({ amount:16, category:'divers', note:'Box internet' }),
-      }));
-      assert.deepEqual([r.parId, r.idInconnu, r.catMontant, r.montantNote, r.montantSeul, r.autreMontant],
-        [true, false, true, true, false, false]);
-      assert.deepEqual(errors, []);
-    }));
-});
-
 /* ============ 3. Prévisions ============ */
 test.describe('Prévisions', () => {
   const fcData = (extra = {}) => baseData(Object.assign({
@@ -705,7 +686,7 @@ test.describe('Dates locales', () => {
 test.describe('Accueil : plus de ligne « par jour »', () => {
   test('P1 Le cadre du solde n’affiche plus « à dépenser par jour » ni « Plus de marge »', () =>
     withApp({ now: '2026-10-06T10:00:00+02:00', data: baseData({ transactions: [tx({ id:'i1', type:'income', amount:2000, category:'salaire', date:D('2026-10-02') })] }) }, async ({ page, errors }) => {
-      const h = await page.evaluate(() => renderBalanceContent(computeMonthStats(), true));
+      const h = await page.evaluate(() => document.querySelector('#app').innerText);
       assert.deepEqual(errors, []);
       assert.doesNotMatch(h, /par jour|Plus de marge/);
     }));

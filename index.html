@@ -630,15 +630,6 @@ function incExpTotal(arr, type){
 // ponctuelle faite au demarrage de l'app, qui gonflerait sinon l'estimation des mois futurs.
 const ANCIEN_SOLDE_CATS = ['ln010xel','ygzu4bl8'];
 const FORECAST_EXCLUDED_CATS = new Set([...NOT_INC_EXP_CATS, ...ANCIEN_SOLDE_CATS]);
-// Une transaction est « liee » a une recurrence si elle porte son identifiant, ou a meme categorie + meme montant,
-// ou meme montant + meme note (non vide). Source unique pour la banniere des echeances et l'outil de diagnostic.
-function isLinkedToRecurring(t){
-  const rules = state.data.recurring||[];
-  const note = (t.note||'').trim();
-  return (t.recurringId && rules.some(r=>r.id===t.recurringId))
-    || rules.some(r=> r.category===t.category && r.amount===t.amount)
-    || rules.some(r=> r.amount===t.amount && (r.note||'').trim()===note && (r.note||'').trim()!=='');
-}
 function ruleMatchesAccountFilter(accountId){
   return !state.activeAccountFilter || (accountId||'main') === state.activeAccountFilter;
 }
@@ -2278,12 +2269,6 @@ function balanceToday(){
   const end = new Date(); end.setHours(23,59,59,999);
   return visibleTransactions().filter(t=>new Date(t.date) <= end).reduce((a,t)=> a + (t.type==='income' ? t.amount : -t.amount), 0);
 }
-function bearMoodFromRate(rate){
-  if(rate >= 35) return 'happy';
-  if(rate >= 12) return 'content';
-  if(rate >= 0) return 'neutral';
-  return 'worried';
-}
 
 function computeMonthlyRecap(){
   const today = new Date();
@@ -2666,6 +2651,25 @@ function screenEntrance(){
   window.__countRaf = requestAnimationFrame(step);
 }
 
+// Calculs lourds memorises le temps d'un rendu (l'accueil demandait ~26 fois l'etat des enveloppes) ;
+// hors rendu, rien n'est garde : un calcul fait apres une modification repart toujours des donnees a jour.
+let _renderMemo = null;
+function memoRender(key, fn){
+  if(!_renderMemo) return fn();
+  if(!_renderMemo.has(key)) _renderMemo.set(key, fn());
+  return _renderMemo.get(key);
+}
+function envelopeStatus(y, m){ return memoRender('env:' + y + '-' + m, ()=>envelopeStatusRaw(y, m)); }
+// La prevision (24 mois, ~600 echeances calculees) est la plus lourde : gardee tant que les donnees, le jour
+// et le compte affiche n'ont pas change (cle = copie texte des donnees, bien moins chere que le calcul).
+let _fcCache = { key:null, val:null };
+function computeForecast(){
+  return memoRender('fc', ()=>{
+    const key = localYMD(new Date()) + '|' + (state.activeAccountFilter||'') + '|' + JSON.stringify(state.data, (k, v) => k === 'photo' ? undefined : v);
+    if(_fcCache.key !== key) _fcCache = { key, val: computeForecastRaw() };
+    return _fcCache.val;
+  });
+}
 function rerender(){
   const active = document.activeElement;
   const activeId = active && active.id;
@@ -2674,7 +2678,8 @@ function rerender(){
   const modalSheets = document.querySelectorAll('.modal-sheet');
   const modalScrollTop = modalSheets.length ? modalSheets[modalSheets.length-1].scrollTop : null;
   const modalWasOpen = modalSheets.length > 0;
-  document.getElementById('app').innerHTML = renderApp();
+  _renderMemo = new Map();
+  try{ document.getElementById('app').innerHTML = renderApp(); } finally { _renderMemo = null; }
   screenEntrance();
   document.body.classList.toggle('panel-open', !!_panelSheet);
   bindEvents();
@@ -3459,7 +3464,7 @@ function renderTabbar(){
 // Depense d'une enveloppe = operations ponctuelles du mois (datees a l'avance comprises) ; les recurrences
 // sont des charges fixes deja comptees dans le Reste, elles n'entament pas l'enveloppe. Une enveloppe
 // depassee ne retire rien de plus ; ce qui a deja ete mis de cote ce mois-la (envelopeCommitted) est deduit.
-function envelopeStatus(y, m){
+function envelopeStatusRaw(y, m){
   const hidden = state.data.hiddenBudgetCategories || [];
   const spentBy = {};
   visibleTransactions().forEach(t=>{
@@ -3500,7 +3505,7 @@ function envelopeExpectedRest(now = new Date()){
   const e = envelopeStatus(y, m);
   return Math.max(0, e.rows.reduce((a,r)=>a + r.left, 0) - (e.committed||0));
 }
-function computeForecast(){
+function computeForecastRaw(){
   if(_forecastCache && _forecastCacheToken === _renderToken) return _forecastCache;
   const today = new Date();
   const months = [];
@@ -3638,29 +3643,6 @@ function balanceForViewedMonth(f, viewY, viewM){
   return f.startBalance + f.netAvg*diff;
 }
 
-function renderForecastCard(f){
-  if(!state.data.dashboardSettings.showForecast) return '';
-  if(!f) f = computeForecast();
-  const withEnv = envelopeStatus(state.viewY, state.viewM).rows.length > 0;
-  const viewedIdx = f.points.findIndex(p=> p.y===state.viewY && p.m===state.viewM);
-  const pts = f.points.slice(viewedIdx >= 0 ? viewedIdx + 1 : 0).slice(0, 3);
-  return `
-    <div class="card">
-      <div class="row" style="margin-bottom:12px; align-items:flex-start;">
-        <div><div class="section-title" style="margin:0; font-size:15px;">Les mois suivants</div><div style="color:var(--paperDim); font-size:11.5px; margin-top:2px;">Fin de mois${withEnv ? ', enveloppes comprises' : ''}</div></div>
-        <button data-hide-card="showForecast" style="color:var(--paperDim); padding:4px;" title="Masquer">${icon('x',15)}</button>
-      </div>
-      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
-        ${pts.map(p=>{ const v = p.afterEnv; return `
-          <button data-goto-month="${p.y}-${p.m}" style="background:var(--surfaceHi); border:none; border-radius:12px; padding:10px 4px; text-align:center;">
-            <div style="font-size:11.5px; color:var(--paperDim);">${p.label}</div>
-            <div class="mono" style="font-size:14px; font-weight:600; margin-top:3px; color:${v<0?'var(--coral)':'var(--mint)'};">${v>0?'+':''}${fmt0(v)}</div>
-          </button>`; }).join('')}
-      </div>
-    </div>
-  `;
-}
-
 function pctChange(current, previous){
   if(!previous || previous<=0) return null;
   return Math.round((current-previous)/previous*100);
@@ -3742,27 +3724,6 @@ function computeMonthStats(){
   const adjustments = tx.filter(t=>t.category==='ajustement').reduce((s,t)=> s + (t.type==='income'?t.amount:-t.amount), 0);
 
   return { startBal, adjustments, isFuture, plannedSaving, f, tx, income, expense, rate, bal, balAfterEnv, usingEstimate, useIncomeEstimate, useExpenseEstimate, incomeChange, expenseChange, savedThisMonth, netTransfers, expenseUpcoming };
-}
-
-function renderBalanceContent(stats, showStats){
-  if(showStats===undefined) showStats = true;
-  const { bal, rate, usingEstimate, f } = stats;
-  const endShown = displayedEndOfMonth(f, state.viewY, state.viewM);
-  // Toucher le montant du mois en cours affiche le solde d'aujourd'hui (et inversement).
-  const isNow = monthIndex(state.viewY, state.viewM) === monthIndex(new Date().getFullYear(), new Date().getMonth());
-  const showToday = isNow && !!state.showBalanceToday;
-  const shown = showToday ? balanceToday() : endShown;
-  return `
-      <div class="section-title" style="margin:0 0 10px; font-size:15px;">${showToday ? `Solde <span style="color:var(--gold);">· aujourd'hui</span>` : `Fin de mois${usingEstimate ? ` <span style="color:var(--gold);">· estimé</span>` : ''}`}</div>
-      <div class="bal-box" ${isNow ? 'data-toggle-baltoday="1" role="button" aria-label="Basculer solde du jour / fin de mois"' : ''} style="background:var(--surfaceHi); border-radius:14px; padding:14px 14px 12px; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:10px;${isNow ? ' cursor:pointer;' : ''}"><div style="min-width:0;"><div class="balance-num mono" id="balanceNum" style="font-size:46px; font-weight:800; line-height:1.1; color:${shown<0?'var(--coral)':'var(--mint)'};">${fmt0(shown)}</div></div><div style="flex-shrink:0;" title="Humeur du mois">${bearMascot(bearMoodFromEnd(endShown), 72)}</div></div>
-      <div class="bear-line" style="font-size:12px; color:${!showToday && endShown < 0 ? 'var(--coral)' : 'var(--paperDim)'}; margin-top:8px;">${showToday ? `Fin de mois estimée : <span class="mono" style="color:${endShown<0?'var(--coral)':'var(--paper)'};">${fmt0(endShown)}</span> · touche pour revenir` : bearLineFromEnd(endShown, monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()))}</div>
-      ${showStats && usingEstimate && !f.hasHistory ? `<div style="font-size:12px; color:var(--paperDim); margin-top:10px; line-height:1.5;">Pas encore assez d'historique (3 derniers mois) pour estimer ce mois : le chiffre ci-dessus ne compte que ce qui est déjà connu.</div>` : ''}
-      ${showStats ? `<div class="bal-actions" style="display:flex; gap:8px; margin-top:12px;">
-        <button data-open="addTx" data-tx-type="expense" style="background:var(--coral); color:var(--ink); font-weight:800; font-size:18px; width:44px; height:44px; border-radius:12px; border:none; flex-shrink:0;" title="Ajouter une dépense" aria-label="Ajouter une dépense">−</button>
-        <button class="btn-primary" data-open="addTx" style="flex:1; justify-content:center; font-size:13px;">${icon('plus',14)} Ajouter</button>
-        <button data-open="addTx" data-tx-type="income" style="background:var(--sage); color:var(--ink); font-weight:800; font-size:18px; width:44px; height:44px; border-radius:12px; border:none; flex-shrink:0;" title="Ajouter un revenu" aria-label="Ajouter un revenu">+</button>
-      </div>` : ''}
-  `;
 }
 
 // Jours de sauvegarde : le 5 (apres les virements), le mercredi et le dernier jour du mois.
@@ -3935,23 +3896,7 @@ function renderDashboard(){
       </div>`;
     })()}
 
-    ${false && goals.length && state.data.dashboardSettings.showGoals ? `
-    <div class="card">
-      <div class="row" style="margin-bottom:6px;">
-        <div class="section-title" style="margin:0; font-size:15px;">Mes objectifs</div>
-        <button data-tab="goals" style="background:none; border:none; color:var(--paperDim); padding:4px;">${icon('chevronR',14)}</button>
-      </div>
-      ${goals.map(g=>{ const pct = g.target>0 ? Math.min(100, Math.round(g.current/g.target*100)) : 0; return `
-        <div style="margin:8px 0;">
-          <div class="row" style="margin:0; font-size:13.5px;"><span>${escapeHtml(g.name)}</span><span class="mono">${fmt0(g.current)} / ${fmt0(g.target)}</span></div>
-          <div class="catbar-track" style="margin-top:5px;"><div class="catbar-fill" style="width:${pct}%; background:${g.color};"></div></div>
-        </div>`; }).join('')}
-      <div style="display:flex; gap:8px; margin-top:12px;">
-        <button data-allocate-quick="withdraw" data-remaining-amount="${env.remaining}" style="background:var(--coral); color:var(--ink); font-weight:800; font-size:18px; width:44px; height:44px; border-radius:12px; border:none; flex-shrink:0;" title="Retirer rapidement">−</button>
-        <button data-allocate-remaining="quick" data-remaining-amount="${env.remaining}" class="btn-primary" style="flex:1; justify-content:center; font-size:13px;">${icon('faceid',14)} Épargne <span class="mono" style="opacity:.75; font-weight:600;">· ${fmt0(goals.reduce((a,g)=>a+g.current,0))}</span></button>
-        <button data-allocate-quick="add" data-remaining-amount="${env.remaining}" style="background:var(--sage); color:var(--ink); font-weight:800; font-size:18px; width:44px; height:44px; border-radius:12px; border:none; flex-shrink:0;" title="Ajouter rapidement">+</button>
-      </div>
-    </div>` : ''}
+    
 
     ${(state.data.accounts||[]).length>1 ? `
       <div class="card">
@@ -3973,46 +3918,10 @@ function renderDashboard(){
         <button data-open-transfer="1" class="btn-ghost" style="width:100%; justify-content:center; margin-top:10px;">${icon('repeat',13)} Virement entre comptes</button>
       </div>
     ` : ''}
-    ${false && state.data.dashboardSettings.showBreakdown ? `
-    <div class="card">
-      <div class="row" style="margin-bottom:12px;">
-        <div class="section-title" style="margin:0; font-size:15px;">Répartition des dépenses${usingEstimate ? ` <span style="color:var(--gold); font-size:12px; font-weight:500;">· estimée</span>` : ''}</div>
-        <button data-hide-card="showBreakdown" style="color:var(--paperDim); padding:4px;">${icon('x',15)}</button>
-      </div>
-      ${catData.length===0 ? `<div style="padding:24px 20px; text-align:center;">${bearMascot(usingEstimate?'neutral':'happy',44)}<div style="font-size:13px; color:var(--paperDim); margin-top:10px;">${usingEstimate ? "Pas assez d'historique pour estimer une répartition." : "Aucune dépense ce mois-ci — bien joué !"}</div></div>` : `
-        <div class="scroll-cats">
-          ${catData.map(c=>`
-            <div class="catbar-row">
-              <div class="row" style="margin-bottom:0;">
-                <span style="font-size:12.5px; color:var(--paperDim); display:flex; align-items:center; gap:7px;"><span style="width:8px;height:8px;border-radius:50%;background:${c.color};display:inline-block;"></span>${escapeHtml(c.label)}</span>
-                <span class="mono" style="font-size:12.5px;">${fmt0(c.value)}</span>
-              </div>
-              <div class="catbar-track"><div class="catbar-fill" style="width:${(c.value/maxCat*100).toFixed(1)}%; background:${c.color};"></div></div>
-            </div>
-          `).join('')}
-        </div>
-      `}
-    </div>
-    ` : ''}
+    
   `;
 }
 
-// Graphique « Revenus vs depenses — 12 mois » (onglet Transactions). Memes regles que le mois en bref :
-// compte affiche uniquement, epargne exclue, echeances a venir ajoutees pour le mois en cours / a venir.
-// Ligne commune a tous les onglets (style « Mes enveloppes ») : pastille + nom, jauge dessous, montant a droite,
-// petite precision optionnelle sous la jauge. action : attribut(s) de l'element touchable (sinon simple ligne).
-function lineRow({ name, dot, dotAttr = '', bold = false, extra = '', pct = 0, bar, value, valueColor = 'var(--paper)', sub = '', action = '' }){
-  const tag = action ? 'button' : 'div';
-  const dotHtml = dotAttr ? `<button ${dotAttr} style="width:22px; height:22px; margin:-7px -7px -7px -7px; display:inline-flex; align-items:center; justify-content:center; background:none; border:none; padding:0; flex-shrink:0;"><span class="env-dot" style="background:${dot};"></span></button>` : `<span class="env-dot" style="background:${dot};"></span>`;
-  return `<div class="env-item"><div class="env-row">
-    <${tag} class="env-main" ${action}>
-      <div class="env-name">${dotHtml}<span style="overflow:hidden; text-overflow:ellipsis;${bold ? ' font-weight:700;' : ''}">${name}</span>${extra}</div>
-      <div class="env-track"><div class="catbar-fill" style="width:${Math.max(0, Math.min(100, pct))}%; background:${bar};"></div></div>
-      ${sub ? `<div class="env-sub">${sub}</div>` : ''}
-    </${tag}>
-    <${tag} class="env-toggle" ${action}><span class="mono env-left" style="color:${valueColor};">${value}</span></${tag}>
-  </div></div>`;
-}
 // Les derniers mois presentes comme « Mes enveloppes » : nom du mois, jauge depenses / revenus, gagne a droite.
 function trendRows(months){
   // Deux lignes par mois : revenus (vert) et depenses (rouge), barres a la meme echelle pour tous les mois.
@@ -4385,23 +4294,6 @@ function previewTxRow(t){
 
 /* ---------------- Budgets ---------------- */
 let budgetEditingId = null;
-// Liste deroulante sous une enveloppe (onglet Enveloppes) : ses depenses du mois, la plus recente en haut.
-function envTxDropdown(c, tx){
-  const list = tx.filter(t=>t.type==='expense' && t.category===c.id && !isTxStrictlyRecurring(t))
-    .sort((a,b)=> new Date(b.date) - new Date(a.date));
-  const today = new Date(); today.setHours(23,59,59,999);
-  return `<div class="env-drop">
-    ${list.length ? list.map(t=>{
-      const fut = new Date(t.date) > today;
-      return `<button class="env-drop-row" data-view-tx="${t.id}">
-        <span class="env-drop-date">${new Date(t.date).toLocaleDateString('fr-FR',{day:'2-digit', month:'short'})}</span>
-        <span class="env-drop-note">${escapeHtml(t.note || c.label)}${fut ? ' <span style="color:var(--gold); font-size:10.5px;">· prévu</span>' : ''}</span>
-        <span class="mono env-drop-amt">−${fmt2(t.amount)}</span>
-      </button>`; }).join('')
-      : `<div style="font-size:12px; color:var(--paperDim); padding:8px 0;">Aucune dépense ce mois-ci.</div>`}
-    <button class="env-drop-add" data-quick-tx-cat="${c.id}" data-quick-tx-type="expense">${icon('plus',12)} Ajouter une dépense</button>
-  </div>`;
-}
 
 // Ligne de l'onglet Enveloppes : glisser vers la gauche pour Dupliquer / Modifier / Supprimer (comme dans
 // Transactions), toucher pour ouvrir. La suppression propose « Annuler ».
@@ -5333,7 +5225,7 @@ function renderEnvPadModal(){
         <div class="filter-pills tx-listbtns env-pad-day" style="background:var(--surfaceHi); width:100%; margin:0;">
           ${[['today','Aujourd’hui'],['yesterday','Hier']].map(([id,l])=>`<button data-pad-day="${id}" class="${(envPadState.day||'today')===id ? 'active' : ''}">${l}</button>`).join('')}
         </div>
-        <label class="field-label" style="margin:0;">Note (facultatif)
+        <label class="field-label" style="margin:0;">Libellé (facultatif)
           <input id="envPadNote" class="field-input" placeholder="ex. Carrefour" value="${escapeHtml(envPadState.note || '')}" style="margin-top:4px; margin-bottom:0;">
         </label>
         <div style="display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px;">
@@ -5975,7 +5867,6 @@ function bindEvents(){
   app.querySelectorAll('[data-tx-refund]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.refundEnv = el.dataset.txRefund || ''; rerender(); }));
   app.querySelectorAll('[data-tx-goal]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.goalId = el.dataset.txGoal || null; rerender(); }));
   app.querySelectorAll('[data-tx-account]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.accountId = el.dataset.txAccount; rerender(); }));
-  app.querySelectorAll('[data-toggle-tx-advanced]').forEach(el=>el.addEventListener('click', ()=>{ state.txAdvancedOpen = !state.txAdvancedOpen; rerender(); }));
   const txAmountInput = app.querySelector('#txAmount');
   if(txAmountInput) txAmountInput.addEventListener('input', ()=>{ txFormState.amount = txAmountInput.value; });
   const txDateInput = app.querySelector('#txDate');
@@ -7128,9 +7019,6 @@ function bindEvents(){
   });
 }
 
-// Accueil : « Le mois en bref » doit tenir au-dessus de la barre d'onglets ; sinon on resserre en deux crans.
-// Hauteur visible fiable (au lancement, iOS peut annoncer une hauteur trop grande pendant un instant).
-function viewH(){ return Math.min(window.innerHeight, document.documentElement.clientHeight || 1e9, (window.visualViewport && window.visualViewport.height) || 1e9); }
 // Pages fixes : la liste du bas (Il me reste, Dernières opérations…) ne doit jamais passer sous la barre
 // d'onglets. On re-mesure l'en-tete et la barre (sur iPhone, les zones de l'encoche arrivent apres le
 // premier rendu), puis, si la liste depasse encore (bandeau Sauvegarde, « Le 5 »…), on la raccourcit : elle defile.
