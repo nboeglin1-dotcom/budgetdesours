@@ -340,6 +340,23 @@
   .toggle-switch{padding:7px 12px; border-radius:99px; font-size:12px; font-weight:600; border:1px solid var(--line); background:var(--surfaceHi); color:var(--paperDim);}
   .toggle-switch.on{background:var(--accent); color:var(--ink); border-color:var(--accent);}
   .freq-row{display:flex; gap:6px; margin-bottom:14px;}
+  /* Fiche d'une transaction : plus haute, tout visible, bouton Enregistrer toujours en bas. */
+  .tx-sheet{max-height:min(94vh, calc(var(--vvh, 100vh) - 12px)); padding-bottom:0;}
+  .tx-foot{position:sticky; bottom:0; z-index:2; margin:14px -18px 0; padding:12px 18px calc(env(safe-area-inset-bottom) + 14px); background:var(--surface);}
+  .tx-sheet .field-label.tx-opt-label{margin-top:14px;}
+  .tx-chips, .tx-dates{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:13px;}
+  .tx-dates{flex-wrap:nowrap;}
+  .tx-dates .tx-chip{flex:1; justify-content:center;}
+  .tx-chip{display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius:999px; border:1px solid var(--line); background:var(--surfaceHi); color:var(--paper); font-size:12.5px; white-space:nowrap; cursor:pointer;}
+  .tx-chip.on{border-color:var(--accent); background:color-mix(in srgb, var(--accent) 16%, transparent);}
+  .tx-chip-more{position:relative; color:var(--paperDim);}
+  .tx-chip-more select{position:absolute; inset:0; opacity:0; width:100%; height:100%; font-size:16px;}
+  .tx-opts{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px;}
+  .tx-opt{display:flex; align-items:center; gap:10px; min-height:58px; padding:10px 12px; border-radius:14px; border:1px solid var(--line); background:var(--surfaceHi); color:var(--paper); text-align:left; cursor:pointer;}
+  .tx-opt.on{border-color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, var(--surfaceHi));}
+  .tx-opt-ic{width:32px; height:32px; border-radius:50%; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--accent) 18%, transparent); color:var(--accent);}
+  .tx-opt-txt{display:flex; flex-direction:column; min-width:0; font-size:13px;}
+  .tx-opt-txt span{font-size:11.5px; color:var(--paperDim);}
   .freq-row button{flex:1; padding:9px 4px; border-radius:10px; background:var(--surfaceHi); border:1px solid var(--line); font-size:11.5px; color:var(--paperDim); font-weight:500;}
   .freq-row button.active{background:var(--accent); color:var(--ink); border-color:var(--accent);}
   .home-compact .home-tile{padding:9px 12px !important; gap:4px !important;}
@@ -2206,6 +2223,7 @@ const ICONS = {
   shield: `<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/>`,
   chartbar: `<path d="M4 20V10M10 20V4M16 20v-7M4 20h16" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
   bulb: `<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  calendar: `<rect x="3.5" y="5" width="17" height="15" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`,
   copy: `<rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M5 15V5a2 2 0 012-2h10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
 };
 function icon(name, size=16){ return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none">${ICONS[name]||''}</svg>`; }
@@ -5371,10 +5389,9 @@ function renderAddTxModal(){
   const cats = catsForType(txFormState.type);
   const isEditing = !!txFormState.editingId;
   const isPreviewEdit = !!txFormState.previewException;
-  const advOpen = state.txAdvancedOpen;
   return `
     <div class="modal-overlay" data-close-modal="1">
-      <div class="modal-sheet" data-swipe-dismiss="1" onclick="event.stopPropagation()">
+      <div class="modal-sheet tx-sheet" data-swipe-dismiss="1" onclick="event.stopPropagation()">
         <div style="width:36px; height:4px; border-radius:2px; background:var(--line); margin:0 auto 12px;"></div>
         <div class="modal-head"><div class="modal-title ledger">${isPreviewEdit ? 'Modifier cette échéance' : (isEditing ? 'Modifier la transaction' : 'Nouvelle transaction')}</div><button data-close-x-modal="1">${icon('x',18)}</button></div>
         ${isPreviewEdit ? `<div style="display:flex; align-items:flex-start; gap:7px; font-size:12px; color:var(--paperDim); background:var(--surfaceHi); border-radius:10px; padding:9px 11px; margin-bottom:14px; line-height:1.4;">${icon('repeat',13)}<span>Ce changement ne s'applique qu'à cette échéance PRÉVU — la récurrence et les mois suivants restent inchangés.</span></div>` : ''}
@@ -5383,52 +5400,44 @@ function renderAddTxModal(){
           <button data-tx-type="income" style="background:${txFormState.type==='income'?'var(--sage)':'transparent'}; color:${txFormState.type==='income'?'var(--bg)':'var(--paperDim)'}">Revenu</button>
         </div>
         <label class="field-label">Montant</label>
-        <input id="txAmount" type="number" inputmode="decimal" class="field-input amount" placeholder="0,00 €" value="${txFormState.amount || ''}">
+        <input id="txAmount" type="text" inputmode="decimal" autocomplete="off" class="field-input amount" placeholder="0,00 €" value="${String(txFormState.amount || '').replace('.', ',')}">
         <label class="field-label">Libellé</label>
         <input id="txNote" class="field-input" placeholder="Ex : Carrefour, pharmacie…" autocomplete="off" value="${escapeHtml(txFormState.note || '')}">
         <div id="txCatHint" style="font-size:11.5px; color:var(--gold); margin:-8px 0 10px; min-height:0;">${txFormState.catHint && !txFormState.catTouched && txFormState.category===txFormState.catHint ? `Catégorie proposée : ${escapeHtml(catInfo(txFormState.catHint).label)}` : ''}</div>
         <label class="field-label">Catégorie</label>
         ${(()=>{
+          // Une seule grille de puces : la categorie choisie, puis les plus utilisees (hors epargne, qui a son
+          // entree dans le +), et « Autre… » qui ouvre la liste complete.
           const counts = {};
           (state.data.transactions||[]).forEach(t=>{ if(t.type===txFormState.type) counts[t.category] = (counts[t.category]||0)+1; });
-          const frequent = cats.filter(c=>counts[c.id]).sort((a,b)=>(counts[b.id]||0)-(counts[a.id]||0)).slice(0,6);
-          if(frequent.length<3) return '';
-          return `<div style="display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; margin-bottom:10px;">
-            ${frequent.map(c=>{
-              const active = txFormState.category===c.id;
-              return `<button data-tx-cat-quick="${c.id}" style="flex-shrink:0; display:flex; align-items:center; gap:6px; padding:8px 12px; border-radius:20px; border:1px solid ${active?c.color:'var(--line)'}; background:${active?c.color+'22':'var(--surfaceHi)'}; white-space:nowrap;">
-                <span class="dot" style="width:8px; height:8px; border-radius:50%; background:${c.color}; display:inline-block;"></span>
-                <span style="font-size:12.5px; color:${active?c.color:'var(--paperDim)'};">${escapeHtml(c.label)}</span>
-              </button>`;
-            }).join('')}
-          </div>`;
+          const SAVE = /^(epargne|epargne_retour|virement|virement_retour)$/;
+          const frequent = cats.filter(c=>counts[c.id] && !SAVE.test(c.id)).sort((a,b)=>(counts[b.id]||0)-(counts[a.id]||0)).map(c=>c.id);
+          const cur = cats.find(c=>c.id===txFormState.category);
+          // Ordre stable (les plus utilisees) ; la categorie choisie hors du lot prend la derniere place.
+          const ids = frequent.slice(0, 6);
+          if(cur && !ids.includes(cur.id)){ if(ids.length >= 6) ids.pop(); ids.push(cur.id); }
+          const chip = id => { const c = catInfo(id), active = txFormState.category===id;
+            return `<button data-tx-cat-quick="${id}" class="tx-chip${active?' on':''}" style="${active ? `border-color:${c.color}; background:color-mix(in srgb, ${c.color} 16%, transparent);` : ''}"><span style="width:8px; height:8px; border-radius:50%; background:${c.color};"></span>${escapeHtml(c.label)}</button>`; };
+          return `<div class="tx-chips">${ids.map(chip).join('')}
+            <label class="tx-chip tx-chip-more">Autre…${icon('chevronR',12)}
+              <select id="txCategorySelect" aria-label="Toutes les catégories">
+                ${[...cats].sort((a,b)=>a.label.localeCompare(b.label,'fr')).map(c=>`<option value="${c.id}" ${txFormState.category===c.id?'selected':''}>${escapeHtml(c.label)}</option>`).join('')}
+                <option value="__new__">+ Nouvelle catégorie…</option>
+              </select></label></div>`;
         })()}
-        <div class="select-wrap" style="margin-bottom:13px;">
-          <select id="txCategorySelect" class="field-input" style="margin-bottom:0; appearance:none; -webkit-appearance:none;">
-            ${[...cats].sort((a,b)=>a.label.localeCompare(b.label,'fr')).map(c=>`<option value="${c.id}" ${txFormState.category===c.id?'selected':''}>${escapeHtml(c.label)}</option>`).join('')}
-            <option value="__new__">+ Nouvelle catégorie…</option>
-          </select>
-          <span class="select-chevron">${icon('chevronR',13)}</span>
-        </div>
         <label class="field-label">Date</label>
-        <input id="txDate" type="date" class="field-input mono" value="${txFormState.date}">
         ${(()=>{
           const fmtISO = localYMD;
           const today = new Date(); today.setHours(0,0,0,0);
           const yesterday = new Date(today); yesterday.setDate(yesterday.getDate()-1);
-          const beforeYesterday = new Date(today); beforeYesterday.setDate(beforeYesterday.getDate()-2);
           const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate()+1);
-          const opts = [
-            { label:'Avant-hier', iso: fmtISO(beforeYesterday) },
-            { label:'Hier', iso: fmtISO(yesterday) },
-            { label:"Aujourd'hui", iso: fmtISO(today) },
-            { label:'Demain', iso: fmtISO(tomorrow) },
-          ];
-          return `<div style="display:flex; gap:8px; margin-top:8px; margin-bottom:2px;">
-            ${opts.map(o=>{
-              const active = txFormState.date===o.iso;
-              return `<button data-tx-date-quick="${o.iso}" style="flex:1; padding:8px 6px; border-radius:10px; border:1px solid ${active?'var(--accent)':'var(--line)'}; background:${active?'color-mix(in srgb, var(--accent) 14%, transparent)':'var(--surfaceHi)'}; color:${active?'var(--accent)':'var(--paperDim)'}; font-size:12px;">${o.label}</button>`;
-            }).join('')}
+          const opts = [ { label:'Hier', iso: fmtISO(yesterday) }, { label:"Aujourd'hui", iso: fmtISO(today) }, { label:'Demain', iso: fmtISO(tomorrow) } ];
+          const other = !opts.some(o=>o.iso===txFormState.date);
+          const shown = txFormState.date ? new Date(txFormState.date+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric', month:'short'}) : '';
+          return `<div class="tx-dates">
+            ${opts.map(o=>`<button data-tx-date-quick="${o.iso}" class="tx-chip${txFormState.date===o.iso?' on':''}">${o.label}</button>`).join('')}
+            <label class="tx-chip${other?' on':''}" style="position:relative;">${icon('calendar',13)} ${other ? shown : 'Autre'}
+              <input id="txDate" type="date" value="${txFormState.date}" aria-label="Choisir une date" style="position:absolute; inset:0; opacity:0; width:100%; height:100%;"></label>
           </div>`;
         })()}
 
@@ -5450,51 +5459,28 @@ function renderAddTxModal(){
               </button>`).join('')}
           </div>` : ''}
 
-        <button data-toggle-tx-advanced="1" class="btn-ghost" style="width:100%; justify-content:center; margin-bottom:${advOpen?'14px':'4px'};">
-          ${advOpen ? 'Masquer les options avancées' : 'Plus d’options (photo, compte, récurrence)'} ${icon(advOpen?'chevronL':'chevronR',13)}
-        </button>
-
-        ${advOpen ? `
-          ${(state.data.accounts||[]).length>1 ? `
-            <label class="field-label">Compte</label>
-            <div class="cat-grid">
-              ${state.data.accounts.map(a=>`
-                <button data-tx-account="${a.id}" class="cat-opt" style="border-color:${(txFormState.accountId||'main')===a.id?a.color:'var(--line)'}; background:${(txFormState.accountId||'main')===a.id?a.color+'22':'var(--surfaceHi)'}">
-                  <span class="dot" style="background:${a.color}"></span><span>${escapeHtml(a.name)}</span>
-                </button>
-              `).join('')}
-            </div>
-          ` : ''}
-          <label class="field-label">Justificatif (facultatif)</label>
-          <div style="margin-bottom:13px;">
-            ${txFormState.photo ? `
-              <div style="position:relative; display:inline-block;">
-                <img src="${txFormState.photo}" style="width:84px; height:84px; object-fit:cover; border-radius:10px; border:1px solid var(--line);">
-                <button data-remove-photo="1" style="position:absolute; top:-7px; right:-7px; width:22px; height:22px; border-radius:50%; background:var(--coral); color:#fff; display:flex; align-items:center; justify-content:center;">${icon('x',12)}</button>
-              </div>
-            ` : `
-              <label for="txPhotoInput" class="btn-ghost" style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">${icon('tag',14)} Ajouter une photo</label>
-              <input id="txPhotoInput" type="file" accept="image/*" capture="environment" style="display:none;">
-            `}
-          </div>
-          ${isPreviewEdit ? '' : (()=>{
-            const editedTx = isEditing ? state.data.transactions.find(t=>t.id===txFormState.editingId) : null;
-            const alreadyRecurring = editedTx && editedTx.recurringId;
-            if(alreadyRecurring){
-              return `<div style="display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--gold); padding:8px 0;">${icon('repeat',13)} Fait partie d'une récurrence automatique</div>`;
-            }
-            return `
-            <div class="row" style="margin-bottom:10px;">
-              <label class="field-label" style="margin:0;">Transaction récurrente</label>
-              <button data-toggle-recurring="1" class="toggle-switch ${txFormState.recurring?'on':''}">${txFormState.recurring?'Activée':'Désactivée'}</button>
-            </div>
-            ${txFormState.recurring ? `
-              <div class="freq-row">
-                ${['weekly','monthly','yearly'].map(f=>`<button data-freq="${f}" class="${txFormState.frequency===f?'active':''}">${freqLabel(f)}</button>`).join('')}
-              </div>
-            ` : ''}`;
-          })()}
-        ` : ''}
+        ${(state.data.accounts||[]).length>1 ? `
+          <label class="field-label">Compte</label>
+          <div class="cat-grid">
+            ${state.data.accounts.map(a=>`
+              <button data-tx-account="${a.id}" class="cat-opt" style="border-color:${(txFormState.accountId||'main')===a.id?a.color:'var(--line)'}; background:${(txFormState.accountId||'main')===a.id?a.color+'22':'var(--surfaceHi)'}">
+                <span class="dot" style="background:${a.color}"></span><span>${escapeHtml(a.name)}</span>
+              </button>`).join('')}
+          </div>` : ''}
+        ${(()=>{
+          // Options toujours visibles, en deux cases cote a cote : justificatif et repetition.
+          const editedTx = isEditing ? state.data.transactions.find(t=>t.id===txFormState.editingId) : null;
+          const alreadyRecurring = editedTx && editedTx.recurringId;
+          const photoTile = txFormState.photo
+            ? `<div class="tx-opt on" style="position:relative;"><img src="${txFormState.photo}" style="width:34px; height:34px; object-fit:cover; border-radius:8px;"><span class="tx-opt-txt"><b>Justificatif</b><span>photo jointe</span></span><button data-remove-photo="1" aria-label="Retirer la photo" style="position:absolute; top:6px; right:6px; width:22px; height:22px; border-radius:50%; background:var(--coral); color:#fff; display:flex; align-items:center; justify-content:center;">${icon('x',12)}</button></div>`
+            : `<label for="txPhotoInput" class="tx-opt"><span class="tx-opt-ic">${icon('tag',16)}</span><span class="tx-opt-txt"><b>Justificatif</b><span>ajouter une photo</span></span></label><input id="txPhotoInput" type="file" accept="image/*" capture="environment" style="display:none;">`;
+          const recTile = isPreviewEdit ? '' : alreadyRecurring
+            ? `<div class="tx-opt on"><span class="tx-opt-ic">${icon('repeat',16)}</span><span class="tx-opt-txt"><b>Récurrente</b><span>automatique</span></span></div>`
+            : `<button data-toggle-recurring="1" class="tx-opt${txFormState.recurring?' on':''}"><span class="tx-opt-ic">${icon('repeat',16)}</span><span class="tx-opt-txt"><b>Répéter</b><span>${txFormState.recurring ? freqLabel(txFormState.frequency).toLowerCase() : 'une seule fois'}</span></span></button>`;
+          return `<label class="field-label tx-opt-label">Options</label>
+            <div class="tx-opts">${photoTile}${recTile}</div>
+            ${txFormState.recurring && !alreadyRecurring && !isPreviewEdit ? `<div class="freq-row" style="margin-top:8px;">${['weekly','monthly','yearly'].map(f=>`<button data-freq="${f}" class="${txFormState.frequency===f?'active':''}">${freqLabel(f)}</button>`).join('')}</div>` : ''}`;
+        })()}
         ${state.txDuplicateWarning ? `
           <div class="alert" style="margin-bottom:12px;">${icon('alert',16)}<div>Une transaction identique (même montant, catégorie et jour) existe déjà. Tape à nouveau pour l'enregistrer quand même.</div></div>
         ` : ''}
@@ -5504,7 +5490,7 @@ function renderAddTxModal(){
           const hasOverride = rule && rule.exceptions && rule.exceptions[txFormState.previewException.occKey] && !rule.exceptions[txFormState.previewException.occKey].skip;
           return hasOverride ? `<button data-reset-preview="1" class="btn-ghost" style="width:100%; justify-content:center; margin-bottom:12px;">${icon('x',13)} Revenir à l'échéance d'origine</button>` : '';
         })()}
-        <button class="submit-btn" data-submit-tx="1">${isPreviewEdit ? 'Enregistrer cette échéance' : (isEditing ? 'Enregistrer les modifications' : (state.txDuplicateWarning ? 'Enregistrer quand même' : 'Enregistrer'))}</button>
+        <div class="tx-foot"><button class="submit-btn" data-submit-tx="1">${isPreviewEdit ? 'Enregistrer cette échéance' : (isEditing ? 'Enregistrer les modifications' : (state.txDuplicateWarning ? 'Enregistrer quand même' : 'Enregistrer'))}</button></div>
       </div>
     </div>
   `;
@@ -5993,7 +5979,7 @@ function bindEvents(){
   const txAmountInput = app.querySelector('#txAmount');
   if(txAmountInput) txAmountInput.addEventListener('input', ()=>{ txFormState.amount = txAmountInput.value; });
   const txDateInput = app.querySelector('#txDate');
-  if(txDateInput) txDateInput.addEventListener('input', ()=>{ txFormState.date = txDateInput.value; });
+  if(txDateInput){ txDateInput.addEventListener('input', ()=>{ txFormState.date = txDateInput.value; }); txDateInput.addEventListener('change', ()=>{ if(txDateInput.value){ txFormState.date = txDateInput.value; rerender(); } }); }
   app.querySelectorAll('[data-tx-date-quick]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.date = el.dataset.txDateQuick; rerender(); }));
   const txNoteInput = app.querySelector('#txNote');
   if(txNoteInput) txNoteInput.addEventListener('input', ()=>{
@@ -6017,7 +6003,7 @@ function bindEvents(){
 
   const submitTx = app.querySelector('[data-submit-tx]');
   if(submitTx) submitTx.addEventListener('click', ()=>{
-    const amount = Number(document.getElementById('txAmount').value);
+    const amount = Math.round((parseAmountInput(document.getElementById('txAmount').value) || 0) * 100) / 100;
     if(!amount || amount<=0) return;
     const noteEl = document.getElementById('txNote');
     const note = String(noteEl ? noteEl.value : (txFormState.note || '')).trim();
