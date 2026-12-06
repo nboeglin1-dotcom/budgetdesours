@@ -47,6 +47,7 @@
   .tabbar button:active, .cat-opt:active, .color-swatch:active{transform:scale(0.92);}
   a, input, .card, .txrow{touch-action:manipulation;}
   input{font-family:inherit; font-size:inherit; color:inherit;}
+  select{font-family:inherit; color:var(--paper);}
   input:focus, button:focus{outline:none;}
   ::selection{background:var(--gold); color:var(--ink);}
   #app{max-width:640px; margin:0 auto; min-height:100vh; padding-bottom:96px;}
@@ -2007,6 +2008,34 @@ function renderDay5(now = new Date()){
     <span class="day5-chev">${icon('chevronR',15)}</span>
   </button>`;
 }
+// Operations importees avec une categorie proposee (libelle jamais vu) : un bandeau sur l'accueil, et une
+// fenetre ou l'on confirme ou change la categorie d'un geste.
+function reviewTxs(){ return (state.data.transactions||[]).filter(t=>t.review).sort((a,b)=>new Date(b.date)-new Date(a.date)); }
+function renderToReview(){
+  if(isSimple()) return '';
+  const list = reviewTxs();
+  if(!list.length){ if(state.reviewOpen) state.reviewOpen = false; return ''; }
+  if(state.reviewOpen){
+    const top = type => { const c = {}; (state.data.transactions||[]).forEach(t=>{ if(t.type===type && !t.review && !NOT_INC_EXP_CATS.has(t.category) && t.category!=='ajustement') c[t.category] = (c[t.category]||0)+1; });
+      return Object.keys(c).sort((a,b)=>c[b]-c[a]).filter(id=>catsForType(type).some(x=>x.id===id)); };
+    setPanel('review', 'Catégories à confirmer', `<div style="font-size:12.5px; color:var(--paperDim); margin:-4px 0 4px; line-height:1.45;">Importées du relevé avec une catégorie proposée. Touche la bonne ; « OK » garde la proposition.</div>`,
+      list.map(t=>{
+        const chips = [t.category, ...top(t.type).filter(id=>id!==t.category)].slice(0, 6);
+        return `<div style="padding:12px 0; border-top:1px solid var(--line);">
+          <div class="row" style="margin:0; flex-wrap:nowrap; font-size:14px;"><span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600;">${escapeHtml(t.note || 'Opération bancaire')}</span><span class="mono" style="font-weight:700;${t.type==='income' ? ' color:var(--mint);' : ''}">${t.type==='income'?'+':'−'}${fmt2(t.amount)}</span></div>
+          <div style="font-size:11.5px; color:var(--paperDim); margin-top:2px;">${new Date(t.date).toLocaleDateString('fr-FR',{day:'numeric', month:'long'})}</div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+            ${chips.map((id,k)=>{ const c = catInfo(id); return `<button data-review-cat="${t.id}" data-cat="${id}" style="display:flex; align-items:center; gap:6px; padding:7px 11px; border-radius:999px; border:1px solid ${k===0 ? c.color : 'var(--line)'}; background:${k===0 ? `color-mix(in srgb, ${c.color} 16%, transparent)` : 'none'}; color:var(--paper); font-size:12.5px;"><span style="width:8px; height:8px; border-radius:50%; background:${c.color};"></span>${escapeHtml(c.label)}${k===0 ? ' · OK' : ''}</button>`; }).join('')}
+            <select data-review-other="${t.id}" class="field-input" style="width:auto; flex:0 0 auto; margin:0; padding:7px 10px; font-size:12.5px;"><option value="">Autre…</option>${catsForType(t.type).filter(c=>!chips.includes(c.id)).sort((a,b)=>a.label.localeCompare(b.label,'fr')).map(c=>`<option value="${c.id}">${escapeHtml(c.label)}</option>`).join('')}</select>
+          </div>
+        </div>`; }).join(''));
+  }
+  return `<button class="card day5-banner" data-review-open="1" aria-label="${list.length} catégorie${list.length>1?'s':''} à confirmer, ouvrir">
+    <span class="day5-icon">${icon('check',17)}</span>
+    <span class="day5-text"><span class="day5-title">Catégories à confirmer</span><span class="day5-next">${list.length} opération${list.length>1?'s':''} importée${list.length>1?'s':''} · ${escapeHtml(list[0].note || '')}${list.length>1 ? '…' : ''}</span></span>
+    <span class="day5-chev">${icon('chevronR',15)}</span>
+  </button>`;
+}
 function renderPlannedDue(){
   const due = plannedDue();
   if(!due.length) return '';
@@ -2325,7 +2354,20 @@ function reconcileBank(parsed, accountId, data = state.data){
   const ops = parsed.ops.filter(o=>!(data.transactions||[]).some(t=>t.bankRef && t.bankRef.split('¦').some(r=>r.replace(/#\d+$/,'')===o.ref)));
   const already = parsed.ops.length - ops.length;
   const first = Math.min(...parsed.ops.map(o=>+new Date(o.opDate))), last = Math.max(...parsed.ops.map(o=>+new Date(o.date)));
-  const pool = (data.transactions||[]).filter(t=>(t.accountId||'main')===accountId && !t.bankRef && t.category!=='ajustement'
+  // Groupe de saisies deja rapproche dont le total ne colle plus (ex. « pain 3 € + arrondis 15,38 € » = 18,38 €,
+  // puis arrondis corriges a 18,38 €) : si le groupe colle sans l'une d'elles, celle-ci redevient libre.
+  const freed = new Set();
+  const groups = {};
+  (data.transactions||[]).forEach(t=>{ if(t.bankRef && /#\d+$/.test(t.bankRef)) (groups[t.bankRef.replace(/#\d+$/,'')] = groups[t.bankRef.replace(/#\d+$/,'')] || []).push(t); });
+  Object.keys(groups).forEach(ref=>{
+    const g = groups[ref]; if(g.length < 2) return;
+    const bankAmt = ref.split('¦').reduce((a,r)=>a + (parseFloat(r.split('|')[1]) || 0), 0);
+    const sum = g.reduce((a,t)=>a+(t.type==='income'?t.amount:-t.amount),0);
+    if(Math.abs(sum - bankAmt) < 0.005) return;
+    const out = g.find(x=>Math.abs((sum - (x.type==='income'?x.amount:-x.amount)) - bankAmt) < 0.005);
+    if(out) freed.add(out.id);
+  });
+  const pool = (data.transactions||[]).filter(t=>(t.accountId||'main')===accountId && (!t.bankRef || freed.has(t.id)) && t.category!=='ajustement'
     && +new Date(t.date) >= first - 12*DAY && +new Date(t.date) <= last + 12*DAY);
   const sv = t => t.type==='income' ? t.amount : -t.amount;
   const days = (a, b) => Math.abs(+new Date(a) - +new Date(b)) / DAY;
@@ -2336,7 +2378,12 @@ function reconcileBank(parsed, accountId, data = state.data){
   const used = new Set(), done = new Set(), matches = [];
   // 1) meme montant au centime, jusqu'a 12 jours d'ecart (saisie faite bien avant ou apres le debit)
   ops.forEach((o, i)=>{
-    const c = pool.filter(t=>!used.has(t.id) && Math.abs(sv(t)-o.amount) < 0.005 && days(t.date, o.opDate) <= 12)
+    // Au-dela de 3 jours, un montant rond (25 €, 100 €) peut etre une autre operation : on ne l'accepte que si
+    // le libelle de la banque ressemble a la note de la saisie.
+    const round = Math.abs(o.amount - Math.round(o.amount)) < 0.005;
+    const plain = x => String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const okFar = t => !round || plain(bankLabelKey(o.label)).split(' ').some(w=>w.length>2 && plain(t.note).includes(w));
+    const c = pool.filter(t=>!used.has(t.id) && Math.abs(sv(t)-o.amount) < 0.005 && (days(t.date, o.opDate) <= 3 || (days(t.date, o.opDate) <= 12 && okFar(t))))
       .sort((a,b)=> days(a.date, o.opDate) - days(b.date, o.opDate))[0];
     if(c){
       used.add(c.id); done.add(i);
@@ -2355,6 +2402,10 @@ function reconcileBank(parsed, accountId, data = state.data){
   }); });
   pairs.sort((a,b)=>a.score-b.score).forEach(({i,t})=>{
     if(done.has(i) || used.has(t.id)) return;
+    // Deux saisies de la meme categorie le meme jour qui collent mieux ensemble (pain 3 € + 1 € = 3,80 €) :
+    // on laisse l'etape suivante les regrouper.
+    const o = ops[i], dd = Math.abs(sv(t)-o.amount);
+    if(dd >= 0.005 && pool.some(t2=>t2.id!==t.id && !used.has(t2.id) && t2.category===t.category && days(t2.date, t.date) < 1 && Math.sign(sv(t2))===Math.sign(o.amount) && Math.abs(sv(t)+sv(t2)-o.amount) < dd/2)) return;
     used.add(t.id); done.add(i); matches.push({ ops:[i], txIds:[t.id], diff: Math.round((ops[i].amount - sv(t))*100)/100 });
   });
   // 3) une operation bancaire = plusieurs saisies (ex. 1 000 € = 500 + 500 ; 138,42 € = vin + cadeau)
@@ -2362,18 +2413,49 @@ function reconcileBank(parsed, accountId, data = state.data){
     if(done.has(i)) return;
     const c = pool.filter(t=>!used.has(t.id) && Math.sign(sv(t))===Math.sign(o.amount) && near(o, t));
     let best = null;
-    const tryIds = ids => { const sum = ids.reduce((a,t)=>a+sv(t),0), dd = Math.abs(sum-o.amount); if(dd <= tol(o.amount) && (!best || dd < best.d)) best = { ids: ids.map(t=>t.id), d: dd, s: sum }; };
+    const SAVE = /^epargne(_retour)?$/;
+    const tryIds = ids => { if(ids.some(t=>SAVE.test(t.category)) && !ids.every(t=>t.category===ids[0].category)) return; const sum = ids.reduce((a,t)=>a+sv(t),0), dd = Math.abs(sum-o.amount); if(dd <= tol(o.amount) && (!best || dd < best.d)) best = { ids: ids.map(t=>t.id), d: dd, s: sum }; };
     for(let a=0;a<c.length;a++) for(let b=a+1;b<c.length;b++){ tryIds([c[a],c[b]]); for(let k=b+1;k<c.length;k++) tryIds([c[a],c[b],c[k]]); }
     if(best){ best.ids.forEach(id=>used.add(id)); done.add(i); matches.push({ ops:[i], txIds:best.ids, diff: Math.round((o.amount - best.s)*100)/100 }); }
   });
   // 4) une saisie = plusieurs operations bancaires du meme jour (ex. pret 1 417 € = 1 133,46 + 192,66 + 90,79)
   pool.forEach(t=>{
     if(used.has(t.id)) return;
-    const c = ops.map((o,i)=>({o,i})).filter(({o,i})=>!done.has(i) && Math.sign(o.amount)===Math.sign(sv(t)) && near(o, t));
+    // Saisie d'une recurrence (ex. « Carte Visa & assurance » 17 € = cotisation 12,20 € le 25 + assurance 4,20 € le 19,
+    // « Remboursement tels filles » 40 € = 20 € le 1er + 20 € le 8) : les morceaux peuvent tomber jusqu'a 7 jours d'ecart.
+    const spread = t.recurringId ? 7 : 1;
+    const c = ops.map((o,i)=>({o,i})).filter(({o,i})=>!done.has(i) && Math.sign(o.amount)===Math.sign(sv(t)) && (near(o, t) || (t.recurringId && days(t.date, o.date) <= 7)));
     let best = null;
-    const tryIs = arr => { if(arr.some(x=>days(x.o.date, arr[0].o.date) > 1)) return; const sum = arr.reduce((a,x)=>a+x.o.amount,0), dd = Math.abs(sum-sv(t)); if(dd <= tol(sum) && (!best || dd < best.d)) best = { is: arr.map(x=>x.i), d: dd, s: sum }; };
+    const tryIs = arr => { if(arr.some(x=>days(x.o.date, arr[0].o.date) > spread)) return; const sum = arr.reduce((a,x)=>a+x.o.amount,0), dd = Math.abs(sum-sv(t)); if(dd <= tol(sum) && (!best || dd < best.d)) best = { is: arr.map(x=>x.i), d: dd, s: sum }; };
     for(let a=0;a<c.length;a++) for(let b=a+1;b<c.length;b++){ tryIs([c[a],c[b]]); for(let k=b+1;k<c.length;k++) tryIs([c[a],c[b],c[k]]); }
     if(best){ used.add(t.id); best.is.forEach(i=>done.add(i)); matches.push({ ops:best.is, txIds:[t.id], diff: Math.round((best.s - sv(t))*100)/100 }); }
+  });
+  // 5) Restes en tete-a-tete : une seule operation et une seule saisie du meme sens, a 2 jours pres, sans autre
+  // candidat de part et d'autre (ex. arrondis 15 € prevus / 18,38 € preleves ; medicaments 29 € saisis / 52,40 € payes) :
+  // c'est la meme operation avec un autre montant. Proposee a la correction (decochable).
+  const firstBooked0 = Math.min(...parsed.ops.map(o=>+new Date(o.date)));
+  const restOps = ops.map((o,i)=>i).filter(i=>!done.has(i));
+  const lastBooked0 = parsed.closing ? +new Date(parsed.closing.date) + DAY - 1 : last;
+  const restTx = pool.filter(t=>!used.has(t.id) && +new Date(t.date) >= firstBooked0 - 2*DAY && +new Date(t.date) <= lastBooked0);
+  const cand = (o) => restTx.filter(t=>!used.has(t.id) && Math.sign(sv(t))===Math.sign(o.amount) && days(t.date, o.opDate) <= 2);
+  // Plusieurs candidats : on garde le plus proche en montant s'il est net (a 30 % pres, et deux fois plus proche que le suivant).
+  const pick = (list, val) => {
+    if(list.length === 1) return list[0];
+    const r = list.map(x=>({ x, d: Math.abs(Math.abs(x.v) - Math.abs(val)) / Math.max(1, Math.abs(val)) })).sort((p,q)=>p.d-q.d);
+    return r[0].d <= 0.3 && (r[1].d >= 2*r[0].d) ? r[0].x : null;
+  };
+  restOps.forEach(i=>{
+    if(done.has(i)) return;
+    const o = ops[i];
+    const cs = cand(o).map(t=>({ t, v: sv(t) }));
+    const tp = cs.length ? pick(cs, o.amount) : null; if(!tp) return;
+    const t = tp.t;
+    // (une operation qui a son aller-retour exact, ex. −452 / +452, n'est pas une candidate)
+    const twin = j => restOps.some(k=>k!==j && Math.abs(ops[j].amount + ops[k].amount) < 0.005 && days(ops[j].opDate, ops[k].opDate) <= 7);
+    const back = restOps.filter(j=>!done.has(j) && Math.sign(ops[j].amount)===Math.sign(sv(t)) && days(t.date, ops[j].opDate) <= 2 && !twin(j)).map(j=>({ j, v: ops[j].amount }));
+    const bp = back.length ? pick(back, sv(t)) : null;
+    if(!bp || bp.j !== i) return;
+    used.add(t.id); done.add(i); matches.push({ ops:[i], txIds:[t.id], diff: Math.round((o.amount - sv(t))*100)/100, loose:true });
   });
   let missing = ops.map((o,i)=>i).filter(i=>!done.has(i));
   // Allers-retours qui s'annulent (ex. −1 000 vers le Codevi puis +1 000 en retour) : mis a part, rien a ajouter.
@@ -2391,6 +2473,53 @@ function reconcileBank(parsed, accountId, data = state.data){
 function appBalanceAt(iso, accountId, data = state.data){
   const end = new Date(iso); end.setHours(23,59,59,999);
   return (data.transactions||[]).filter(t=>(t.accountId||'main')===accountId && new Date(t.date) <= end).reduce((a,t)=>a + (t.type==='income'?t.amount:-t.amount), 0);
+}
+// Operations absentes de l'appli : categorie devinee d'apres les imports precedents (meme libelle bancaire),
+// cochee d'office. Un libelle jamais vu reste a classer a la main.
+// Cle d'un libelle bancaire : ses mots sans chiffres (« CB Obypay ffc8817f- 18/11/26 » → « obypay »).
+function bankLabelKey(l){ return cleanBankLabel(l).toLowerCase().split(/\s+/).filter(w=>w && !/\d/.test(w)).join(' '); }
+function guessBankCategory(o, data = state.data){
+  const key = bankLabelKey(o.label);
+  if(!key) return null;
+  const type = o.amount >= 0 ? 'income' : 'expense';
+  const counts = {};
+  (data.transactions||[]).forEach(t=>{
+    if(t.type !== type || !t.bankRef || t.category === 'ajustement') return;
+    if(t.bankRef.split('¦').some(r=>bankLabelKey(r.replace(/#\d+$/,'').split('|').slice(2).join('|')) === key)) counts[t.category] = (counts[t.category]||0) + 1;
+  });
+  const best = Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
+  return best && catsForType(type).some(c=>c.id===best) ? best : null;
+}
+// Categorie proposee d'apres des mots (libelle bancaire ou note tapee) : la categorie la plus frequente des
+// operations dont la note contient l'un de ces mots (« Carrefour » → Alimentation, « Pharmacie » → Autres).
+function guessCategoryFromText(text, type, data = state.data){
+  const plain = x => String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const words = plain(text).split(/[^a-z]+/).filter(w=>w.length>2 && !['les','des','pour','sepa','prlv','vir','inst','carte'].includes(w));
+  if(!words.length) return null;
+  const counts = {};
+  (data.transactions||[]).forEach(t=>{
+    if(t.type !== type || !t.note || NOT_INC_EXP_CATS.has(t.category) || t.category === 'ajustement') return;
+    const n = plain(t.note);
+    if(words.some(w=>n.split(/[^a-z]+/).includes(w))) counts[t.category] = (counts[t.category]||0) + 1;
+  });
+  const best = Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
+  return best && catsForType(type).some(c=>c.id===best) ? best : null;
+}
+function defaultCategory(type){ return type === 'income' ? ((catsForType('income').find(c=>c.id==='autres_i') || catsForType('income')[0] || {}).id) : ((catsForType('expense').find(c=>c.id==='autres_d') || catsForType('expense')[0] || {}).id); }
+function prefillBankImport(imp){
+  const r = imp.result;
+  imp.guessed = imp.guessed || {};
+  // Chaque operation absente recoit une categorie : apprise (meme libelle deja importe), sinon devinee d'apres
+  // les mots du libelle, sinon « Autres ». Une categorie non apprise sera a confirmer apres l'import.
+  (r.missing||[]).forEach(i=>{
+    if(imp.add[i] !== undefined) return;
+    const o = r.ops[i], type = o.amount >= 0 ? 'income' : 'expense';
+    const learned = guessBankCategory(o);
+    imp.add[i] = learned || guessCategoryFromText(cleanBankLabel(o.label), type) || defaultCategory(type);
+    if(!learned) imp.guessed[i] = true;
+  });
+  if(imp.autoRecal === undefined) imp.autoRecal = true;
+  return imp;
 }
 // Applique le releve : montants corriges, operations manquantes ajoutees, liens bankRef poses.
 function applyBankImport(imp){
@@ -2415,7 +2544,7 @@ function applyBankImport(imp){
     r.missing.forEach(i=>{
       const pick = imp.add[i]; if(!pick) return;
       const o = r.ops[i];
-      d.transactions.unshift({ id: uid(), type: o.amount >= 0 ? 'income' : 'expense', amount: Math.abs(o.amount), category: pick, note: cleanBankLabel(o.label), date: o.opDate, accountId: imp.accountId, bankRef: o.ref });
+      d.transactions.unshift({ id: uid(), type: o.amount >= 0 ? 'income' : 'expense', amount: Math.abs(o.amount), category: pick, note: cleanBankLabel(o.label), date: o.opDate, accountId: imp.accountId, bankRef: o.ref, ...((imp.guessed||{})[i] ? { review:true } : {}) });
     });
   });
   // Un import touche tout le mois : la sauvegarde est proposee tout de suite.
@@ -2558,6 +2687,7 @@ function closePanel(key){
   if(key==='tx') setState({ txListOpen:false, txSearchOpen:false, txQuery:'' });
   else if(key==='env') setState({ envListFilter:null, expandedBudgetCat:null });
   else if(key==='day5') setState({ day5Open:false });
+  else if(key==='review') setState({ reviewOpen:false });
   else if(key==='txmore') setState({ txMoreOpen:false });
   else if(key==='trend') setState({ txTrendOpen:false });
   else if(key==='obj'){ ['caPanel','shinePlan','goalsDetail'].forEach(k=>setUiPref(k, false)); rerender(); }
@@ -3712,7 +3842,7 @@ function renderDashboard(){
       const savedLabel = savedThisMonth>=0 ? (stats.isFuture || stats.plannedSaving>0 ? 'Épargne' : 'Épargné') : 'Repris';
       const rows = env.rows.slice().sort((a,b)=>a.label.localeCompare(b.label,'fr'));   // meme ordre que l'onglet Enveloppes
       return `<div class="home-wrap" style="display:flex; flex-direction:column; gap:10px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
-        ${renderExportReminder()}${renderDay5()}${renderPlannedDue()}
+        ${renderExportReminder()}${renderDay5()}${renderToReview()}${renderPlannedDue()}
         ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45; margin:0;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
         <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
           <div class="card home-balance" style="padding:14px 16px; margin:0; min-height:135px; display:flex; flex-direction:column; justify-content:center;">
@@ -4970,7 +5100,10 @@ function renderBankImportModal(){
     <div style="font-size:12.5px; color:var(--paperDim); margin-top:6px;">Les ${r.already} opérations de ce relevé sont déjà rapprochées.</div></div>
     <button class="btn-primary" data-close-x-bankimport="1" style="width:100%; justify-content:center; margin-top:14px;">Fermer</button></div></div>`;
   const txById = id => state.data.transactions.find(t=>t.id===id);
-  const fixes = r.matches.map((m,k)=>({m,k})).filter(({m})=>Math.abs(m.diff) >= 0.005 || m.moveDate);
+  // Rapprochement « au jugé » avec un gros ecart de montant : en tete de liste, marque « à vérifier ».
+  const doubt = m => m.loose && Math.abs(m.diff) >= Math.max(5, 0.25 * Math.abs(r.ops[m.ops[0]].amount));
+  const fixes = r.matches.map((m,k)=>({m,k})).filter(({m})=>Math.abs(m.diff) >= 0.005 || m.moveDate).sort((a,b)=>(doubt(b.m)?1:0)-(doubt(a.m)?1:0));
+  const nDoubt = fixes.filter(({m})=>doubt(m)).length;
   const okCount = r.matches.length - fixes.length;
   const d = s => new Date(s).toLocaleDateString('fr-FR',{day:'numeric', month:'short'});
   const sgn = v => `${v>=0?'+':'−'}${fmt2(Math.abs(v))}`;
@@ -4991,6 +5124,10 @@ function renderBankImportModal(){
   const earlySum = imp.closing ? r.matches.filter(m=>m.early).reduce((a,m)=>{ const t = txById(m.txIds[0]); const c = new Date(imp.closing.date); c.setHours(23,59,59,999);
     return t && new Date(t.date) > c && new Date(ops[m.ops[0]].opDate) <= c ? a + sv(t) : a; }, 0) : 0;
   const rest = gap === null ? null : Math.round((gap + pending - earlySum)*100)/100;
+  imp.rest = rest;
+  const autoFix = imp.autoRecal !== false && rest !== null && Math.abs(rest) >= 0.005 && Math.abs(rest) < 5;
+  const toClassify = r.missing.filter(i=>!imp.add[i]).length;
+  const nGuess = r.missing.filter(i=>imp.add[i] && (imp.guessed||{})[i]).length;
   const sec = (t, n, extra='') => `<div class="row" style="margin:16px 0 6px; font-size:12px; color:var(--paperDim); text-transform:uppercase; letter-spacing:.06em;"><span>${t}</span><span style="text-transform:none; letter-spacing:0;">${n}${extra}</span></div>`;
   const catOpts = (type, sel) => catsForType(type).map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${escapeHtml(c.label)}</option>`).join('');
   return `<div class="modal-overlay" data-close-bankimport="1"><div class="modal-sheet bank-import" onclick="event.stopPropagation()">${head}
@@ -5000,11 +5137,17 @@ function renderBankImportModal(){
       ${caTile('À corriger', String(fixes.length), fixes.length ? 'var(--gold)' : 'var(--paperDim)')}
       ${caTile('Manquantes', String(r.missing.length), r.missing.length ? 'var(--coral)' : 'var(--paperDim)')}
     </div>
+    <div style="margin-top:12px; padding:12px 14px; border-radius:14px; background:color-mix(in srgb, ${toClassify ? 'var(--gold)' : 'var(--sage)'} 14%, var(--surfaceHi)); font-size:12.5px; line-height:1.5;">
+      ${toClassify ? `<b style="color:var(--gold);">${toClassify} opération${toClassify>1?'s':''} à classer</b> plus bas (libellé jamais vu), le reste est prêt.`
+        : nDoubt ? `<b style="color:var(--gold);">Prêt, ${nDoubt} correction${nDoubt>1?'s':''} à vérifier</b> (marquée${nDoubt>1?'s':''} plus bas : montant très différent de ta saisie). Le reste se fait en un geste.`
+        : `<b style="color:var(--sage);">${icon('check',13)} Tout est prêt.</b> Corrections, ajouts${autoFix ? ' et recalage' : ''} se font en un geste${nGuess ? ` ; ${nGuess} catégorie${nGuess>1?'s':''} proposée${nGuess>1?'s':''}, à confirmer ensuite depuis l'accueil` : ''}. Tu peux décocher ce qui ne te va pas plus bas.`}
+      <button class="btn-primary" data-apply-bankimport="1" style="width:100%; justify-content:center; margin-top:10px;">${toClassify ? 'Valider le reste' : 'Tout valider'}</button>
+    </div>
     ${fixes.length ? sec('À corriger', fixes.length, ' · montant ou date') + fixes.map(({m,k})=>{
       const t = txById(m.txIds[0]); const label = m.txIds.length>1 ? `${m.txIds.length} saisies` : escapeHtml(t ? (t.note || catInfo(t.category).label) : '');
       return `<label style="display:flex; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); font-size:13px;">
         <input type="checkbox" data-bankfix="${k}" ${imp.fix[k]!==false?'checked':''} style="width:18px; height:18px; accent-color:var(--gold);">
-        <span style="flex:1; min-width:0;"><span style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${label}</span><span style="font-size:11px; color:var(--paperDim);">${d(ops[m.ops[0]].opDate)} · banque ${fmt2(Math.abs(m.ops.reduce((a,i)=>a+ops[i].amount,0)))}</span></span>
+        <span style="flex:1; min-width:0;"><span style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${doubt(m) ? `<span style="color:var(--gold); font-size:11px; font-weight:700; margin-right:5px;">À VÉRIFIER</span>` : ''}${label}</span><span style="font-size:11px; color:var(--paperDim);">${d(ops[m.ops[0]].opDate)} · banque ${fmt2(Math.abs(m.ops.reduce((a,i)=>a+ops[i].amount,0)))}</span></span>
         <span class="mono" style="color:var(--gold); font-weight:700; text-align:right;">${Math.abs(m.diff) >= 0.005 ? sgn(m.diff) : ''}${m.moveDate ? `<span style="display:block; font-family:inherit; font-size:11px; font-weight:500;">date → ${d(m.moveDate)}</span>` : ''}</span></label>`;
     }).join('') : ''}
     ${r.missing.length ? sec('Absentes de l\'appli', r.missing.length, ' · coche pour ajouter') + r.missing.map(i=>{
@@ -5012,7 +5155,7 @@ function renderBankImportModal(){
       return `<div style="padding:8px 0; border-top:1px solid var(--line);">
         <label style="display:flex; gap:10px; align-items:center; font-size:13px;">
           <input type="checkbox" data-bankadd="${i}" ${on?'checked':''} style="width:18px; height:18px; accent-color:var(--gold);">
-          <span style="flex:1; min-width:0;"><span style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cleanBankLabel(o.label))}</span><span style="font-size:11px; color:var(--paperDim);">${d(o.opDate)}</span></span>
+          <span style="flex:1; min-width:0;"><span style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(cleanBankLabel(o.label))}</span><span style="font-size:11px; color:var(--paperDim);">${d(o.opDate)}</span>${on && (imp.guessed||{})[i] ? ' · <span style="color:var(--gold);">catégorie proposée</span>' : ''}</span>
           <span class="mono" style="color:${o.amount>=0?'var(--sage)':'var(--paper)'}; font-weight:700;">${sgn(o.amount)}</span></label>
         ${on ? `<select data-bankcat="${i}" class="field-input" style="margin:8px 0 0 28px; width:calc(100% - 28px); padding:8px 10px; font-size:12.5px;">${catOpts(type, imp.add[i])}</select>` : ''}
       </div>`;
@@ -5027,7 +5170,7 @@ function renderBankImportModal(){
       <div class="row" style="margin:4px 0 0;"><span>Écart</span><span class="mono" style="font-weight:700; color:${Math.abs(gap)<1?'var(--sage)':'var(--gold)'};">${Math.abs(gap)<0.005 ? '0 €' : sgn(gap)}</span></div>
       ${Math.abs(earlySum) >= 0.005 ? `<div class="row" style="margin:0;"><span style="color:var(--paperDim);">dont versé en avance (mois suivant)</span><span class="mono">${sgn(earlySum)}</span></div>` : ''}
       ${Math.abs(pending) >= 0.005 || Math.abs(earlySum) >= 0.005 ? `${Math.abs(pending) >= 0.005 ? `<div class="row" style="margin:0;"><span style="color:var(--paperDim);">dont pas encore débité</span><span class="mono">${sgn(-pending)}</span></div>` : ''}
-      <div class="row" style="margin:2px 0 0;"><span>Écart restant</span><span class="mono" style="font-weight:700; color:${Math.abs(rest)<5?'var(--sage)':'var(--gold)'};">${Math.abs(rest)<0.005 ? '0 €' : sgn(rest)}</span></div>` : ''}
+      <div class="row" style="margin:2px 0 0;"><span>Écart restant</span><span class="mono" style="font-weight:700; color:${Math.abs(rest)<5?'var(--sage)':'var(--gold)'};">${Math.abs(rest)<0.005 ? '0 €' : sgn(rest)}</span></div>${autoFix ? `<div style="font-size:11.5px; color:var(--paperDim); margin-top:4px;">Recalé automatiquement en validant (petits arrondis).</div>` : ''}` : ''}
       ${Math.abs(pending) < 0.005 && Math.abs(earlySum) < 0.005 && Math.abs(gap) >= 1 ? `<div style="font-size:11.5px; color:var(--paperDim); margin-top:4px;">Regarde les opérations « dans l'appli, pas à la banque » ci-dessus.</div>` : ''}
     </div>` : ''}
     <button class="btn-primary" data-apply-bankimport="1" style="width:100%; justify-content:center; margin-top:16px;">Appliquer</button>
@@ -5311,6 +5454,7 @@ function renderAddTxModal(){
         ${advOpen ? `
           <label class="field-label">Note (facultatif)</label>
           <input id="txNote" class="field-input" placeholder="Ex : courses de la semaine" value="${escapeHtml(txFormState.note || '')}">
+          <div id="txCatHint" style="font-size:11.5px; color:var(--gold); margin:-8px 0 10px; min-height:0;">${txFormState.catHint && !txFormState.catTouched && txFormState.category===txFormState.catHint ? `Catégorie proposée : ${escapeHtml(catInfo(txFormState.catHint).label)}` : ''}</div>
           ${(state.data.accounts||[]).length>1 ? `
             <label class="field-label">Compte</label>
             <div class="cat-grid">
@@ -5835,11 +5979,11 @@ function bindEvents(){
       return;
     }
     const wasGoal = /^epargne(_retour)?$/.test(txFormState.category||'');
-    txFormState.category = txCategorySelect.value;
+    txFormState.category = txCategorySelect.value; txFormState.catTouched = true;
     // Epargne / retrait d'epargne : on affiche (ou on retire) le choix de l'objectif.
     if(wasGoal || /^epargne(_retour)?$/.test(txFormState.category)) rerender();
   });
-  app.querySelectorAll('[data-tx-cat-quick]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.category = el.dataset.txCatQuick; rerender(); }));
+  app.querySelectorAll('[data-tx-cat-quick]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.category = el.dataset.txCatQuick; txFormState.catTouched = true; rerender(); }));
   app.querySelectorAll('[data-tx-refund]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.refundEnv = el.dataset.txRefund || ''; rerender(); }));
   app.querySelectorAll('[data-tx-goal]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.goalId = el.dataset.txGoal || null; rerender(); }));
   app.querySelectorAll('[data-tx-account]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.accountId = el.dataset.txAccount; rerender(); }));
@@ -5850,7 +5994,22 @@ function bindEvents(){
   if(txDateInput) txDateInput.addEventListener('input', ()=>{ txFormState.date = txDateInput.value; });
   app.querySelectorAll('[data-tx-date-quick]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.date = el.dataset.txDateQuick; rerender(); }));
   const txNoteInput = app.querySelector('#txNote');
-  if(txNoteInput) txNoteInput.addEventListener('input', ()=>{ txFormState.note = txNoteInput.value; });
+  if(txNoteInput) txNoteInput.addEventListener('input', ()=>{
+    txFormState.note = txNoteInput.value;
+    // Nouvelle operation, categorie pas encore choisie : on propose celle des operations deja notees pareil
+    // (« Carrefour » → Alimentation). Choisir une categorie a la main arrete les propositions.
+    if(txFormState.editingId || txFormState.catTouched || txFormState.previewException) return;
+    const g = guessCategoryFromText(txNoteInput.value, txFormState.type);
+    const hint = document.getElementById('txCatHint');
+    if(g && g !== txFormState.category){
+      // On redessine (puces de categorie a jour) en gardant le curseur dans la note.
+      txFormState.category = g; txFormState.catHint = g;
+      const pos = txNoteInput.selectionStart; rerender();
+      const n = document.getElementById('txNote'); if(n){ n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} }
+      return;
+    }
+    if(!g){ txFormState.catHint = null; if(hint) hint.textContent = ''; }
+  });
   app.querySelectorAll('[data-toggle-recurring]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.recurring = !txFormState.recurring; rerender(); }));
   app.querySelectorAll('[data-freq]').forEach(el=>el.addEventListener('click', ()=>{ txFormState.frequency = el.dataset.freq; rerender(); }));
 
@@ -5895,7 +6054,7 @@ function bindEvents(){
               g.current = Math.max(0, g.current + delta);
             }
           }
-          t.type=txFormState.type; t.amount=amount; t.category=txFormState.category; t.note=note; t.date=isoDate; t.photo=photo; t.accountId=accountId; if(t.type==='income' && txFormState.refundEnv) t.refundEnv = txFormState.refundEnv; else delete t.refundEnv;
+          t.type=txFormState.type; t.amount=amount; t.category=txFormState.category; t.note=note; t.date=isoDate; t.photo=photo; t.accountId=accountId; delete t.review; if(t.type==='income' && txFormState.refundEnv) t.refundEnv = txFormState.refundEnv; else delete t.refundEnv;
           if(txFormState.recurring && !t.recurringId){
             const newRuleId = uid();
             d.recurring.push({ id:newRuleId, type:txFormState.type, amount, category:txFormState.category, note, frequency:txFormState.frequency, accountId, nextDate: addPeriod(isoDate, txFormState.frequency).toISOString(), anchorDay: new Date(isoDate).getUTCDate() });
@@ -6158,6 +6317,10 @@ function bindEvents(){
     if(step === 'update' && !((state.data.caTracker.day5||{})[key]||{}).update){ const g = dataGaps().ca; if(g.length){ showToast(`D'abord : ${g.join(' et ')} (bouton « CA et Shine »)`); return; } }
     mutateData(d=>{ const cur = d.caTracker.day5[key] || {}; d.caTracker.day5 = { ...d.caTracker.day5, [key]: { ...cur, [step]: !cur[step] } }; });
   }));
+  app.querySelectorAll('[data-review-open]').forEach(el=>el.addEventListener('click', ()=>setState({ reviewOpen:true })));
+  const setReview = (id, cat) => mutateData(d=>{ const t = d.transactions.find(t=>t.id===id); if(t){ if(cat) t.category = cat; delete t.review; } });
+  app.querySelectorAll('[data-review-cat]').forEach(el=>el.addEventListener('click', ()=>setReview(el.dataset.reviewCat, el.dataset.cat)));
+  app.querySelectorAll('[data-review-other]').forEach(el=>el.addEventListener('change', ()=>{ if(el.value) setReview(el.dataset.reviewOther, el.value); }));
   app.querySelectorAll('[data-day5-open]').forEach(el=>el.addEventListener('click', ()=>setState({ day5Open:true })));
   app.querySelectorAll('[data-day5-goca]').forEach(el=>el.addEventListener('click', ()=>{
     const now = new Date(); const pm = (now.getMonth() + 11) % 12, py = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
@@ -6611,7 +6774,7 @@ function bindEvents(){
     const parsed = parseLclCsv(text);
     if(!parsed){ state.bankImport.error = "Ce fichier ne ressemble pas à un relevé LCL (CSV)."; rerender(); return; }
     const result = reconcileBank(parsed, state.bankImport.accountId);
-    setState({ bankImport:{ ...state.bankImport, result, closing: parsed.closing, error:null, fix:{}, add:{} } });
+    setState({ bankImport: prefillBankImport({ ...state.bankImport, result, closing: parsed.closing, error:null, fix:{}, add:{} }) });
   });
   app.querySelectorAll('[data-bankfix]').forEach(el=>el.addEventListener('change', ()=>{ state.bankImport.fix[el.dataset.bankfix] = el.checked; const y = document.querySelector('.bank-import')?.scrollTop; rerender(); const m = document.querySelector('.bank-import'); if(m && y!=null) m.scrollTop = y; }));
   app.querySelectorAll('[data-bankadd]').forEach(el=>el.addEventListener('change', ()=>{
@@ -6619,14 +6782,18 @@ function bindEvents(){
     state.bankImport.add[i] = el.checked ? (o.amount >= 0 ? ((catsForType('income').find(c=>c.id==='autres_i') || catsForType('income')[0] || {}).id) : ((catsForType('expense').find(c=>c.id==='autres_d') || catsForType('expense')[0] || {}).id)) : null;
     const y = document.querySelector('.bank-import')?.scrollTop; rerender(); const m = document.querySelector('.bank-import'); if(m && y!=null) m.scrollTop = y;
   }));
-  app.querySelectorAll('[data-bankcat]').forEach(el=>el.addEventListener('change', ()=>{ state.bankImport.add[el.dataset.bankcat] = el.value; }));
+  app.querySelectorAll('[data-bankcat]').forEach(el=>el.addEventListener('change', ()=>{ state.bankImport.add[el.dataset.bankcat] = el.value; if(state.bankImport.guessed) delete state.bankImport.guessed[el.dataset.bankcat]; }));
   app.querySelectorAll('[data-apply-bankimport]').forEach(el=>el.addEventListener('click', ()=>{
     const imp = state.bankImport; const r = imp.result;
     const nFix = r.matches.filter((m,k)=>(Math.abs(m.diff) >= 0.005 || m.moveDate) && imp.fix[k] !== false).length;
     const nAdd = r.missing.filter(i=>imp.add[i]).length;
+    const rest = imp.rest;   // lu avant d'appliquer : le rendu suivant le recalculerait sur les donnees deja corrigees
     applyBankImport(imp);
-    setState({ bankImport:null });
-    showToast(`Relevé importé · ${nFix} corrigée${nFix>1?'s':''}, ${nAdd} ajoutée${nAdd>1?'s':''}`);
+    const recal = imp.autoRecal !== false && rest !== null && rest !== undefined && Math.abs(rest) >= 0.005 && Math.abs(rest) < 5 && imp.closing;
+    if(recal) mutateData(d=>{ d.transactions.unshift({ id:uid(), type: rest>0?'income':'expense', amount: Math.abs(rest), category:'ajustement', note:'Ajustement de solde (banque)', date: imp.closing.date, accountId: imp.accountId }); });
+    // Un import touche tout le mois : la sauvegarde du mois est proposee dans la foulee.
+    setState({ bankImport:null, backupModalOpen:true });
+    showToast(`Relevé importé · ${nFix} corrigée${nFix>1?'s':''}, ${nAdd} ajoutée${nAdd>1?'s':''}${recal ? ', solde recalé' : ''}`);
   }));
   app.querySelectorAll('[data-confirm-recal]').forEach(el=>el.addEventListener('click', ()=>{
     const accs = (state.data.accounts||[]).length ? state.data.accounts : [{id:'main'}];

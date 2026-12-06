@@ -235,6 +235,8 @@ test('T9 Import du relevé LCL : montants arrondis corrigés, saisies groupées 
     assert.deepEqual(r.vinCad, [88.42, 50]);                                         // l'écart va sur la plus grosse saisie
     assert.deepEqual(r.added, [['Assurance Moyen De Paiement', 4.2, 'autres_d']]);
     assert.equal(r.bal, 243.2);                                                     // = solde de clôture du relevé
+    assert.equal(await page.evaluate(() => state.backupModalOpen), true);            // la sauvegarde du mois est proposée tout de suite
+    await page.evaluate(() => setState({ backupModalOpen:false }));
     // Ré-import : tout est déjà là
     await page.click('[data-toggle-txmore]'); await page.click('[data-open-bankimport]');
     await page.setInputFiles('#bankImportFile', file);
@@ -326,5 +328,120 @@ test('T11 Import du relevé de décembre le 1er janvier : salaire de janvier ver
     const d = await page.evaluate(() => state.data.transactions.find(t=>t.id==='jul').date);
     assert.equal(new Date(d).getFullYear(), 2027);
     assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
+
+test('T12 Import en un geste : récurrences en morceaux, restes en tête-à-tête, catégorie apprise, recalage des centimes', async () => {
+  const csv = [
+    '31/10/2026;1000,00;;00594 691922P',
+    '01/11/2026;20;Virement;;;VIR.PERMANENT BOEGLIN;;',
+    '08/11/2026;20;Virement;;;VIR.PERMANENT BOEGLIN;;',
+    '19/11/2026;-4,2;;;ASSURANCE MOYEN DE PAIEMENT;;;',
+    '25/11/2026;-12,2;Virement;;COTISATION MENSUELLE CARTE 4865;;;',
+    '30/11/2026;-18,38;Carte;;TOTAL OPTION SYSTEM\' EPARGNE;;0;Divers',
+    '20/11/2026;-30,6;Carte;;CB  Obypay ffc8817f- 18/11/26;;0;Divers',
+    '30/11/2026;974,62;;00594 691922P',
+  ].join('\n');
+  const app = await openApp({ now:'2026-12-01T09:00:00+01:00', data: baseData({ transactions:[
+    { id:'start', type:'income', amount:1022, category:'ajustement', note:'', accountId:'main', date:D('2026-10-31') },
+    { id:'tel', type:'income', amount:40, category:'autres_i', note:'Remboursement tels', accountId:'main', date:D('2026-11-03'), recurringId:'r1' },
+    { id:'visa', type:'expense', amount:17, category:'autres_d', note:'Carte Visa & assurance', accountId:'main', date:D('2026-11-22'), recurringId:'r2' },
+    { id:'arr', type:'expense', amount:15, category:'epargne', note:'Arrondis', accountId:'main', date:D('2026-11-30'), recurringId:'r3' },
+    // un resto deja importe le mois dernier sous le meme libelle bancaire : la categorie est apprise
+    { id:'old', type:'expense', amount:22, category:'alimentation', note:'Resto', accountId:'main', date:D('2026-10-12'), bankRef:'14/10/2026|-22|CB  Obypay aa11bb22- 12/10/26' },
+  ] }) });
+  const { page, errors } = app;
+  try{
+    const r = await page.evaluate((csv) => {
+      const parsed = parseLclCsv(csv); const imp = prefillBankImport({ accountId:'main', result: reconcileBank(parsed, 'main'), closing: parsed.closing, fix:{}, add:{} });
+      setState({ bankImport: imp });
+      return { m: imp.result.matches.map(m=>[m.txIds.join('+'), m.ops.length, m.diff, !!m.loose]), missing: imp.result.missing.length, add: Object.values(imp.add), txt: document.querySelector('.bank-import').innerText };
+    }, csv);
+    assert.deepEqual(r.m.find(x=>x[0]==='tel'), ['tel', 2, 0, false]);
+    assert.deepEqual(r.m.find(x=>x[0]==='visa'), ['visa', 2, 0.6, false]);
+    assert.deepEqual(r.m.find(x=>x[0]==='arr'), ['arr', 1, -3.38, true]);
+    assert.equal(r.missing, 1); assert.deepEqual(r.add, ['alimentation']);
+    assert.match(r.txt, /Tout est prêt/);
+    await page.click('.bank-import [data-apply-bankimport]');
+    const after = await page.evaluate(() => ({ bal: Math.round(appBalanceAt('2026-11-30T00:00:00.000Z','main')*100)/100, adj: state.data.transactions.filter(t=>t.category==='ajustement' && t.id!=='start').length, arr: state.data.transactions.find(t=>t.id==='arr').amount }));
+    assert.equal(after.arr, 18.38);
+    assert.equal(after.bal, 974.62);
+    assert.equal(after.adj, 0);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
+
+test('T13 Import : un petit écart restant (< 5 €) est recalé automatiquement à la date de clôture, un gros non', async () => {
+  for(const [closing, expectAdj] of [['951,23', [1.23]], ['970,00', []]]){
+    const csv = ['31/10/2026;1000,00;;00594 691922P', '10/11/2026;-50;Carte;;CB  LIDL 08/11/26;;0;Divers', `30/11/2026;${closing};;00594 691922P`].join('\n');
+    const app = await openApp({ now:'2026-12-01T09:00:00+01:00', data: baseData({ transactions:[
+      { id:'start', type:'income', amount:1000, category:'ajustement', note:'', accountId:'main', date:D('2026-10-31') },
+      { id:'lidl', type:'expense', amount:50, category:'alimentation', note:'Lidl', accountId:'main', date:D('2026-11-08') } ] }) });
+    try{
+      await app.page.evaluate((csv) => { const p = parseLclCsv(csv); setState({ bankImport: prefillBankImport({ accountId:'main', result: reconcileBank(p,'main'), closing: p.closing, fix:{}, add:{} }) }); }, csv);
+      await app.page.click('.bank-import [data-apply-bankimport]');
+      const adj = await app.page.evaluate(() => state.data.transactions.filter(t=>t.category==='ajustement' && t.id!=='start').map(t=>(t.type==='income'?1:-1)*t.amount));
+      assert.deepEqual(adj, expectAdj);
+      assert.deepEqual(app.errors, []);
+    } finally { await app.close(); }
+  }
+});
+
+test('T14 Import : un montant rond à 4 jours (virement 25 € à une fille) ne vole pas une saisie sans rapport ; 52,40 € chez le docteur = 25 + 29 saisis', async () => {
+  const csv = ['31/10/2026;1000,00;;00594 691922P', '27/11/2026;-52,4;Carte;;CB  DR ANCER BAHDJA  26/11/26;;0;Divers', '30/11/2026;-25;Virement;;VIR INST Wero CLOE B;;;', '30/11/2026;922,6;;00594 691922P'].join('\n');
+  const app = await openApp({ now:'2026-12-01T09:00:00+01:00', data: baseData({ transactions:[
+    { id:'start', type:'income', amount:1000, category:'ajustement', note:'', accountId:'main', date:D('2026-10-31') },
+    { id:'m1', type:'expense', amount:25, category:'autres_d', note:'Médoc Sunny', accountId:'main', date:D('2026-11-26') },
+    { id:'m2', type:'expense', amount:29, category:'autres_d', note:'Médoc Sunny', accountId:'main', date:D('2026-11-26') } ] }) });
+  try{
+    const r = await app.page.evaluate((csv) => { const res = reconcileBank(parseLclCsv(csv), 'main'); return { m: res.matches.map(m=>[m.txIds.sort().join('+'), m.diff]), missing: res.missing.map(i=>res.ops[i].amount) }; }, csv);
+    assert.deepEqual(r.m, [['m1+m2', 1.6]]);
+    assert.deepEqual(r.missing, [-25]);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
+
+test('T15 Catégories proposées : à l’import (libellé jamais vu), confirmées d’un geste depuis l’accueil ; à la saisie d’après la note', async () => {
+  const csv = ['31/10/2026;1000,00;;00594 691922P', '30/11/2026;-25;Virement;;VIR INST Wero CLOE B;;;', '30/11/2026;975,00;;00594 691922P'].join('\n');
+  const app = await openApp({ now:'2026-12-01T09:00:00+01:00', data: baseData({ transactions:[
+    { id:'start', type:'income', amount:1000, category:'ajustement', note:'', accountId:'main', date:D('2026-10-31') },
+    { id:'n1', type:'expense', amount:100, category:'loisirs', note:'Noël Cloé', accountId:'main', date:D('2026-09-21'), bankRef:'21/09/2026|-100|VIR INST Wero PAUL F' },
+    { id:'p1', type:'expense', amount:20, category:'autres_d', note:'Pharmacie', accountId:'main', date:D('2026-10-20') } ] }) });
+  const { page, errors } = app;
+  try{
+    await page.evaluate((csv) => { const p = parseLclCsv(csv); setState({ bankImport: prefillBankImport({ accountId:'main', result: reconcileBank(p,'main'), closing: p.closing, fix:{}, add:{} }) }); }, csv);
+    assert.match(await page.textContent('.bank-import'), /catégorie proposée/);
+    await page.click('.bank-import [data-apply-bankimport]');
+    await page.evaluate(() => setState({ backupModalOpen:false }));
+    const t = await page.evaluate(() => state.data.transactions.find(t=>t.note==='Wero Cloe B'));
+    assert.equal(t.category, 'loisirs'); assert.equal(t.review, true);          // « Cloé » → la catégorie de « Noël Cloé »
+    assert.match(await page.textContent('[data-review-open]'), /Catégories à confirmer\s*1 opération importée/);
+    await page.click('[data-review-open]');
+    await page.click(`[data-review-cat="${t.id}"][data-cat="autres_d"]`);
+    const after = await page.evaluate((id) => state.data.transactions.find(t=>t.id===id), t.id);
+    assert.equal(after.category, 'autres_d'); assert.equal(after.review, undefined);
+    assert.equal(await page.$('[data-review-open]'), null);
+    // saisie : la note propose la catégorie tant qu'on n'en a pas choisi une
+    await page.evaluate(() => { txFormState = { type:'expense', category:EXPENSE_CATS[0].id, date:localYMD(new Date()), recurring:false, frequency:'monthly', note:'', amount:'', editingId:null, photo:null, accountId:'main' }; state.txAdvancedOpen = true; setState({ modal:'addTx' }); });
+    if(!(await page.$('#txNote'))) await page.click('[data-toggle-tx-advanced]');
+    await page.type('#txNote', 'Pharmacie');
+    assert.equal(await page.evaluate(() => txFormState.category), 'autres_d');
+    assert.match(await page.textContent('#txCatHint'), /Catégorie proposée : Autres/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'txNote');
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
+
+test('T16 Import : un ancien groupe qui ne colle plus libère la saisie en trop ; pain 3 € + 1 € = 3,80 € plutôt que 3 € seul ; pas de mélange épargne + courses', async () => {
+  const csv = ['30/11/2026;1000,00;;00594 691922P', '01/12/2026;-3,8;Carte;;CB  MAISON SAUNIER   30/11/26;;0;Divers', '01/12/2026;996,2;;00594 691922P'].join('\n');
+  const app = await openApp({ now:'2026-12-06T09:00:00+01:00', data: baseData({ transactions:[
+    { id:'start', type:'income', amount:1021.38, category:'ajustement', note:'', accountId:'main', date:D('2026-11-01') },
+    { id:'p3', type:'expense', amount:3, category:'alimentation', note:'Pain', accountId:'main', date:D('2026-11-30'), bankRef:"30/11/2026|-18.38|TOTAL OPTION SYSTEM' EPARGNE#0" },
+    { id:'p1', type:'expense', amount:1, category:'alimentation', note:'Pain', accountId:'main', date:D('2026-11-30') },
+    { id:'arr', type:'expense', amount:18.38, category:'epargne', note:'Arrondis', accountId:'main', date:D('2026-11-30'), bankRef:"30/11/2026|-18.38|TOTAL OPTION SYSTEM' EPARGNE#1" } ] }) });
+  try{
+    const r = await app.page.evaluate((csv) => { const res = reconcileBank(parseLclCsv(csv), 'main'); return res.matches.map(m=>[m.txIds.sort().join('+'), m.diff]); }, csv);
+    assert.deepEqual(r, [['p1+p3', 0.2]]);
+    assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
