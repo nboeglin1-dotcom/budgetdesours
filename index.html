@@ -63,6 +63,13 @@
   /* iOS 26 « Liquid Glass » : dans l'app installée, iOS floute une bande d'environ 40 pt sous la barre d'état,
      quels que soient les réglages de la page. On réserve 44 px unis en haut (bande fixe opaque + marge de l'en-tête)
      pour qu'aucun texte ni bouton ne tombe dans la zone floutée. 0 dans Safari et sur ordinateur. */
+  html{-webkit-text-size-adjust:100%; text-size-adjust:100%;}
+  /* Téléphone à l'horizontale : l'appli est faite pour la verticale (pages fixes) ; on le dit au lieu d'afficher une page écrasée. */
+  .landscape-note{display:none;}
+  @media (orientation: landscape) and (max-height: 520px){
+    .landscape-note{display:flex; position:fixed; inset:0; z-index:200; background:var(--bg); color:var(--paper); flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; padding:24px; font-size:15px;}
+    .landscape-note span{color:var(--paperDim); font-size:13px;}
+  }
   :root{ --top-clear:0px; }
   @supports (-webkit-touch-callout:none){
     @media (display-mode: standalone) and (orientation: portrait){ :root{ --top-clear:44px; } }
@@ -370,6 +377,7 @@
 <body>
 <div class="statusbar-backdrop" aria-hidden="true"></div>
 <div id="app"></div>
+<div class="landscape-note" aria-live="polite">Tourne ton téléphone à la verticale<span>Solde des Ours s’utilise en portrait</span></div>
 <script>
 window.addEventListener('error', function(e){
   try{
@@ -7042,6 +7050,18 @@ function animateBalance(el, target){
   window.visualViewport.addEventListener('resize', ()=>{ clearTimeout(window.__fitT); window.__fitT = setTimeout(fitDashboard, 120); });
   window.visualViewport.addEventListener('scroll', setVVH);
   setVVH();
+  // Rotation (iPhone) : la barre d'état, les marges de sécurité et la zone visible se mettent à jour en
+  // plusieurs temps ; on remesure plusieurs fois pour ne pas garder des hauteurs prises à l'horizontale.
+  const refit = ()=>{
+    [80, 350, 800].forEach(ms => setTimeout(()=>{
+      setVVH();
+      if(!document.querySelector('.modal-overlay')) window.scrollTo(0, 0);
+      document.querySelectorAll('#app .home-wrap, #app .env-page').forEach(w=>{ if(w.dataset.h0 !== undefined){ w.style.height = w.dataset.h0; w.style.minHeight = ''; } });
+      fitDashboard();
+    }, ms));
+  };
+  window.addEventListener('orientationchange', refit);
+  if(screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', refit);
   // Page fixe : on empeche de faire glisser la page elle-meme (rebond iOS), sauf dans une zone qui defile.
   document.addEventListener('touchmove', (e)=>{
     let el = e.target;
