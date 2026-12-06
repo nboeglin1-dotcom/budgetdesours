@@ -492,22 +492,25 @@ test('B22 Transactions : un remboursement rattaché diminue les dépenses (pas u
   } finally { await app.close(); }
 });
 
-test('B24 Défi du mois : proposé d’après le mois précédent, suivi, choisi par le principal, réussi à la fin du mois', async () => {
+test('B24 Défi du mois : carte chez Julie seulement, choisi par Nicolas depuis « Régler », réussi à la fin du mois', async () => {
   const app = await openApp({ now:'2026-12-06T12:00:00+01:00', data: baseData({ budgets:{ autres_d:150, loisirs:100 }, lastRolloverCheck:'2026-11',
     transactions:[ tx({ amount:177, category:'autres_d', date:D('2026-11-10') }), tx({ amount:40, category:'loisirs', date:D('2026-11-12') }), tx({ amount:30, category:'autres_d', date:D('2026-12-02') }) ] }) });
   const { page, errors } = app;
   try{
     await page.evaluate(() => setState({ tab:'budgets', monthlyRecapOpen:false, modal:null }));
-    assert.match(await page.textContent('.challenge-card'), /Défi · Autres sous 150\s€[\s\S]*30\s€ dépensés, encore 120\s€/);
-    assert.doesNotMatch(await page.textContent('.challenge-card'), /d'affilée/);   // la serie part de decembre 2026
+    assert.equal(await page.$('.challenge-card'), null);                    // pas de carte chez Nicolas
+    await page.click('[data-envlist="all"]');
+    assert.match(await page.textContent('[data-challenge-open]'), /Défi de Julie · décembre\s*Autres sous 150\s€\s*Changer/);
     await page.click('[data-challenge-open]');
     assert.match(await page.textContent('.panel-challenge'), /Autres a débordé de 27\s€ le mois dernier/);
     await page.click('[data-challenge-pick*="loisirs"]');
     assert.deepEqual(await page.evaluate(() => state.data.challenges['2026-12']), { kind:'cap', cat:'loisirs', limit:90 });
-    assert.match(await page.textContent('.challenge-card'), /Loisirs sous 90\s€/);
+    // chez Julie (version simple) : la carte, qui suit le defi choisi
+    await page.evaluate(() => { localStorage.setItem('solde-simple','1'); closePanel('env'); rerender(); });
+    assert.match(await page.textContent('.challenge-card'), /Défi · Loisirs sous 90\s€/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
-  const app2 = await openApp({ now:'2027-01-02T10:00:00+01:00', data: baseData({ budgets:{ autres_d:150 }, lastRolloverCheck:'2026-12', challenges:{ '2026-12':{ kind:'cap', cat:'autres_d', limit:150 } },
+  const app2 = await openApp({ now:'2027-01-02T10:00:00+01:00', storage:{ 'solde-simple':'1' }, data: baseData({ budgets:{ autres_d:150 }, lastRolloverCheck:'2026-12', challenges:{ '2026-12':{ kind:'cap', cat:'autres_d', limit:150 } },
     transactions:[ tx({ amount:30, category:'autres_d', date:D('2026-12-02') }) ] }) });
   try{
     await app2.page.evaluate(() => setState({ tab:'budgets', viewY:2026, viewM:11 }));

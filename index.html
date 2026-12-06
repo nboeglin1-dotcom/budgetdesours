@@ -2098,6 +2098,7 @@ function challengeStreak(){
   return n;
 }
 function renderChallengeCard(){
+  if(!isSimple()) return '';   // la carte est pour Julie ; Nicolas choisit le defi depuis « Régler »
   const y = state.viewY, m = state.viewM;
   if(!envelopeStatus(y, m).rows.some(r=>r.limit > 0)) return '';
   const c = currentChallenge(y, m);
@@ -2124,12 +2125,12 @@ function renderChallengePanel(){
   const same = (a, b) => a && b && a.kind === b.kind && (a.kind === 'green' || (a.cat === b.cat && a.limit === b.limit));
   const streak = challengeStreak();
   setPanel('challenge', `Défi de ${MONTHS[m].toLowerCase()}`, '', `
-    <div style="font-size:13px; color:var(--paperDim); line-height:1.5; margin:-2px 0 12px;">Un petit défi par mois, pour vous deux. L'ours le suit avec vous et fait la fête à la fin du mois si c'est tenu.${streak ? ` Série en cours : <b style="color:var(--gold);">${streak} défi${streak>1?'s':''} réussi${streak>1?'s':''}</b>.` : ''}</div>
+    <div style="font-size:13px; color:var(--paperDim); line-height:1.5; margin:-2px 0 12px;">${canEdit ? `Le défi que Julie voit dans son onglet Enveloppes. L'ours le suit avec elle et fait la fête à la fin du mois si c'est tenu.` : `Un petit défi par mois. L'ours le suit avec toi et fait la fête à la fin du mois si c'est tenu.`}${streak ? ` Série en cours : <b style="color:var(--gold);">${streak} défi${streak>1?'s':''} réussi${streak>1?'s':''}</b>.` : ''}</div>
     ${opts.map(o=>`<button ${canEdit ? `data-challenge-pick="${escapeHtml(JSON.stringify({ kind:o.kind, cat:o.cat, limit:o.limit }))}"` : 'disabled'} class="tx-opt${same(o, cur) ? ' on' : ''}" style="width:100%; margin-bottom:8px; min-height:52px;">
       <span class="tx-opt-ic">${icon(o.kind === 'green' ? 'check' : 'tag', 15)}</span>
       <span class="tx-opt-txt"><b>${escapeHtml(challengeLabel(o))}</b><span>${escapeHtml(o.why || '')}</span></span>
     </button>`).join('')}
-    ${canEdit ? `<button data-challenge-pick="${escapeHtml('{"kind":"none"}')}" class="btn-ghost" style="width:100%; justify-content:center; margin-top:4px;">Pas de défi ce mois-ci</button>` : `<div style="font-size:12px; color:var(--paperDim); text-align:center; margin-top:4px;">Le défi se choisit sur le téléphone de Nicolas.</div>`}
+    ${canEdit ? `<button data-challenge-pick="${escapeHtml('{"kind":"none"}')}" class="btn-ghost" style="width:100%; justify-content:center; margin-top:4px;">Pas de défi ce mois-ci</button>` : `<div style="font-size:12px; color:var(--paperDim); text-align:center; margin-top:4px;">Le défi est choisi par Nicolas.</div>`}
   `);
   return '';
 }
@@ -4511,7 +4512,9 @@ function renderBudgets(){
         <button class="btn-primary env-new-btn" data-open-newcat-standalone="1" style="flex:1; justify-content:center;">${icon('plus',14)} Nouvelle enveloppe</button>
         <button class="btn-ghost env-cats-btn" data-open-managecat="1" style="display:inline-flex; align-items:center; gap:6px; justify-content:center; font-size:13.5px; font-weight:600; padding:0 14px;">${icon('tag',14)} Catégories</button>
         ${hiddenCount ? `<button class="btn-ghost" data-open-hiddencat="1" aria-label="Catégories masquées" style="display:inline-flex; align-items:center; gap:4px;">${icon('x',11)} ${hiddenCount}</button>` : ''}
-      </div>`,
+      </div>
+      ${(()=>{ const c = currentChallenge(state.viewY, state.viewM);
+        return `<button class="tx-opt" data-challenge-open="1" style="width:100%; margin-top:10px; min-height:50px;"><span style="flex-shrink:0; display:inline-flex;">${bearMascot('content', 30)}</span><span class="tx-opt-txt" style="flex:1;"><b>Défi de Julie · ${MONTHS[state.viewM].toLowerCase()}</b><span>${c ? escapeHtml(challengeLabel(c)) : 'pas de défi ce mois-ci'}</span></span><span style="font-size:12.5px; color:var(--accent); font-weight:600;">Changer</span></button>`; })()}`,
       (()=>{ const shown = allExpenseCats.filter(c=>{
         const lim = effectiveLimit(c.id), sp = byCat[c.id]||0;
         return envListActive==='all' ? true : envListActive==='over' ? sp > lim : sp >= lim*0.8;
