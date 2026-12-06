@@ -475,3 +475,19 @@ test('B21 Remboursement rattaché à une enveloppe : il diminue la dépense de l
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('B22 Transactions : un remboursement rattaché diminue les dépenses (pas un revenu), Gagné inchangé ; Sorties à venir dit « hors épargne »', async () => {
+  const app = await openApp({ now:'2026-12-06T12:00:00+01:00', data: baseData({ budgets:{ loisirs:150 }, lastRolloverCheck:'2026-11',
+    transactions:[tx({ type:'income', amount:2000, category:'salaire', date:D('2026-12-01') }), tx({ amount:190.99, category:'loisirs', note:'Spectacle', date:D('2026-12-02') }), tx({ id:'rb', type:'income', amount:63, category:'autres_i', note:'Place ami', date:D('2026-12-03'), refundEnv:'loisirs' })] }) });
+  const { page, errors } = app;
+  try{
+    await page.click('.tabbar [data-tab="transactions"]');
+    const grid = await page.textContent('.env-grid');
+    assert.match(grid, /Revenus\s*2\s000,00\s€/);
+    assert.match(grid, /Dépenses\s*127,99\s€/);
+    assert.match(grid, /hors épargne/);
+    const g = await page.evaluate(() => monthFigures(2026, 11));
+    assert.equal(Math.round((g.inDone - g.outDone) * 100) / 100, 1872.01);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});

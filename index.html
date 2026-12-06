@@ -594,6 +594,12 @@ function ruleOccurrencesForMonth(rule, y, m){
 // Mouvements qui ne sont ni un vrai revenu ni une vraie depense : epargne et virements entre comptes.
 const NOT_INC_EXP_CATS = new Set(['epargne','epargne_retour','virement','virement_retour','ajustement']);
 function isRealIncExp(t){ return !NOT_INC_EXP_CATS.has(t.category); }
+// Totaux du mois (revenus / depenses) : un remboursement rattache a une enveloppe n'est pas un revenu,
+// il diminue les depenses (3 places payees, 1 remboursee : la sortie coute 2 places). Le solde ne change pas.
+function incExpTotal(arr, type){
+  if(type === 'income') return arr.filter(t=>t.type==='income' && isRealIncExp(t) && !t.refundEnv).reduce((s,t)=>s+t.amount,0);
+  return arr.filter(t=>t.type==='expense' && isRealIncExp(t)).reduce((s,t)=>s+t.amount,0) - arr.filter(t=>t.type==='income' && t.refundEnv && isRealIncExp(t)).reduce((s,t)=>s+t.amount,0);
+}
 // Prevision : on exclut en plus les deux categories personnalisees « Ancien Solde » (revenu et depense), reprise de solde
 // ponctuelle faite au demarrage de l'app, qui gonflerait sinon l'estimation des mois futurs.
 const ANCIEN_SOLDE_CATS = ['ln010xel','ygzu4bl8'];
@@ -2233,7 +2239,7 @@ function computeMonthlyRecap(){
   const lastTx = visibleTransactions().filter(t=>sameMonth(t.date,ly,lm));
   const prevTx = visibleTransactions().filter(t=>sameMonth(t.date,ply,plm));
   if(lastTx.length===0) return null;
-  const sum = (arr,type)=> arr.filter(t=>t.type===type && isRealIncExp(t)).reduce((s,t)=>s+t.amount,0);
+  const sum = (arr,type)=> incExpTotal(arr, type);
   const lastExpense = sum(lastTx,'expense'), prevExpense = sum(prevTx,'expense');
   const lastIncome = sum(lastTx,'income'), prevIncome = sum(prevTx,'income');
   const lastSaved = lastIncome - lastExpense, prevSaved = prevIncome - prevExpense;
@@ -3511,8 +3517,8 @@ function computeMonthStats(){
 
   const f = computeForecast();
   const tx = monthTx();
-  const realIncome = tx.filter(t=>t.type==='income' && isRealIncExp(t)).reduce((s,t)=>s+t.amount,0);
-  const realExpense = tx.filter(t=>t.type==='expense' && isRealIncExp(t)).reduce((s,t)=>s+t.amount,0);
+  const realIncome = incExpTotal(tx, 'income');
+  const realExpense = incExpTotal(tx, 'expense');
   // Virements entre comptes : sans effet quand tous les comptes sont affiches (ils s'annulent),
   // mais ils font bouger le solde d'un compte affiche seul -> montres a part.
   const netTransfers = tx.filter(t=>t.category==='virement_retour').reduce((s,t)=>s+t.amount,0) - tx.filter(t=>t.category==='virement').reduce((s,t)=>s+t.amount,0);
@@ -3570,8 +3576,8 @@ function computeMonthStats(){
   let pm = state.viewM - 1, py = state.viewY;
   if(pm<0){ pm = 11; py--; }
   const prevTx = visibleTransactions().filter(t=>sameMonth(t.date, py, pm));
-  const prevIncome = prevTx.filter(t=>t.type==='income' && isRealIncExp(t)).reduce((s,t)=>s+t.amount,0);
-  const prevExpense = prevTx.filter(t=>t.type==='expense' && isRealIncExp(t)).reduce((s,t)=>s+t.amount,0);
+  const prevIncome = incExpTotal(prevTx, 'income');
+  const prevExpense = incExpTotal(prevTx, 'expense');
   const incomeChange = useIncomeEstimate ? null : pctChange(income, prevIncome);
   const expenseChange = useExpenseEstimate ? null : pctChange(expense, prevExpense);
   // Solde au 1er du mois = solde de fin du mois precedent (reel s'il est passe, estime sinon).
@@ -3690,9 +3696,9 @@ function renderDashboard(){
       const shown = endShown;
       const ratio = income>0 ? Math.min(1, expense/income) : (expense>0 ? 1 : 0);
       const tile = (go, label, dot, value, valueColor, sub) => `<div data-home-tile="${go}" class="env-tile home-tile" style="text-align:left; background:linear-gradient(150deg, color-mix(in srgb, ${dot} 24%, var(--surface)) 0%, var(--surface) 75%); border:1px solid color-mix(in srgb, ${dot} 32%, var(--line)); border-radius:18px; padding:11px 13px; display:flex; flex-direction:column; gap:6px; color:var(--paper); min-width:0;">
-          <span style="display:flex; align-items:center; gap:7px; min-height:17px;"><span style="width:10px; height:10px; border-radius:50%; background:${dot};"></span><span style="font-size:14px; font-weight:600;">${label}</span></span>
+          <span style="display:flex; align-items:center; gap:7px; min-height:16px; line-height:16px;"><span style="width:10px; height:10px; border-radius:50%; background:${dot};"></span><span style="font-size:14px; font-weight:600;">${label}</span></span>
           <span class="mono" style="font-size:18px; font-weight:600; color:${valueColor};">${value}</span>
-          <span style="font-size:12px; color:var(--paperDim);">${sub}</span>
+          <span style="font-size:12px; line-height:14px; color:var(--paperDim);">${sub}</span>
         </div>`;
       const est = usingEstimate ? 'estimé' : 'sur le mois';
       const savedLabel = savedThisMonth>=0 ? (stats.isFuture || stats.plannedSaving>0 ? 'Épargne' : 'Épargné') : 'Repris';
@@ -3754,11 +3760,11 @@ function renderDashboard(){
           </div>
           ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
             ${(()=>{ const eL = rows.reduce((x,r)=>x+r.limit,0), eS = rows.reduce((x,r)=>x+r.spent,0), lf = eL - eS;
-              return `<div style="display:flex; align-items:baseline; justify-content:space-between; gap:10px;">
+              return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
                 <div class="section-title" style="font-size:16px; margin:0;">Il me reste</div>
-                <span style="white-space:nowrap;"><span class="mono home-env-left" style="font-size:18px; font-weight:600; color:${lf<0?'var(--coral)':'var(--paper)'};">${lf<0?'−':''}${fmt2(Math.abs(lf))}</span><span style="font-size:12px; color:var(--paperDim);"> sur ${fmt0(eL)}</span></span>
+                <span style="white-space:nowrap; line-height:1;"><span class="mono home-env-left" style="font-size:18px; font-weight:600; color:${lf<0?'var(--coral)':'var(--paper)'};">${lf<0?'−':''}${fmt2(Math.abs(lf))}</span><span style="font-size:12px; color:var(--paperDim);"> sur ${fmt0(eL)}</span></span>
               </div>
-              <div style="height:10px;"></div>
+              <div style="height:18px;"></div>
 `; })()}
             <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
               ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
@@ -4050,7 +4056,7 @@ function monthFigures(y, m){
   const monthReal = visibleTransactions().filter(t => sameMonth(t.date, y, m));
   const done = monthReal.filter(t=> new Date(t.date) <= endToday);
   const up = [...monthReal.filter(t=> new Date(t.date) > endToday), ...recurringPreviewForMonth(y, m)];
-  const sumOf = (arr, type)=> arr.filter(t=>t.type===type && isRealIncExp(t)).reduce((a,t)=>a+t.amount,0);
+  const sumOf = (arr, type)=> incExpTotal(arr, type);
   const inDone = sumOf(done,'income'), outDone = sumOf(done,'expense');
   const upNet = sumOf(up,'income') - sumOf(up,'expense') - envelopeRestForMonth(y, m);
   return { inDone, outDone, upNet, upCount: up.length, gain: inDone - outDone + upNet };
@@ -4080,7 +4086,7 @@ function renderTransactions(){
   const monthReal = visibleTransactions().filter(t => sameMonth(t.date, state.viewY, state.viewM)).filter(match);
   const donePart = monthReal.filter(t=> new Date(t.date) <= endToday);
   const upPart = [...monthReal.filter(t=> new Date(t.date) > endToday), ...recurringPreviewForMonth(state.viewY, state.viewM).filter(match)];
-  const sumOf = (arr, type)=> arr.filter(t=>t.type===type && isRealIncExp(t)).reduce((a,t)=>a+t.amount,0);
+  const sumOf = (arr, type)=> incExpTotal(arr, type);
   const inDone = sumOf(donePart,'income'), outDone = sumOf(donePart,'expense');
   const filtered = !!q;
   // Liste des operations : cachee tant qu'on n'a pas touche un bouton (ou lance une recherche).
@@ -4143,7 +4149,7 @@ function renderTransactions(){
           ${(()=>{ const upIn = sumOf(upPart,'income'), nUpIn = upPart.filter(t=>t.type==='income' && isRealIncExp(t)).length;
             const upOut = sumOf(upPart,'expense') + envRest, nUpOut = upPart.filter(t=>t.type==='expense' && isRealIncExp(t)).length;
             return `${tile('upIn','Entrées à venir','var(--gold)', upIn > 0 ? '+' + fmt2(upIn) : '—', 'var(--paper)', nUpIn ? `${nUpIn} prévue${nUpIn>1?'s':''}` : 'rien de prévu')}
-          ${tile('upOut','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `${nUpOut} prévue${nUpOut>1?'s':''} + enveloppes` : `${nUpOut} prévue${nUpOut>1?'s':''}`)}`; })()}
+          ${tile('upOut','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `enveloppes, hors épargne` : `${nUpOut} prévue${nUpOut>1?'s':''} · hors épargne`)}`; })()}
         </div>
         <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières opérations</div>
@@ -5845,7 +5851,7 @@ function bindEvents(){
     const amount = Number(document.getElementById('txAmount').value);
     if(!amount || amount<=0) return;
     const noteEl = document.getElementById('txNote');
-    const note = noteEl ? noteEl.value : (txFormState.note || '');
+    const note = String(noteEl ? noteEl.value : (txFormState.note || '')).trim();
     const date = document.getElementById('txDate').value;
     const isoDate = new Date(date).toISOString();
     const photo = txFormState.photo || null;
