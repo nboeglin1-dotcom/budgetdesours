@@ -2047,14 +2047,11 @@ function renderToReview(){
 // ===== Defis du mois (enveloppes, pour Julie) =====
 // Un ou deux defis par mois, choisis par le telephone principal dans « Régler » (cases a cocher), vus par
 // Julie dans son onglet Enveloppes. Sans choix, l'appli en propose un d'apres le mois precedent.
-// Genres : une enveloppe sous un plafond, toutes dans le vert, un reste minimum en fin de mois,
-// des jours sans depense, un nombre d'achats maximum dans une enveloppe. L'ours fete les mois reussis.
+// Genres : une enveloppe sous un plafond, toutes dans le vert, un reste minimum en fin de mois — que des
+// montants, que le releve bancaire confirme (pas de defi qu'on gagnerait en oubliant de noter une depense).
+// L'ours fete les mois reussis.
 const CHALLENGE_START = '2026-12';
 function monthKeyOf(y, m){ return `${y}-${String(m+1).padStart(2,'0')}`; }
-function envTxOfMonth(y, m){
-  const env = new Set(envelopeStatus(y, m).rows.filter(r=>r.limit > 0).map(r=>r.id));
-  return visibleTransactions().filter(t=>t.type==='expense' && env.has(t.category) && !isTxStrictlyRecurring(t) && sameMonth(t.date, y, m));
-}
 function proposeChallenge(y, m){
   const py = m === 0 ? y-1 : y, pm = m === 0 ? 11 : m-1;
   const prev = envelopeStatus(py, pm).rows.filter(r=>r.limit > 0);
@@ -2073,28 +2070,21 @@ function challengeOptions(y, m){
   rows.forEach(r=>add({ kind:'cap', cat:r.id, limit: Math.max(10, Math.round(r.limit * 0.85 / 10) * 10), why:`${r.label} 15 % sous sa limite` }));
   add({ kind:'green', why:'aucune enveloppe dépassée à la fin du mois' });
   if(total > 0) add({ kind:'reste', min: Math.max(20, Math.round(total * 0.1 / 10) * 10), why:'il reste de quoi souffler au 31' });
-  add({ kind:'nospend', days: Math.round(new Date(y, m+1, 0).getDate() / 4), why:'des journées sans rien sortir des enveloppes' });
-  // L'enveloppe ou l'on passe le plus souvent : un peu moins de passages que le mois dernier.
-  const py = m === 0 ? y-1 : y, pm = m === 0 ? 11 : m-1, cnt = {};
-  envTxOfMonth(py, pm).forEach(t=>{ cnt[t.category] = (cnt[t.category]||0) + 1; });
-  const top = Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
-  if(top && cnt[top] >= 4) add({ kind:'count', cat: top, max: Math.max(2, Math.round(cnt[top] * 0.8)), why:`${cnt[top]} passages le mois dernier : on regroupe` });
   return opts;
 }
 function sameChallenge(a, b){ return a && b && a.kind === b.kind && (a.cat||'') === (b.cat||'') && (a.limit||0) === (b.limit||0) && (a.min||0) === (b.min||0) && (a.days||0) === (b.days||0) && (a.max||0) === (b.max||0); }
 // Defis du mois : liste de 0 a 2 (anciennes donnees : un seul objet, ou { kind:'none' }).
 function currentChallenges(y, m){
   const c = (state.data.challenges||{})[monthKeyOf(y, m)];
+  const KINDS = ['cap', 'green', 'reste'];
   if(c === undefined) return [proposeChallenge(y, m)];
-  if(Array.isArray(c)) return c.slice(0, 2);
-  return c.kind === 'none' ? [] : [c];
+  if(Array.isArray(c)) return c.filter(x=>KINDS.includes(x.kind)).slice(0, 2);
+  return KINDS.includes(c.kind) ? [c] : [];
 }
 function currentChallenge(y, m){ return currentChallenges(y, m)[0] || null; }
 function challengeLabel(c){
   if(c.kind === 'green') return 'Toutes les enveloppes dans le vert';
   if(c.kind === 'reste') return `Finir avec au moins ${fmt0(c.min)} dans les enveloppes`;
-  if(c.kind === 'nospend') return `${c.days} jours sans dépense`;
-  if(c.kind === 'count') return `${catInfo(c.cat).label} : ${c.max} passages max`;
   return `${catInfo(c.cat).label} sous ${fmt0(c.limit)}`;
 }
 function challengeStatus(c, y, m){
@@ -2109,17 +2099,6 @@ function challengeStatus(c, y, m){
     const total = rows.reduce((a,r)=>a+r.limit,0), left = rows.reduce((a,r)=>a+r.limit-r.spent,0);
     const room = Math.max(1, total - c.min);
     return { pct: (total - left) / room * 100, lost: left < c.min, won: past && left >= c.min, past, good:false, text: left < c.min ? `il reste ${fmt0(left)}, sous les ${fmt0(c.min)}` : `il reste ${fmt0(left)}, marge ${fmt0(left - c.min)}` };
-  }
-  if(c.kind === 'nospend'){
-    const days = new Set(envTxOfMonth(y, m).map(t=>new Date(t.date).getDate()));
-    const upTo = past ? dim : (monthIndex(y, m) > monthIndex(now.getFullYear(), now.getMonth()) ? 0 : now.getDate() - 1);
-    let free = 0; for(let d = 1; d <= upTo; d++) if(!days.has(d)) free++;
-    const left = dim - upTo;
-    return { pct: free / c.days * 100, lost: free + left < c.days, won: (past || free >= c.days) && free >= c.days, past, good:true, text: free >= c.days ? `${free} jours sans dépense, c'est gagné` : `${free} sur ${c.days} jours sans dépense` };
-  }
-  if(c.kind === 'count'){
-    const n = envTxOfMonth(y, m).filter(t=>t.category === c.cat).length;
-    return { pct: n / c.max * 100, lost: n > c.max, won: past && n <= c.max, past, good:false, text: n > c.max ? `${n} passages, ${n - c.max} de trop` : `${n} passage${n>1?'s':''} sur ${c.max} max` };
   }
   const r = rows.find(r=>r.id === c.cat) || { spent:0 };
   const pct = c.limit > 0 ? r.spent / c.limit * 100 : 0;
