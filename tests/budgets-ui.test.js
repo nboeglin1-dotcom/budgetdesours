@@ -505,7 +505,7 @@ test('B24 Défis du mois : carte chez Julie seulement, jusqu’à 2 défis (mont
     const t = await page.textContent('.panel-challenge');
     assert.match(t, /1\/2 coché/);
     assert.match(t, /Autres a débordé de 27\s€ le mois dernier/);
-    assert.match(t, /Finir avec au moins 30\s€ dans les enveloppes/);
+    assert.match(t, /Au moins 30\s€ de reste au 31/);
     assert.doesNotMatch(t, /sans dépense|passages max/);                       // pas de defi qu'on gagne en ne notant pas
     await page.click('[data-challenge-toggle*="reste"]');
     assert.match(await page.textContent('.panel-challenge'), /2\/2 cochés/);
@@ -517,8 +517,9 @@ test('B24 Défis du mois : carte chez Julie seulement, jusqu’à 2 défis (mont
     assert.deepEqual(await page.evaluate(() => state.data.challenges['2026-12']), [{ kind:'reste', min:30 }, { kind:'cap', cat:'loisirs', limit:90 }]);
     await page.evaluate(() => { localStorage.setItem('solde-simple','1'); closePanel('challenge'); closePanel('env'); rerender(); });
     const card = await page.textContent('.challenge-card');
-    assert.match(card, /Finir avec au moins 30\s€ dans les enveloppes\s*il reste 220\s€, marge 190\s€/);
-    assert.match(card, /Loisirs sous 90\s€\s*0\s€ dépensés, encore 90\s€/);
+    assert.match(card, /Défis de décembre/);
+    assert.match(card, /Au moins 30\s€ de reste au 31\s*marge 190\s€/);
+    assert.match(card, /Loisirs sous 90\s€\s*encore 90\s€/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
   // anciens defis « jours sans dépense » / « passages max » deja enregistres : ignores

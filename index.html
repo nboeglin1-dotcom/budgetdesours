@@ -2084,7 +2084,7 @@ function currentChallenges(y, m){
 function currentChallenge(y, m){ return currentChallenges(y, m)[0] || null; }
 function challengeLabel(c){
   if(c.kind === 'green') return 'Toutes les enveloppes dans le vert';
-  if(c.kind === 'reste') return `Finir avec au moins ${fmt0(c.min)} dans les enveloppes`;
+  if(c.kind === 'reste') return `Au moins ${fmt0(c.min)} de reste au 31`;
   return `${catInfo(c.cat).label} sous ${fmt0(c.limit)}`;
 }
 function challengeStatus(c, y, m){
@@ -2098,11 +2098,11 @@ function challengeStatus(c, y, m){
   if(c.kind === 'reste'){
     const total = rows.reduce((a,r)=>a+r.limit,0), left = rows.reduce((a,r)=>a+r.limit-r.spent,0);
     const room = Math.max(1, total - c.min);
-    return { pct: (total - left) / room * 100, lost: left < c.min, won: past && left >= c.min, past, good:false, text: left < c.min ? `il reste ${fmt0(left)}, sous les ${fmt0(c.min)}` : `il reste ${fmt0(left)}, marge ${fmt0(left - c.min)}` };
+    return { pct: (total - left) / room * 100, lost: left < c.min, won: past && left >= c.min, past, good:false, text: left < c.min ? `manque ${fmt0(c.min - left)}` : `marge ${fmt0(left - c.min)}` };
   }
   const r = rows.find(r=>r.id === c.cat) || { spent:0 };
   const pct = c.limit > 0 ? r.spent / c.limit * 100 : 0;
-  return { pct, lost: r.spent > c.limit, won: past && r.spent <= c.limit, past, good:false, text: r.spent > c.limit ? `${fmt0(r.spent - c.limit)} de trop` : `${fmt0(r.spent)} dépensés, encore ${fmt0(c.limit - r.spent)}` };
+  return { pct, lost: r.spent > c.limit, won: past && r.spent <= c.limit, past, good:false, text: r.spent > c.limit ? `${fmt0(r.spent - c.limit)} de trop` : `encore ${fmt0(c.limit - r.spent)}` };
 }
 // Serie : mois dont tous les defis sont reussis, d'affilee, depuis le dernier mois termine (a partir de dec. 2026).
 function challengeStreak(){
@@ -2136,8 +2136,8 @@ function renderChallengeCard(){
   };
   return `<button class="card challenge-card" data-challenge-open="1" aria-label="Défis du mois : ${cs.map(c=>escapeHtml(challengeLabel(c))).join(' ; ')}" style="display:flex; align-items:center; gap:10px; padding:8px 12px; margin:0; text-align:left; color:var(--paper); width:100%; flex-shrink:0;${allWon ? ' background:color-mix(in srgb, var(--sage) 16%, var(--surface)); border-color:color-mix(in srgb, var(--sage) 45%, transparent);' : anyLost ? ' border-color:color-mix(in srgb, var(--coral) 40%, transparent);' : ''}">
     <span style="flex-shrink:0; display:inline-flex; flex-direction:column; align-items:center; gap:2px; margin:-4px 0;">${bearMascot(mood, 32)}${streak ? `<span style="color:var(--gold); font-size:10.5px; white-space:nowrap; display:inline-flex; align-items:center; gap:2px;">${icon('star',10)}${streak}</span>` : ''}</span>
-    <span style="flex:1; min-width:0; display:flex; flex-direction:column; gap:6px;">
-      ${allWon ? `<span style="font-size:11.5px; color:var(--sage); font-weight:700;">Défi${cs.length>1?'s':''} réussi${cs.length>1?'s':''}, bravo !</span>` : ''}
+    <span style="flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;">
+      <span style="font-size:11px; letter-spacing:.02em; color:${allWon ? 'var(--sage)' : 'var(--paperDim)'}; font-weight:${allWon ? 700 : 600};">${allWon ? `Défi${cs.length>1?'s':''} réussi${cs.length>1?'s':''}, bravo !` : `Défi${cs.length>1?'s':''} de ${MONTHS[m].toLowerCase()}`}</span>
       ${cs.map((c,i)=>line(c, sts[i])).join('')}
     </span>
   </button>`;
