@@ -249,17 +249,38 @@ test.describe('Objectif de CA', () => {
     }));
 
   test('CA16 Courses perso enregistrées en décembre : le virement du 5 janvier suivant est resynchronisé (changement d’année)', () =>
-    withApp({ now:'2026-12-10T10:00:00+01:00', data: baseData({
-      caTracker:{ months:{ '2026-12':4000 }, shineMonths:{ '2027-01':{ amount:1500, after:false, date:'2026-12-10' } } },
+    withApp({ now:'2027-01-02T10:00:00+01:00', data: baseData({
+      caTracker:{ months:{ '2026-12':4000 }, shineMonths:{ '2027-01':{ amount:1500, after:false, date:'2027-01-02' } } },
       recurring:[{ id:'rs', type:'income', amount:1, category:'autres', note:'Virement Shine', frequency:'monthly', accountId:'main', nextDate:'2027-01-05T00:00:00.000Z' }]
     }) }, async ({ page, errors }) => {
       await page.click('[data-tab="goals"]');
+      await page.evaluate(() => { state.viewY = 2026; state.viewM = 11; rerender(); });
       await page.fill('#caPersoInput', '30');
       await page.click('[data-save-ca]');
       const r = await page.evaluate(() => ({ perso: state.data.caTracker.perso['2026-12'], amount: state.data.recurring[0].amount, commun: shineTransferPlan(2027, 0).commun }));
       assert.equal(r.perso, 30);
       assert.ok(r.commun > 0);
       assert.equal(r.amount, r.commun);
+      assert.deepEqual(errors, []);
+    }));
+
+  test('CA17 Virements du 5 janvier calculés en décembre : simulation, la récurrence et la prévision de janvier restent intactes', () =>
+    withApp({ now:'2026-12-07T10:00:00+01:00', data: baseData({
+      caTracker:{ months:{ '2026-12':2162 } },
+      recurring:[{ id:'rs', type:'income', amount:1010, category:'autres', note:'Virement Shine', frequency:'monthly', accountId:'main', anchorDay:5, nextDate:'2027-01-05T00:00:00.000Z',
+        exceptions:{ [String(new Date('2027-01-05T00:00:00.000Z').getTime())]:{ skip:true } } }]
+    }) }, async ({ page, errors }) => {
+      await page.click('[data-tab="goals"]');
+      await page.fill('#shineInput', '1500');
+      await page.click('[data-save-shine]');
+      assert.match(await page.textContent('.ca-shine-card'), /Simulation : le CA de décembre n'est pas fini/);
+      const r = await page.evaluate(() => ({ rule: state.data.recurring[0], jan: recurringOccurrencesInMonth(2027, 0).income }));
+      assert.equal(r.rule.amount, 1010);
+      assert.deepEqual(r.rule.exceptions, {});
+      assert.equal(r.jan, 1010);
+      await page.fill('#shineInput', '');
+      await page.click('[data-save-shine]');
+      assert.deepEqual(await page.evaluate(() => state.data.caTracker.shineMonths), {});
       assert.deepEqual(errors, []);
     }));
 
