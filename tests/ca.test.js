@@ -266,7 +266,7 @@ test.describe('Objectif de CA', () => {
 
   test('CA17 Virements du 5 janvier calculés en décembre : simulation, la récurrence et la prévision de janvier restent intactes', () =>
     withApp({ now:'2026-12-07T10:00:00+01:00', data: baseData({
-      caTracker:{ months:{ '2026-12':2162 } },
+      caTracker:{ months:{ '2026-12':2162 }, day5:{ '2026-12':{ skip:true } } },
       recurring:[{ id:'rs', type:'income', amount:1010, category:'autres', note:'Virement Shine', frequency:'monthly', accountId:'main', anchorDay:5, nextDate:'2027-01-05T00:00:00.000Z',
         exceptions:{ [String(new Date('2027-01-05T00:00:00.000Z').getTime())]:{ skip:true } } }]
     }) }, async ({ page, errors }) => {
@@ -278,6 +278,7 @@ test.describe('Objectif de CA', () => {
       assert.equal(r.rule.amount, 1010);
       assert.deepEqual(r.rule.exceptions, {});
       assert.equal(r.jan, 1010);
+      assert.equal(await page.evaluate(() => nextSurplusInfo().sub), 'connu début janvier');
       await page.fill('#shineInput', '');
       await page.click('[data-save-shine]');
       assert.deepEqual(await page.evaluate(() => state.data.caTracker.shineMonths), {});

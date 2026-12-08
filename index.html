@@ -1940,7 +1940,7 @@ function nextSurplusInfo(now = new Date()){
   const plan = shineTransferPlan(ny, nm);
   const short = MONTHS[nm].toLowerCase().slice(0, 4).replace(/\.$/, '');
   if(paidOk(caMonthKey(ny, nm))) return { amount: 0, sub: `versé le 5 ${short}.`, cushion, done: true };
-  if(!plan || !plan.hasCa) return { amount: null, sub: `connu début ${MONTHS[nm].toLowerCase()}`, cushion };
+  if(!plan || !plan.hasCa || shineIsSimulation(ny, nm)) return { amount: null, sub: `connu début ${MONTHS[nm].toLowerCase()}`, cushion };
   const end = displayedEndOfMonth(computeForecast(), ny, nm);
   return { amount: Math.max(0, Math.floor((end - cushion) / 10) * 10), sub: `à virer le 5 ${short}.`, cushion };
 }
