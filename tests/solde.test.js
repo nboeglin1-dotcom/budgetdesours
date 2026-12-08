@@ -1663,3 +1663,67 @@ test.describe('Retrait d’épargne rattaché à un objectif : récurrences, fin
     });
   });
 });
+
+/* ============ Défis du mois : changement d'année, 29 février, heure de Paris, anciennes données ============ */
+test.describe('Défis du mois : fins de mois, changement d’année, 29 février, heure de Paris', () => {
+  const st = (page, c, y, m) => page.evaluate(({ c, y, m }) => { const s = challengeStatus(c, y, m); return { won:s.won, lost:s.lost, past:s.past }; }, { c, y, m });
+  const capAutres = { kind:'cap', cat:'autres_d', limit:150 };
+
+  test('DF1 Défi de décembre : pas encore réussi le 31 à 23h30, réussi le 1er janvier à 0h30 (heure de Paris) ; dépense du 31 comptée en décembre', async () => {
+    const data = baseData({ budgets:{ autres_d:150 }, rolloverEnabled:false, challenges:{ '2026-12':[capAutres] },
+      transactions:[ tx({ amount:100, category:'autres_d', date:D('2026-12-31') }), tx({ amount:60, category:'autres_d', date:D('2027-01-01') }) ] });
+    await withApp({ now:'2026-12-31T23:30:00+01:00', data: Object.assign({}, data, { lastRolloverCheck:'2026-11' }) }, async ({ page, errors }) => {
+      assert.deepEqual(await st(page, capAutres, 2026, 11), { won:false, lost:false, past:false });
+      assert.deepEqual(errors, []);
+    });
+    await withApp({ now:'2027-01-01T00:30:00+01:00', data: Object.assign({}, data, { lastRolloverCheck:'2026-11' }) }, async ({ page, errors }) => {
+      assert.deepEqual(await st(page, capAutres, 2026, 11), { won:true, lost:false, past:true });
+      assert.equal(await page.evaluate(() => challengeStreak()), 1);
+      assert.deepEqual(errors, []);
+    });
+  });
+
+  test('DF2 Janvier : défi proposé d’après décembre de l’année d’avant ; série comptée sur deux années, jamais avant décembre 2026', async () => {
+    await withApp({ now:'2027-01-10T10:00:00+01:00', data: baseData({ budgets:{ autres_d:150, loisirs:100 }, rolloverEnabled:false, lastRolloverCheck:'2027-0',
+      transactions:[ tx({ amount:130, category:'loisirs', date:D('2026-12-20') }), tx({ amount:20, category:'autres_d', date:D('2026-12-05') }),
+        tx({ amount:20, category:'autres_d', date:D('2026-11-05') }) ],
+      challenges:{ '2026-11':[{ kind:'green' }], '2026-12':[{ kind:'cap', cat:'autres_d', limit:150 }] } }) }, async ({ page, errors }) => {
+      const p = await page.evaluate(() => { const c = proposeChallenge(2027, 0); return { kind:c.kind, cat:c.cat, limit:c.limit }; });
+      assert.deepEqual(p, { kind:'cap', cat:'loisirs', limit:100 });
+      assert.equal(await page.evaluate(() => challengeStreak()), 1);          // novembre 2026 non compte
+      assert.deepEqual(errors, []);
+    });
+    await withApp({ now:'2027-02-01T00:30:00+01:00', data: baseData({ budgets:{ autres_d:150, loisirs:100 }, rolloverEnabled:false, lastRolloverCheck:'2027-0',
+      transactions:[ tx({ amount:20, category:'autres_d', date:D('2026-12-05') }), tx({ amount:40, category:'loisirs', date:D('2027-01-31') }) ],
+      challenges:{ '2026-12':[{ kind:'cap', cat:'autres_d', limit:150 }], '2027-01':[{ kind:'green' }, { kind:'reste', min:50 }] } }) }, async ({ page, errors }) => {
+      assert.equal(await page.evaluate(() => challengeStreak()), 2);
+      assert.deepEqual(errors, []);
+    });
+  });
+
+  test('DF3 Février 2028 (29 jours) : dépense du 29 comptée, défi « reste » jugé au 1er mars à 0h30 seulement', async () => {
+    const reste = { kind:'reste', min:50 };
+    const data = baseData({ budgets:{ loisirs:100 }, rolloverEnabled:false, challenges:{ '2028-02':[reste] },
+      transactions:[ tx({ amount:30, category:'loisirs', date:D('2028-02-10') }), tx({ amount:25, category:'loisirs', date:D('2028-02-29') }) ] });
+    await withApp({ now:'2028-02-29T23:00:00+01:00', data: Object.assign({}, data, { lastRolloverCheck:'2028-1' }) }, async ({ page, errors }) => {
+      assert.deepEqual(await st(page, reste, 2028, 1), { won:false, lost:true, past:false });   // reste 45 < 50
+      assert.deepEqual(errors, []);
+    });
+    await withApp({ now:'2028-03-01T00:30:00+01:00', data: Object.assign({}, data, { lastRolloverCheck:'2028-1' }) }, async ({ page, errors }) => {
+      assert.deepEqual(await st(page, reste, 2028, 1), { won:false, lost:true, past:true });
+      assert.equal(await page.evaluate(() => challengeStreak()), 0);
+      assert.deepEqual(errors, []);
+    });
+  });
+
+  test('DF4 Anciennes données : objet seul, « aucun défi », genres retirés, plus de 2 défis, mois sans choix', async () => {
+    await withApp({ now:'2027-03-15T10:00:00+01:00', data: baseData({ budgets:{ autres_d:150 }, rolloverEnabled:false, lastRolloverCheck:'2027-2',
+      challenges:{ '2026-12':{ kind:'cap', cat:'autres_d', limit:150 }, '2027-01':{ kind:'none' },
+        '2027-02':[{ kind:'nospend', days:10 }, { kind:'green' }, { kind:'cap', cat:'autres_d', limit:120 }, { kind:'reste', min:20 }] } }) }, async ({ page, errors }) => {
+      const r = await page.evaluate(() => [[2026, 11], [2027, 0], [2027, 1], [2027, 2]].map(([y, m]) => currentChallenges(y, m).map(c=>c.kind)));
+      assert.deepEqual(r, [['cap'], [], ['green', 'cap'], ['green']]);
+      assert.equal(await page.evaluate(() => challengeStreak()), 0);
+      assert.deepEqual(errors, []);
+    });
+  });
+});
