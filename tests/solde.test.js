@@ -1331,8 +1331,11 @@ test.describe('Virement Shine aligné sur « Vers le commun »', () => {
     recurring:[ rule({ id:'vs', type:'income', category:'shc', note:'Virement Shine', amount:1000, nextDate:D('2026-11-05'), anchorDay:5 }) ],
     caTracker:{ target:4100, rate:0.375, months:{ '2026-10':4047 }, perso:{}, floor:1700, urssaf:0.23, persoBase:153, moto:697, motoEnd:'2027-08', shineMonths:{} },
   }, extra));
+  // Saisie « Déjà reçu » : solde avant Skoot + versement net + remboursement moto attendus (seule saisie appliquée).
   const saveShine = (page, v) => page.evaluate((v) => { state.tab='goals'; state.viewY = 2026; state.viewM = 9; rerender();
-    document.getElementById('shineInput').value = v; document.querySelector('[data-save-shine]').click(); }, v);
+    const ct = state.data.caTracker; const n = parseFloat(v) + (ct.months['2026-10']||0) * ct.rate * (1 - ct.urssaf) + ('2026-11' <= ct.motoEnd ? ct.moto : 0);
+    document.getElementById('shineInput').value = String(Math.round(n*100)/100).replace('.', ',');
+    document.getElementById('shineAfterInput').value = '1'; document.querySelector('[data-save-shine]').click(); }, v);
 
   test('V1 Solde Shine saisi : la récurrence prend le montant « Vers le commun » ; changer le plancher la recalcule', () =>
     withApp({ now:NOW, data: data() }, async ({ page, errors }) => {
@@ -1431,7 +1434,10 @@ test.describe('Soldes Shine par mois : mois passés, ancien format et changement
   const occ = (s) => String(new Date(D(s)).getTime());
   // y/m : mois du CA affiché dans Objectifs (les virements du 5 sont ceux du mois suivant).
   const saveShineFor = (page, y, m, v) => page.evaluate(([y, m, v]) => { state.tab='goals'; state.viewY = y; state.viewM = m; rerender();
-    document.getElementById('shineInput').value = v; document.querySelector('[data-save-shine]').click(); }, [y, m, v]);
+    const ct = state.data.caTracker; const payKey = caMonthKey(m === 11 ? y + 1 : y, (m + 1) % 12);
+    const n = parseFloat(v) + (ct.months[caMonthKey(y, m)]||0) * ct.rate * (1 - ct.urssaf) + (payKey <= ct.motoEnd ? ct.moto : 0);
+    document.getElementById('shineInput').value = String(Math.round(n*100)/100).replace('.', ',');
+    document.getElementById('shineAfterInput').value = '1'; document.querySelector('[data-save-shine]').click(); }, [y, m, v]);
 
   test('SH1 Solde du 5 décembre saisi alors que janvier a déjà le sien : seule l’échéance du 5 décembre prend le montant calculé', () =>
     withApp({ now:'2026-12-02T11:00:00+01:00', data: data(ct({ months:{ '2026-11':4047, '2026-12':4047 }, shineMonths:{ '2027-01':{ amount:1409, after:false, date:'2026-12-02' } } }), D('2026-12-05')) }, async ({ page, errors }) => {
@@ -1483,7 +1489,7 @@ test.describe('Soldes Shine par mois : mois passés, ancien format et changement
     }));
 
   test('SH6 CA de décembre enregistré : le virement du 5 janvier suivant est recalculé (changement d’année)', () =>
-    withApp({ now:'2026-12-31T22:00:00+01:00', data: data(ct({ months:{ '2026-11':4047 }, shineMonths:{ '2026-12':{ amount:1409, after:false, date:'2026-12-03' }, '2027-01':{ amount:1500, after:false, date:'2026-12-31' } } })) }, async ({ page, errors }) => {
+    withApp({ now:'2026-12-31T22:00:00+01:00', data: data(ct({ months:{ '2026-11':4047 }, shineMonths:{ '2026-12':{ amount:1409, after:false, date:'2026-12-03' }, '2027-01':{ amount:4500, after:true, date:'2026-12-31' } } })) }, async ({ page, errors }) => {
       await page.evaluate(() => { state.tab='goals'; state.viewY = 2026; state.viewM = 11; rerender();
         document.getElementById('caInput').value = '4000'; document.querySelector('[data-save-ca]').click(); });
       const d = await stored(page);

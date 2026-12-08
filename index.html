@@ -884,11 +884,11 @@ function normalizeData(parsed){
         if(!ctx.shineMonths[k]) ctx.shineMonths[k] = { amount: Number(ctx.shine.amount), after: !!ctx.shine.after, date: ctx.shine.date };
       }
       delete ctx.shine;
-      // Virements d'un mois a venir calcules trop tot (avant le 07/12/2026, ca touchait a la recurrence) :
+      // Virements calcules sans « Déjà reçu » (avant le 08/12/2026, ca touchait a la recurrence) :
       // l'echeance « Virement Shine » de ce mois redevient normale, ce n'etait qu'une simulation.
       Object.keys(ctx.shineMonths).forEach(k=>{
         const [ky, km] = k.split('-').map(Number);
-        if(!shineIsSimulation(ky, km - 1)) return;
+        if(!shineIsSimulation(ky, km - 1, ctx)) return;
         const rule = (parsed.recurring||[]).find(r=>r.id===ctx.shineRuleId && r.type==='income');
         if(!rule || !rule.exceptions || !rule.nextDate) return;
         const occ = ruleOccurrencesForMonth({ ...rule, exceptions:{} }, ky, km - 1)[0];
@@ -4796,9 +4796,8 @@ function syncShineRecurring(d = state.data, payKey = null){
   const key = payKey || latest;
   if(!key) return null;
   const [ky, km] = key.split('-').map(Number);
-  // Avant les 2 derniers jours du mois du CA, ce CA n'est pas complet : le calcul n'est qu'une
-  // simulation et ne touche pas a la recurrence (sinon le mois prevu plonge a tort).
-  if(shineIsSimulation(ky, km - 1)){ unsyncShineMonth(d, key); return null; }
+  // Skoot pas encore recu : simple simulation, la recurrence ne bouge pas.
+  if(shineIsSimulation(ky, km - 1, d.caTracker || {})){ unsyncShineMonth(d, key); return null; }
   const p = shineTransferPlan(ky, km - 1, d);
   const rule = shineRecurringRule(d);
   if(!p || !p.hasCa || !rule) return null;
@@ -4827,9 +4826,12 @@ function syncShineRecurring(d = state.data, payKey = null){
 }
 // Solde Shine du mois efface : l'echeance « Virement Shine » de ce mois redevient normale
 // (sinon un « rien a virer » calcule sur un solde provisoire resterait ignore pour de bon).
-function shineIsSimulation(py, pm){
-  const caLast = new Date(py, pm, 0).getDate();
-  return new Date() < new Date(py, pm - 1, caLast - 1);
+// Virements du 5 : tant que le versement Skoot n'est pas marque « Déjà reçu », le calcul n'est qu'une
+// simulation (faisable quand on veut) : la recurrence « Virement Shine », les previsions et la case Pérou
+// ne bougent pas. Le solde Shine apres Skoot est le seul chiffre sur.
+function shineIsSimulation(py, pm, ct = (state.data.caTracker || {})){
+  const snap = (ct.shineMonths || {})[`${py}-${String(pm+1).padStart(2,'0')}`];
+  return !(snap && snap.after);
 }
 function unsyncShineMonth(d, key){
   const rule = shineRecurringRule(d);
@@ -4883,7 +4885,7 @@ function renderShinePlan(){
       ${p.reserve ? row('Mis de côté pour août', `Reste sur Shine · réserve ${fmt0(p.reserve)} sur ${fmt0(p.reserveTarget)}, libérée le 5 septembre`, p.reserveAdded, 'var(--paperDim)') : ''}
       ${p.reserveReleased ? `<div style="font-size:11.5px; color:var(--sage); padding:4px 0;">${icon('spark',11)} Réserve d'août libérée : les ${fmt0(p.reserveReleased)} gardés depuis janvier paient ces virements.</div>` : ''}
       ${row('Vers le LCL commun', p.short ? `<span style="color:var(--coral);">Shine passerait ${fmt0(p.short)} sous ton plancher : rien ce mois-ci</span>` : `Il restera ≈ ${fmt0(p.shineAfter)} sur Shine`, p.commun, p.short ? 'var(--coral)' : 'var(--sage)')}
-      ${shineIsSimulation(y, m) ? `<div class="alert" style="margin:6px 0 0; font-size:12px;">${icon('alert',13)} <div>Simulation : le CA de ${MONTHS[p.caM].toLowerCase()} n'est pas fini. Refais le calcul à partir du ${new Date(y, m, 0).getDate() - 1} ${MONTHS[p.caM].toLowerCase()} ; d'ici là, les prévisions gardent le virement habituel.</div></div>` : ''}
+      ${shineIsSimulation(y, m) ? `<div class="shine-sim" style="display:flex; gap:8px; align-items:flex-start; margin:6px 0 0; padding:9px 10px; border-radius:10px; background:var(--surfaceHi); color:var(--paperDim); font-size:12px; line-height:1.45;">${icon('repeat',13)} <div><strong style="color:var(--paper);">Simulation</strong> : rien ne bouge ailleurs tant que le versement Skoot n'est pas marqué « Déjà reçu ». Quand il arrive, ressaisis ton solde Shine avec « Déjà reçu ».</div></div>` : ''}
       ${!p.hasCa ? `<div class="alert" style="margin:6px 0 0; font-size:12px;">${icon('alert',13)} <div>Saisis le CA de ${MONTHS[p.caM].toLowerCase()} pour un calcul juste.</div></div>` : ''}
       ${p.hasCa && shineRecurringRule() && !shineIsSimulation(y, m) ? `<div data-shine-sync style="font-size:11px; color:var(--paperDim); margin-top:4px;">${icon('repeat',11)} La récurrence « ${escapeHtml(shineRecurringRule().note || 'Virement Shine')} » du compte commun suit ce montant.</div>` : ''}
       <details style="margin-top:6px;">

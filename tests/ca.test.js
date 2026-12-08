@@ -250,7 +250,7 @@ test.describe('Objectif de CA', () => {
 
   test('CA16 Courses perso enregistrées en décembre : le virement du 5 janvier suivant est resynchronisé (changement d’année)', () =>
     withApp({ now:'2027-01-02T10:00:00+01:00', data: baseData({
-      caTracker:{ months:{ '2026-12':4000 }, shineMonths:{ '2027-01':{ amount:1500, after:false, date:'2027-01-02' } } },
+      caTracker:{ months:{ '2026-12':4000 }, shineMonths:{ '2027-01':{ amount:4500, after:true, date:'2027-01-02' } } },
       recurring:[{ id:'rs', type:'income', amount:1, category:'autres', note:'Virement Shine', frequency:'monthly', accountId:'main', nextDate:'2027-01-05T00:00:00.000Z' }]
     }) }, async ({ page, errors }) => {
       await page.click('[data-tab="goals"]');
@@ -264,7 +264,7 @@ test.describe('Objectif de CA', () => {
       assert.deepEqual(errors, []);
     }));
 
-  test('CA17 Virements du 5 janvier calculés en décembre : simulation, la récurrence et la prévision de janvier restent intactes', () =>
+  test('CA17 Virements du 5 janvier calculés sans « Déjà reçu » : simulation, la récurrence et la prévision de janvier restent intactes', () =>
     withApp({ now:'2026-12-07T10:00:00+01:00', data: baseData({
       caTracker:{ months:{ '2026-12':2162 }, day5:{ '2026-12':{ skip:true } } },
       recurring:[{ id:'rs', type:'income', amount:1010, category:'autres', note:'Virement Shine', frequency:'monthly', accountId:'main', anchorDay:5, nextDate:'2027-01-05T00:00:00.000Z',
@@ -273,7 +273,7 @@ test.describe('Objectif de CA', () => {
       await page.click('[data-tab="goals"]');
       await page.fill('#shineInput', '1500');
       await page.click('[data-save-shine]');
-      assert.match(await page.textContent('.ca-shine-card'), /Simulation : le CA de décembre n'est pas fini/);
+      assert.match(await page.textContent('.ca-shine-card'), /Simulation : rien ne bouge ailleurs tant que le versement Skoot n'est pas marqué « Déjà reçu »/);
       const r = await page.evaluate(() => ({ rule: state.data.recurring[0], jan: recurringOccurrencesInMonth(2027, 0).income }));
       assert.equal(r.rule.amount, 1010);
       assert.deepEqual(r.rule.exceptions, {});
