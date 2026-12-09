@@ -4009,7 +4009,6 @@ function renderDashboard(){
             ${(()=>{ const eL = rows.reduce((x,r)=>x+r.limit,0), eS = rows.reduce((x,r)=>x+r.spent,0), lf = eL - eS;
               return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
                 <div class="section-title" style="font-size:16px; margin:0;">Il me reste</div>
-                <span style="white-space:nowrap; line-height:1;"><span class="mono home-env-left" style="font-size:18px; font-weight:600; color:${lf<0?'var(--coral)':'var(--paper)'};">${lf<0?'−':''}${fmt2(Math.abs(lf))}</span><span style="font-size:12px; color:var(--paperDim);"> sur ${fmt0(eL)}</span></span>
               </div>
               <div style="height:18px;"></div>
 `; })()}

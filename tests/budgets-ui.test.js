@@ -444,7 +444,7 @@ test('B20 Accueil épuré : Fin de mois avec l’écart au coussin, Il me reste 
     // fin de mois = 1 500 − 100 − 120 − 200 restant en Alimentation = 1 080 → 580 au-dessus du coussin
     assert.match(await page.textContent('.home-balance'), /Fin de mois\s*1\s080,00\s€[\s\S]*580,00\s€ au-dessus du coussin de 500\s€/);
     assert.equal(await page.$('.home-balance .catbar-track'), null);            // plus de barre dans la case
-    assert.match(await page.textContent('.home-env'), /Il me reste\s*180,00\s€\s*sur 400\s€/);
+    assert.match(await page.textContent('.home-env'), /^\s*Il me reste\s*Alimentation/);           // plus de total : les lignes seules
     const g = await page.$$eval('.home-env .env-gauge > span', els => els.map(e => [e.style.width, e.style.background]));
     assert.deepEqual(g.map(x => x[0]), ['33%', '100%']);                       // Alimentation 100/300, Loisirs dépassée
     assert.match(g[1][1], /coral/);
