@@ -1335,7 +1335,7 @@ test.describe('Virement Shine aligné sur « Vers le commun »', () => {
   const saveShine = (page, v) => page.evaluate((v) => { state.tab='goals'; state.viewY = 2026; state.viewM = 9; rerender();
     const ct = state.data.caTracker; const n = parseFloat(v) + (ct.months['2026-10']||0) * ct.rate * (1 - ct.urssaf) + ('2026-11' <= ct.motoEnd ? ct.moto : 0);
     document.getElementById('shineInput').value = String(Math.round(n*100)/100).replace('.', ',');
-    document.getElementById('shineAfterInput').value = '1'; document.querySelector('[data-save-shine]').click(); }, v);
+    document.getElementById('shineAfterInput').value = '1'; document.getElementById('shineMotoInput').value = '1'; document.querySelector('[data-save-shine]').click(); }, v);
 
   test('V1 Solde Shine saisi : la récurrence prend le montant « Vers le commun » ; changer le plancher la recalcule', () =>
     withApp({ now:NOW, data: data() }, async ({ page, errors }) => {
@@ -1437,7 +1437,7 @@ test.describe('Soldes Shine par mois : mois passés, ancien format et changement
     const ct = state.data.caTracker; const payKey = caMonthKey(m === 11 ? y + 1 : y, (m + 1) % 12);
     const n = parseFloat(v) + (ct.months[caMonthKey(y, m)]||0) * ct.rate * (1 - ct.urssaf) + (payKey <= ct.motoEnd ? ct.moto : 0);
     document.getElementById('shineInput').value = String(Math.round(n*100)/100).replace('.', ',');
-    document.getElementById('shineAfterInput').value = '1'; document.querySelector('[data-save-shine]').click(); }, [y, m, v]);
+    document.getElementById('shineAfterInput').value = '1'; document.getElementById('shineMotoInput').value = '1'; document.querySelector('[data-save-shine]').click(); }, [y, m, v]);
 
   test('SH1 Solde du 5 décembre saisi alors que janvier a déjà le sien : seule l’échéance du 5 décembre prend le montant calculé', () =>
     withApp({ now:'2026-12-02T11:00:00+01:00', data: data(ct({ months:{ '2026-11':4047, '2026-12':4047 }, shineMonths:{ '2027-01':{ amount:1409, after:false, date:'2026-12-02' } } }), D('2026-12-05')) }, async ({ page, errors }) => {

@@ -873,7 +873,7 @@ function normalizeData(parsed){
       Object.keys(ctx.shineMonths).forEach(k=>{
         const sn = ctx.shineMonths[k];
         if(!/^\d{4}-\d{2}$/.test(k) || !okSnap(sn)) delete ctx.shineMonths[k];
-        else ctx.shineMonths[k] = { amount: Number(sn.amount), after: !!sn.after, date: sn.date };
+        else ctx.shineMonths[k] = { amount: Number(sn.amount), after: !!sn.after, date: sn.date, ...(typeof sn.moto === 'boolean' ? { moto: sn.moto } : {}) };
       });
       // Ancien format (un seul solde, avant le 03/11/2026) : rattache au mois de virement qu'il calculait.
       if(okSnap(ctx.shine)){
@@ -4664,8 +4664,6 @@ function workingDaysInMonth(y, m, fromDay = 1){
 const caMonthKey = (y, m) => `${y}-${String(m+1).padStart(2,'0')}`;
 const parseAmountInput = v => { const n = parseFloat(String(v==null?'':v).replace(/\s/g,'').replace(',','.')); return isFinite(n) ? n : NaN; };
 // Chiffres du mois (y,m) pour la carte : CA saisi, reste a faire, jours ouvres restants, rythme, versement attendu.
-// Les courses perso ne paient pas de commission : 1 € perso rapporte autant que 1/rate € de CA Skoot,
-// on les convertit donc en « equivalent CA Skoot » pour suivre l'objectif (exprime en CA Skoot).
 // Prevision d'un objectif a son echeance : solde actuel + virements auto a venir (jusqu'a l'echeance)
 // + versements prevus (g.planned : [{ym:'AAAA-MM', amount, label}], mois en cours et suivants).
 function goalForecast(g, d = state.data, now = new Date()){
@@ -4711,22 +4709,20 @@ function caMonthStatus(y, m, now = new Date()){
   const ct = state.data.caTracker || { target:4100, rate:0.375, months:{}, perso:{} };
   const key = caMonthKey(y, m);
   const own = (o)=> !!o && Object.prototype.hasOwnProperty.call(o, key);
-  const hasSkoot = own(ct.months), hasPerso = own(ct.perso);
-  const has = hasSkoot || hasPerso;
+  // CA = Skoot seul : les courses perso ne sont plus saisies depuis le 10/12/2026 (l'historique reste dans caTracker.perso, ignore).
+  const hasSkoot = own(ct.months), has = hasSkoot;
   const skoot = hasSkoot ? Number(ct.months[key]) : 0;
-  const perso = hasPerso ? Number(ct.perso[key]) : 0;
-  const persoEquiv = ct.rate > 0 ? perso / ct.rate : 0;
-  const ca = skoot + persoEquiv;
+  const ca = skoot;
   const curY = now.getFullYear(), curM = now.getMonth();
   const when = (y < curY || (y === curY && m < curM)) ? 'past' : (y === curY && m === curM) ? 'current' : 'future';
   // Mois en cours : on compte a partir de demain (le CA saisi couvre la journee d'aujourd'hui).
   const daysLeft = when === 'past' ? 0 : when === 'current' ? workingDaysInMonth(y, m, now.getDate()+1) : workingDaysInMonth(y, m);
   const remaining = Math.max(0, ct.target - ca);
   return {
-    key, has, hasSkoot, hasPerso, skoot, perso, persoEquiv, ca, target: ct.target, rate: ct.rate, when,
+    key, has, hasSkoot, skoot, ca, target: ct.target, rate: ct.rate, when,
     daysTotal: workingDaysInMonth(y, m), daysLeft, remaining,
     perDay: daysLeft > 0 ? remaining / daysLeft : null,
-    reached: ca >= ct.target, payout: skoot * ct.rate, totalIn: skoot * ct.rate + perso,
+    reached: ca >= ct.target, payout: skoot * ct.rate,
   };
 }
 // Virements du 5 depuis Shine, d'apres le « Solde restant » saisi (cotisations deja deduites par Shine).
@@ -4749,7 +4745,10 @@ function shineTransferPlan(py = state.viewY, pm = state.viewM, d = state.data){
   const hasCa = Object.prototype.hasOwnProperty.call(ct.months||{}, caKey);
   const payout = snap.after ? 0 : (hasCa ? Number(ct.months[caKey]) : 0) * ct.rate;
   const payoutNet = payout * (1 - ct.urssaf);
-  const motoIn = (!snap.after && motoActive) ? ct.moto : 0;
+  // Remboursement moto : il arrive a part (le 7 en decembre 2026, apres les virements du 5). On ne l'ajoute que
+  // s'il n'est pas encore sur Shine ; sans indication (saisies d'avant le 10/12/2026), « Skoot reçu » valait « les deux ».
+  const motoReceived = typeof snap.moto === 'boolean' ? snap.moto : !!snap.after;
+  const motoIn = (motoActive && !motoReceived) ? ct.moto : 0;
   const afterIn = Number(snap.amount) + payoutNet + motoIn;
   // Bitstack depuis Shine : DCA + essence du mois des virements (jours ouvres, hors feries).
   // Le DCA etait paye par le perso : le virement perso baisse d'autant (jamais sous 0).
@@ -4771,7 +4770,7 @@ function shineTransferPlan(py = state.viewY, pm = state.viewM, d = state.data){
   const raw = afterIn - perso - bitstack - ct.floor - reserve;
   return {
     key: payKey, payY: py, payM: pm, caY, caM, hasCa: snap.after || hasCa, after: !!snap.after, date: snap.date,
-    amount: Number(snap.amount), payout, payoutNet, motoIn, motoActive, perso, floor: ct.floor,
+    amount: Number(snap.amount), payout, payoutNet, motoIn, motoActive, motoReceived, perso, floor: ct.floor,
     bitstackActive, bitstack, dca, fuel, fuelDays, persoFull,
     reserve, reserveAdded: reserve > 0 ? rsvPer : 0, reserveTarget: rsvPer * rsvMonths(8), reserveReleased,
     commun: Math.max(0, Math.floor(raw / 10) * 10), short: raw < 0 ? -raw : 0,
@@ -4866,10 +4865,10 @@ function renderShinePlan(){
     const lines = [`Solde restant Shine le ${savedDate} : ${fmt0(p.amount)}`];
     if(!p.after){
       lines.push(p.hasCa ? `+ versement Skoot de ${MONTHS[p.caM].toLowerCase()}, net d'URSSAF et d'impôt (${String(Math.round(ct.urssaf*1000)/10).replace('.',',')} %) : ${fmt0(p.payoutNet)} (${fmt0(p.payout)} brut)` : `+ versement Skoot : CA de ${MONTHS[p.caM].toLowerCase()} pas encore saisi, compté 0 €`);
-      if(p.motoIn) lines.push(`+ remboursement moto Skoot : ${fmt0(p.motoIn)}`);
     }
+    if(p.motoIn) lines.push(`+ remboursement moto Skoot, pas encore arrivé : ${fmt0(p.motoIn)}`);
     lines.push(`− virement perso : ${fmt0(p.perso)}`);
-    if(p.bitstackActive) lines.push(`− virement Bitstack : ${fmt0(p.bitstack)} (DCA ${fmt0(p.dca)} + essence ${fmt0(p.fuel)})`);
+    if(p.bitstackActive) lines.push(`− virement Bitstack : ${fmt0(p.bitstack)} (DCA ${fmt0(p.dca)} + essence ${fmt0(p.fuel)} : ${p.fuelDays} jours × ${fmt0(ct.fuelPerDay)})`);
     lines.push(`− plancher gardé sur Shine : ${fmt0(p.floor)}`);
     if(p.reserve) lines.push(`− réserve d'août gardée sur Shine : ${fmt0(p.reserve)}`);
     if(p.reserveReleased) lines.push(`(réserve d'août de ${fmt0(p.reserveReleased)} libérée : elle est dans le solde)`);
@@ -4879,12 +4878,12 @@ function renderShinePlan(){
         <div style="font-size:11.5px; color:var(--paperDim); margin-top:2px;">${sub}</div>
       </div>`;
     body = `
-      ${row('Vers le LCL perso', (p.motoActive ? `${fmt0(ct.moto)} de crédit moto + ${fmt0(ct.persoBase)}` : 'Crédit moto terminé') + (p.bitstackActive && p.dca ? ` − ${fmt0(p.persoFull - p.perso)} de DCA, payé depuis Shine` : ''), p.perso, 'var(--paper)')}
-      ${p.bitstackActive ? row('Vers Bitstack', `DCA ${fmt0(p.dca)} + essence ${fmt0(p.fuel)} (${p.fuelDays} jours × ${fmt0(ct.fuelPerDay)})`, p.bitstack, 'var(--gold)') : ''}
-      ${p.reserve ? row('Mis de côté pour août', `Reste sur Shine · réserve ${fmt0(p.reserve)} sur ${fmt0(p.reserveTarget)}, libérée le 5 septembre`, p.reserveAdded, 'var(--paperDim)') : ''}
+      ${row('Vers le LCL perso', p.motoActive ? `moto ${fmt0(ct.moto)} + ${fmt0(ct.persoBase)}${p.bitstackActive && p.dca ? ` − DCA ${fmt0(p.persoFull - p.perso)}` : ''}` : 'crédit moto terminé', p.perso, 'var(--paper)')}
+      ${p.bitstackActive ? row('Vers Bitstack', `DCA ${fmt0(p.dca)} + essence ${fmt0(p.fuel)}`, p.bitstack, 'var(--gold)') : ''}
+      ${p.reserve ? row('Gardé pour août', `reste sur Shine · ${fmt0(p.reserve)} sur ${fmt0(p.reserveTarget)}`, p.reserveAdded, 'var(--paperDim)') : ''}
       ${p.reserveReleased ? `<div style="font-size:11.5px; color:var(--sage); padding:4px 0;">${icon('spark',11)} Réserve d'août libérée : les ${fmt0(p.reserveReleased)} gardés depuis janvier paient ces virements.</div>` : ''}
-      ${row('Vers le LCL commun', p.short ? `<span style="color:var(--coral);">Shine passerait ${fmt0(p.short)} sous ton plancher : rien ce mois-ci</span>` : `Il restera ≈ ${fmt0(p.shineAfter)} sur Shine`, p.commun, p.short ? 'var(--coral)' : 'var(--sage)')}
-      ${shineIsSimulation(y, m) ? `<div class="shine-sim" style="display:flex; gap:8px; align-items:flex-start; margin:6px 0 0; padding:9px 10px; border-radius:10px; background:var(--surfaceHi); color:var(--paperDim); font-size:12px; line-height:1.45;">${icon('repeat',13)} <div><strong style="color:var(--paper);">Simulation</strong> : rien ne bouge ailleurs tant que le versement Skoot n'est pas marqué « Déjà reçu ». Quand il arrive, ressaisis ton solde Shine avec « Déjà reçu ».</div></div>` : ''}
+      ${row('Vers le LCL commun', p.short ? `<span style="color:var(--coral);">Shine passerait ${fmt0(p.short)} sous ton plancher : rien ce mois-ci</span>` : `il restera ≈ ${fmt0(p.shineAfter)} sur Shine`, p.commun, p.short ? 'var(--coral)' : 'var(--sage)')}
+      ${shineIsSimulation(y, m) ? `<div class="shine-sim" style="display:flex; gap:8px; align-items:center; margin:6px 0 0; padding:8px 10px; border-radius:10px; background:var(--surfaceHi); color:var(--paperDim); font-size:12px; line-height:1.4;">${icon('repeat',13)} <div><strong style="color:var(--paper);">Simulation</strong> : rien ne bouge ailleurs tant que Skoot n'est pas reçu.</div></div>` : ''}
       ${!p.hasCa ? `<div class="alert" style="margin:6px 0 0; font-size:12px;">${icon('alert',13)} <div>Saisis le CA de ${MONTHS[p.caM].toLowerCase()} pour un calcul juste.</div></div>` : ''}
       ${p.hasCa && shineRecurringRule() && !shineIsSimulation(y, m) ? `<div data-shine-sync style="font-size:11px; color:var(--paperDim); margin-top:4px;">${icon('repeat',11)} La récurrence « ${escapeHtml(shineRecurringRule().note || 'Virement Shine')} » du compte commun suit ce montant.</div>` : ''}
       <details style="margin-top:6px;">
@@ -4894,28 +4893,27 @@ function renderShinePlan(){
   } else {
     body = `<div style="font-size:12.5px; color:var(--paperDim); line-height:1.5; margin:2px 0 4px;">Recopie le « Solde restant » affiché par Shine (cotisations déjà déduites) au moment des virements du 5 ${MONTHS[m].toLowerCase()} : l'app calcule ce que tu peux virer avec le CA de ${MONTHS[prevM].toLowerCase()}.</div>`;
   }
-  const hist = Object.keys(ct.shineMonths || {}).sort().reverse().slice(0, 6).map(k=>{
-    const [hy, hm] = k.split('-').map(Number);
-    return `${MONTHS_SHORT[hm-1]} ${hy} : ${fmt0(ct.shineMonths[k].amount)}`;
-  });
+  const afterOn = !!(snap && snap.after);
+  const motoOn = snap ? (typeof snap.moto === 'boolean' ? snap.moto : !!snap.after) : false;
+  const motoShown = caMonthKey(y, m) <= ct.motoEnd;
+  const sw = (field, on, label) => `<button type="button" data-shine-flag="${field}" aria-pressed="${on}" style="flex:1; display:flex; align-items:center; justify-content:center; gap:7px; padding:8px 6px; border-radius:10px; font-size:12.5px; font-weight:600; border:1px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'color-mix(in srgb, var(--sage) 18%, transparent)' : 'transparent'}; color:${on ? 'var(--paper)' : 'var(--paperDim)'};"><span class="flag-box" style="width:15px; height:15px; border-radius:4px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; line-height:1; background:${on ? 'var(--sage)' : 'transparent'}; border:1.5px solid ${on ? 'var(--sage)' : 'var(--paperDim)'}; color:var(--bg);">${on ? '✓' : ''}</span>${label}</button>`;
   return `
     <div class="card ca-shine-card">
-      <div class="row" style="margin-bottom:4px;">
+      <div class="row" style="margin-bottom:2px;">
         <div class="section-title" style="margin:0; font-size:15px;">Virements du 5 ${MONTHS[m].toLowerCase()}${y !== state.viewY ? ` ${y}` : ''}</div>
       </div>
       ${p ? `<div style="font-size:11.5px; color:var(--paperDim);">Depuis Shine · solde saisi le ${savedDate}</div>` : ''}
-      ${body}
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; align-items:end;">
-        ${caField('shineInput', 'Solde restant Shine', snap ? caNum(snap.amount) : '', 'ex : 1409,88')}
-        <label style="min-width:0;"><span class="field-label">Versement Skoot</span>
-          <select id="shineAfterInput" class="field-input" style="margin-bottom:0; font-size:14px; color:var(--paper);">
-            <option value="0" ${snap && snap.after ? '' : 'selected'}>Pas encore reçu</option>
-            <option value="1" ${snap && snap.after ? 'selected' : ''}>Déjà reçu</option>
-          </select>
-        </label>
+      <span class="field-label" style="display:block; margin-top:10px;">Solde restant Shine</span>
+      <div style="display:flex; gap:8px; align-items:stretch;">
+        <input id="shineInput" type="text" inputmode="decimal" class="field-input" style="flex:1; min-width:0; margin-bottom:0; font-size:14px;" placeholder="ex : 1409,88" value="${snap ? caNum(snap.amount) : ''}">
+        <button class="btn-primary" data-save-shine="${caMonthKey(y, m)}" style="flex-shrink:0; justify-content:center; padding:0 18px;">Calculer</button>
       </div>
-      <button class="btn-primary" data-save-shine="${caMonthKey(y, m)}" style="width:100%; justify-content:center; margin-top:10px;">Calculer mes virements</button>
-      ${hist.length ? `<div class="shine-history" style="font-size:11px; color:var(--paperDim); margin-top:8px; line-height:1.5;">Soldes gardés : ${hist.map(escapeHtml).join(' · ')}</div>` : ''}
+      <input type="hidden" id="shineAfterInput" value="${afterOn ? '1' : '0'}">
+      <input type="hidden" id="shineMotoInput" value="${motoOn ? '1' : '0'}">
+      <div class="shine-flags" style="display:flex; gap:8px; margin-top:8px;">
+        ${sw('after', afterOn, 'Skoot reçu')}${motoShown ? sw('moto', motoOn, 'Moto reçue') : ''}
+      </div>
+      ${body}
     </div>`;
 }
 // Suivi d'activite (chiffre d'affaires et virements du 5) : seulement pour qui a une activite. Il apparait
@@ -4931,7 +4929,7 @@ function renderCaCard(){
   const ct = state.data.caTracker || {};
   const pct = s.target > 0 ? Math.min(100, Math.round(s.ca / s.target * 100)) : 0;
   const color = s.reached ? 'var(--sage)' : 'var(--gold)';
-  const net = s.totalIn * (1 - (ct.urssaf ?? 0.23));
+  const net = s.payout * (1 - (ct.urssaf ?? 0.23));
   let status;
   if(s.reached) status = `<span style="color:var(--sage); font-weight:600;">${icon('spark',11)} Atteint${s.ca > s.target ? ` · +${fmt0(s.ca - s.target)}` : ''}</span>`;
   else if(s.when === 'past') status = `Manqué : ${fmt0(s.remaining)}`;
@@ -4951,16 +4949,15 @@ function renderCaCard(){
         <div style="font-size:12.5px; color:var(--paperDim);">sur ${fmt0(s.target)}</div>
       </div>
       <div class="catbar-track" style="margin:6px 0 10px;"><div class="catbar-fill" style="width:${pct}%; background:${ct.color || COLORS.gold};"></div></div>
-      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
+      <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px;">
         ${perDayTile}
-        ${caTile('Skoot', fmt0(s.payout), 'var(--paper)', `début ${MONTHS_SHORT[(m+1)%12].toLowerCase()}.`)}
-        ${caTile('Net encaissé', `≈ ${fmt0(net)}`, 'var(--sage)', `brut ${fmt0(s.totalIn)}`)}
+        ${caTile(`Skoot · début ${MONTHS_SHORT[(m+1)%12].toLowerCase()}.`, fmt0(s.payout), 'var(--paper)', `≈ ${fmt0(net)} net d'URSSAF`)}
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
-        ${caField('caInput', 'CA Skoot à date', s.hasSkoot ? caNum(s.skoot) : '', 'avec commission')}
-        ${caField('caPersoInput', 'Courses perso', s.hasPerso ? caNum(s.perso) : '', 'sans commission')}
+      <span class="field-label" style="display:block; margin-top:10px;">CA Skoot à date</span>
+      <div style="display:flex; gap:8px; align-items:stretch;">
+        <input id="caInput" type="text" inputmode="decimal" class="field-input" style="flex:1; min-width:0; margin-bottom:0; font-size:14px;" placeholder="avec commission" value="${s.hasSkoot ? caNum(s.skoot) : ''}">
+        <button class="btn-primary" data-save-ca="${s.key}" style="flex-shrink:0; justify-content:center; padding:0 18px;">Enregistrer</button>
       </div>
-      <button class="btn-primary" data-save-ca="${s.key}" style="width:100%; justify-content:center; margin-top:10px;">Enregistrer le CA</button>
       <details style="margin-top:12px;">
         <summary style="font-size:11.5px; color:var(--paperDim); cursor:pointer;">Réglages</summary>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
@@ -5946,21 +5943,32 @@ function bindEvents(){
     mutateData(d=>{ d.budgets[id] = val; });
   }));
 
+  app.querySelectorAll('[data-shine-flag]').forEach(el=>el.addEventListener('click', ()=>{
+    const hid = document.getElementById(el.dataset.shineFlag === 'after' ? 'shineAfterInput' : 'shineMotoInput');
+    if(!hid) return;
+    hid.value = hid.value === '1' ? '0' : '1';
+    // Un solde deja saisi : on recalcule tout de suite ; sinon on met juste la case a jour.
+    const inp = document.getElementById('shineInput'), btn = document.querySelector('[data-save-shine]');
+    if(inp && inp.value.trim() !== '' && btn){ btn.click(); return; }
+    const on = hid.value === '1'; el.setAttribute('aria-pressed', on);
+    el.style.borderColor = on ? 'var(--sage)' : 'var(--line)'; el.style.color = on ? 'var(--paper)' : 'var(--paperDim)';
+    el.style.background = on ? 'color-mix(in srgb, var(--sage) 18%, transparent)' : 'transparent';
+    const box = el.querySelector('.flag-box'); if(box){ box.textContent = on ? '✓' : ''; box.style.background = on ? 'var(--sage)' : 'transparent'; box.style.borderColor = on ? 'var(--sage)' : 'var(--paperDim)'; }
+  }));
   app.querySelectorAll('[data-save-ca]').forEach(el=>el.addEventListener('click', ()=>{
     const key = el.dataset.saveCa;
     // Champ vide = valeur du mois effacee ; sinon montant >= 0 (virgule ou espaces acceptes).
     const read = (id)=>{ const inp = document.getElementById(id); const raw = inp ? inp.value.trim() : ''; return raw === '' ? null : parseAmountInput(raw); };
-    const skoot = read('caInput'), perso = read('caPersoInput');
-    if((skoot !== null && !(skoot >= 0)) || (perso !== null && !(perso >= 0))){ showToast('Montant invalide'); return; }
+    const skoot = read('caInput');
+    if(skoot !== null && !(skoot >= 0)){ showToast('Montant invalide'); return; }
     mutateData(d=>{
-      if(!d.caTracker.perso) d.caTracker.perso = {};
-      [['months', skoot], ['perso', perso]].forEach(([f, v])=>{ if(v === null) delete d.caTracker[f][key]; else d.caTracker[f][key] = Math.round(v*100)/100; });
+      if(skoot === null) delete d.caTracker.months[key]; else d.caTracker.months[key] = Math.round(skoot*100)/100;
       // Le CA d'un mois sert aux virements du 5 du mois suivant : on recalcule ce mois-la s'il a un solde.
       const [cy, cm] = key.split('-').map(Number);
       const payKey = cm === 12 ? `${cy+1}-01` : `${cy}-${String(cm+1).padStart(2,'0')}`;
       syncShineRecurring(d, d.caTracker.shineMonths[payKey] ? payKey : null);
     });
-    showToast(skoot === null && perso === null ? 'CA du mois effacé' : 'CA mis à jour');
+    showToast(skoot === null ? 'CA du mois effacé' : 'CA mis à jour');
   }));
   app.querySelectorAll('[data-save-ca-settings]').forEach(el=>el.addEventListener('click', ()=>{
     const t = parseAmountInput((document.getElementById('caTargetInput')||{}).value);
@@ -5977,7 +5985,8 @@ function bindEvents(){
     const v = parseAmountInput(raw);
     if(!isFinite(v)){ showToast('Montant invalide'); return; }
     const after = (document.getElementById('shineAfterInput')||{}).value === '1';
-    mutateData(d=>{ d.caTracker.shineMonths[key] = { amount: Math.round(v*100)/100, after, date: localYMD(new Date()) }; syncShineRecurring(d, key); });
+    const moto = (document.getElementById('shineMotoInput')||{}).value === '1';
+    mutateData(d=>{ d.caTracker.shineMonths[key] = { amount: Math.round(v*100)/100, after, moto, date: localYMD(new Date()) }; syncShineRecurring(d, key); });
   }));
   app.querySelectorAll('[data-save-ca-transfer-settings]').forEach(el=>el.addEventListener('click', ()=>{
     const f = parseAmountInput((document.getElementById('caFloorInput')||{}).value);

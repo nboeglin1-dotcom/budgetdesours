@@ -49,7 +49,7 @@ test.describe('Objectif de CA', () => {
       assert.match(txt, /Reste 52\s€/);
       assert.match(txt, /≈ 26\s€\s*2 j\. ouvrés/);   // 52 € sur 2 jours ouvrés
       assert.match(txt, /1\s518/); // 4 048,50 × 0,375 ≈ 1 518 €
-      assert.match(txt, /Net encaissé\s*≈ 1\s169\s€\s*brut 1\s518\s€/); // visible même sans courses perso
+      assert.match(txt, /≈ 1\s169\s€ net d.URSSAF/);
       // Champ vidé = mois effacé
       await page.fill('#caInput', '');
       await page.click('[data-save-ca]');
@@ -57,26 +57,19 @@ test.describe('Objectif de CA', () => {
       assert.deepEqual(errors, []);
     }));
 
-  test('CA6 Courses perso : sans commission, converties en équivalent CA Skoot', () =>
-    withApp({ now:'2026-11-10T19:00:00+01:00', data: baseData({ caTracker:{ enabled:true } }) }, async ({ page, errors }) => {
+  test('CA6 Plus de case « Courses perso » : CA = Skoot seul, l\'historique perso est gardé mais ignoré', () =>
+    withApp({ now:'2026-11-10T19:00:00+01:00', data: baseData({ caTracker:{ enabled:true, perso:{ '2026-11':300 } } }) }, async ({ page, errors }) => {
       await page.click('[data-tab="goals"]');
+      assert.equal(await page.$('#caPersoInput'), null);
       await page.fill('#caInput', '2000');
-      await page.fill('#caPersoInput', '300');
       await page.click('[data-save-ca]');
       const s = await page.evaluate(() => caMonthStatus(2026, 10));
-      assert.equal(s.skoot, 2000); assert.equal(s.perso, 300);
-      assert.equal(s.ca, 2800);        // 2000 + 300 / 0,375
-      assert.equal(s.payout, 750);     // la commission ne porte que sur Skoot
-      assert.equal(s.totalIn, 1050);
-      assert.equal(s.remaining, 1300);
-      const txt = await page.textContent('.ca-card');
-      assert.doesNotMatch(txt, /Dont courses perso/);   // phrase retirée pour gagner de la place
-      // Vider seulement les courses perso garde le CA Skoot
-      await page.fill('#caPersoInput', '');
-      await page.click('[data-save-ca]');
-      const ct = await page.evaluate(() => state.data.caTracker);
-      assert.equal(ct.months['2026-11'], 2000);
-      assert.equal('2026-11' in ct.perso, false);
+      assert.equal(s.skoot, 2000);
+      assert.equal(s.ca, 2000);
+      assert.equal(s.payout, 750);
+      assert.equal(s.remaining, 2100);
+      assert.match(await page.textContent('.ca-card'), /≈ 578\s€ net d.URSSAF/);
+      assert.equal(await page.evaluate(() => state.data.caTracker.perso['2026-11']), 300);   // rien d'effacé
       assert.deepEqual(errors, []);
     }));
 
@@ -141,8 +134,8 @@ test.describe('Objectif de CA', () => {
       await page.click('[data-tab="goals"]');
       await page.evaluate(() => { state.viewY = 2027; state.viewM = 1; rerender(); });
       const txt = await page.textContent('.ca-shine-card');
-      assert.match(txt, /Mis de côté pour août\s*150\s€/);
-      assert.match(txt, /réserve 450\s€ sur 1\s200\s€/);
+      assert.match(txt, /Gardé pour août\s*150\s€/);
+      assert.match(txt, /reste sur Shine · 450\s€ sur 1\s200\s€/);
       await page.evaluate(() => { state.viewY = 2027; state.viewM = 7; rerender(); });
       assert.match(await page.textContent('.ca-shine-card'), /Réserve d'août libérée/);
       assert.deepEqual(errors, []);
@@ -167,7 +160,7 @@ test.describe('Objectif de CA', () => {
       const txt = await page.textContent('.ca-shine-card');
       assert.match(txt, /Vers le LCL perso\s*400\s€/);
       assert.match(txt, /Vers Bitstack\s*780\s€/);
-      assert.match(txt, /DCA 450\s€ \+ essence 330\s€ \(22 jours × 15\s€\)/);
+      assert.match(txt, /DCA 450\s€ \+ essence 330\s€ : 22 jours × 15\s€/);
       // Réglages : DCA à 500 €, essence à 16 €/jour
       await page.evaluate(() => document.querySelector('.ca-card details').open = true);
       await page.fill('#caDcaInput', '500');
@@ -215,7 +208,10 @@ test.describe('Objectif de CA', () => {
       assert.equal(sm['2026-11'].amount, 3253.3);
       assert.equal(sm['2026-12'].amount, 2900);
       txt = await page.textContent('.ca-shine-card');
-      assert.match(txt, /Soldes gardés : déc\.? 2026/i);
+      assert.doesNotMatch(txt, /Soldes gardés/);                       // historique retiré (10/12/2026)
+      // Le choix « Skoot reçu » recalcule tout de suite
+      await page.click('[data-shine-flag="after"]');
+      assert.equal(await page.evaluate(() => state.data.caTracker.shineMonths['2026-12'].after), true);
       await page.evaluate(() => { state.viewY = 2026; state.viewM = 9; rerender(); });
       assert.equal(await page.inputValue('#shineInput'), '3253,3');
       assert.match(await page.textContent('.ca-shine-card'), /Virements du 5 novembre/);
@@ -248,17 +244,17 @@ test.describe('Objectif de CA', () => {
       assert.deepEqual(errors, []);
     }));
 
-  test('CA16 Courses perso enregistrées en décembre : le virement du 5 janvier suivant est resynchronisé (changement d’année)', () =>
+  test('CA16 CA de décembre enregistré début janvier : le virement du 5 janvier suivant est resynchronisé (changement d’année)', () =>
     withApp({ now:'2027-01-02T10:00:00+01:00', data: baseData({
       caTracker:{ months:{ '2026-12':4000 }, shineMonths:{ '2027-01':{ amount:4500, after:true, date:'2027-01-02' } } },
       recurring:[{ id:'rs', type:'income', amount:1, category:'autres', note:'Virement Shine', frequency:'monthly', accountId:'main', nextDate:'2027-01-05T00:00:00.000Z' }]
     }) }, async ({ page, errors }) => {
       await page.click('[data-tab="goals"]');
       await page.evaluate(() => { state.viewY = 2026; state.viewM = 11; rerender(); });
-      await page.fill('#caPersoInput', '30');
+      await page.fill('#caInput', '4200');
       await page.click('[data-save-ca]');
-      const r = await page.evaluate(() => ({ perso: state.data.caTracker.perso['2026-12'], amount: state.data.recurring[0].amount, commun: shineTransferPlan(2027, 0).commun }));
-      assert.equal(r.perso, 30);
+      const r = await page.evaluate(() => ({ ca: state.data.caTracker.months['2026-12'], amount: state.data.recurring[0].amount, commun: shineTransferPlan(2027, 0).commun }));
+      assert.equal(r.ca, 4200);
       assert.ok(r.commun > 0);
       assert.equal(r.amount, r.commun);
       assert.deepEqual(errors, []);
@@ -273,7 +269,7 @@ test.describe('Objectif de CA', () => {
       await page.click('[data-tab="goals"]');
       await page.fill('#shineInput', '1500');
       await page.click('[data-save-shine]');
-      assert.match(await page.textContent('.ca-shine-card'), /Simulation : rien ne bouge ailleurs tant que le versement Skoot n'est pas marqué « Déjà reçu »/);
+      assert.match(await page.textContent('.ca-shine-card'), /Simulation : rien ne bouge ailleurs tant que Skoot n'est pas reçu/);
       const r = await page.evaluate(() => ({ rule: state.data.recurring[0], jan: recurringOccurrencesInMonth(2027, 0).income }));
       assert.equal(r.rule.amount, 1010);
       assert.deepEqual(r.rule.exceptions, {});
@@ -282,6 +278,28 @@ test.describe('Objectif de CA', () => {
       await page.fill('#shineInput', '');
       await page.click('[data-save-shine]');
       assert.deepEqual(await page.evaluate(() => state.data.caTracker.shineMonths), {});
+      assert.deepEqual(errors, []);
+    }));
+
+  test('CA18 Skoot reçu mais moto pas encore arrivée : la moto est ajoutée, Skoot ne l\'est pas ; anciens soldes « Déjà reçu » = les deux reçus', () =>
+    withApp({ now:'2026-12-05T08:00:00+01:00', data: baseData({
+      caTracker:{ months:{ '2026-11':4000 }, shineMonths:{ '2026-11':{ amount:3000, after:true, date:'2026-11-04' } } }
+    }) }, async ({ page, errors }) => {
+      const old = await page.evaluate(() => shineTransferPlan(2026, 10));
+      assert.equal(old.motoIn, 0);                                     // ancien format : moto comprise
+      await page.click('[data-tab="goals"]');
+      await page.evaluate(() => { state.viewY = 2026; state.viewM = 10; rerender(); });   // CA de novembre → virements du 5 décembre
+      await page.fill('#shineInput', '3000');
+      await page.click('[data-shine-flag="after"]');                   // Skoot reçu, moto non
+      await page.click('[data-save-shine]');
+      const r = await page.evaluate(() => ({ snap: state.data.caTracker.shineMonths['2026-12'], p: shineTransferPlan(2026, 11) }));
+      assert.equal(r.snap.after, true); assert.equal(r.snap.moto, false);
+      assert.equal(r.p.payout, 0);
+      assert.equal(r.p.motoIn, 697);
+      await page.click('[data-shine-flag="moto"]');                    // la moto arrive : recalcul immédiat
+      const r2 = await page.evaluate(() => ({ snap: state.data.caTracker.shineMonths['2026-12'], p: shineTransferPlan(2026, 11) }));
+      assert.equal(r2.snap.moto, true); assert.equal(r2.p.motoIn, 0);
+      assert.ok(Math.abs((r.p.commun - r2.p.commun) - 697) < 10);     // même solde saisi : 697 de moins (arrondi à 10)
       assert.deepEqual(errors, []);
     }));
 
