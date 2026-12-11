@@ -442,14 +442,16 @@ test('B20 Accueil épuré : Fin de mois avec l’écart au coussin, Il me reste 
   const { page, errors } = app;
   try{
     // fin de mois = 1 500 − 100 − 120 − 200 restant en Alimentation = 1 080 → 580 au-dessus du coussin
-    assert.match(await page.textContent('.home-balance'), /Fin de mois\s*1\s080,00\s€[\s\S]*580,00\s€ au-dessus du coussin de 500\s€/);
+    // carte météo (11/12/2026) : la ligne dit ce qu'on peut encore dépenser (200 restants, coussin tenu même tout dépensé)
+    assert.match(await page.textContent('.home-balance'), /Fin de mois\s*1\s080,00\s€[\s\S]*Encore 200\s€ dans les enveloppes, coussin tenu/);
     assert.equal(await page.$('.home-balance .catbar-track'), null);            // plus de barre dans la case
     assert.match(await page.textContent('.home-env'), /^\s*Il me reste\s*Alimentation/);           // plus de total : les lignes seules
     const g = await page.$$eval('.home-env .env-gauge > span', els => els.map(e => [e.style.width, e.style.background]));
     assert.deepEqual(g.map(x => x[0]), ['33%', '100%']);                       // Alimentation 100/300, Loisirs dépassée
     assert.match(g[1][1], /coral/);
     await page.evaluate(() => { state.data.caTracker.communCushion = 1500; rerender(); });
-    assert.match(await page.textContent('.home-balance'), /420,00\s€ sous le coussin de 1\s500\s€/);
+    // même en s'arrêtant là (1 280) on reste sous 1 500 : 220 à trouver
+    assert.match(await page.textContent('.home-balance'), /220\s€ à trouver pour tenir le coussin/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
@@ -532,4 +534,47 @@ test('B24 Défis du mois : carte chez Julie seulement, jusqu’à 2 défis (mont
     assert.doesNotMatch(c2, /passages/);
     assert.deepEqual(app2.errors, []);
   } finally { await app2.close(); }
+});
+
+test('B24 Carte météo : ours selon la fin de mois, barre des enveloppes, ligne selon le cas, mois passé sans barre', async () => {
+  const data = baseData({ caTracker:{ enabled:true }, budgets:{ alimentation:600 }, lastRolloverCheck:'2026-11',
+    transactions:[tx({ type:'income', amount:1000, category:'salaire', date:D('2026-11-02') }), tx({ amount:700, category:'autres_d', date:D('2026-11-05') }),
+      tx({ type:'income', amount:1400, category:'salaire', date:D('2026-12-02') }), tx({ amount:200, category:'alimentation', date:D('2026-12-03') }), tx({ amount:150, category:'autres_d', date:D('2026-12-04') })] });
+  const app = await openApp({ now:'2026-12-11T12:00:00+01:00', data });
+  const { page, errors } = app;
+  try{
+    // novembre fini à 300 ; décembre : 300 + 1 400 − 200 − 150 − 400 restants = 950 → au-dessus de 800 : ravi, soleil
+    assert.match(await page.textContent('.home-balance'), /Fin de mois\s*950,00\s€/);
+    assert.equal(await page.getAttribute('.home-bear .weather-bear', 'data-weather'), 'sun');
+    assert.ok(await page.$('.home-weather-bar .home-weather-cushion'));
+    assert.match(await page.textContent('.home-weather-stop'), /si on s'arrête là · 1\s350\s€/);
+    assert.match(await page.textContent('.home-sub'), /Encore 400\s€ dans les enveloppes, coussin tenu/);
+    // une grosse dépense hors enveloppe : 950 − 700 = 250 → pluie ; 650 si on s'arrête là → 150 possibles avant le coussin
+    await page.evaluate(() => { state.data.transactions.push({ id:'x1', type:'expense', amount:700, category:'autres_d', date:new Date('2026-12-10T12:00:00+01:00').toISOString(), accountId:'main', note:'' }); rerender(); });
+    assert.equal(await page.getAttribute('.home-bear .weather-bear', 'data-weather'), 'rain');
+    assert.match(await page.textContent('.home-sub'), /Encore 150\s€ dans les enveloppes avant le coussin/);
+    // sous zéro même en s'arrêtant là : orage et la phrase de l'ours
+    await page.evaluate(() => { state.data.transactions.push({ id:'x2', type:'expense', amount:800, category:'autres_d', date:new Date('2026-12-10T12:00:00+01:00').toISOString(), accountId:'main', note:'' }); rerender(); });
+    assert.equal(await page.getAttribute('.home-bear .weather-bear', 'data-weather'), 'storm');
+    assert.match(await page.textContent('.home-sub'), /à trouver d'ici le 31/);
+    // mois passé : pas de barre, la phrase de fin de mois
+    await page.evaluate(() => setState({ viewY:2026, viewM:10 }));
+    assert.equal(await page.$('.home-weather-bar'), null);
+    assert.match(await page.textContent('.home-sub'), /Mois fini sous ton coussin de 500\s€/);
+    assert.equal(await page.getAttribute('.home-bear .weather-bear', 'data-weather'), 'rain');
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
+
+test('B25 Carte météo sans activité suivie (budget d’un enfant) : pas de trait de coussin, ligne jusqu’à zéro', async () => {
+  const app = await openApp({ now:'2026-12-11T12:00:00+01:00', data: baseData({ budgets:{ loisirs:100 }, lastRolloverCheck:'2026-11',
+    transactions:[tx({ type:'income', amount:300, category:'salaire', date:D('2026-12-02') }), tx({ amount:40, category:'loisirs', date:D('2026-12-03') })] }) });
+  const { page, errors } = app;
+  try{
+    // 300 − 40 − 60 restants = 200 → ravi, soleil
+    assert.equal(await page.getAttribute('.home-bear .weather-bear', 'data-weather'), 'sun');
+    assert.equal(await page.$('.home-weather-cushion'), null);
+    assert.match(await page.textContent('.home-sub'), /Encore 60\s€ dans les enveloppes$/);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
 });

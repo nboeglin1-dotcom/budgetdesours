@@ -2373,6 +2373,19 @@ function bearMascot(mood, size=64){
     <ellipse cx="12" cy="15.9" rx="1.3" ry="1" fill="#7A5233"/>
   </svg>`;
 }
+// Meteo de l'accueil (11/12/2026) : l'ours de la carte Fin de mois, avec le temps qui va avec son humeur.
+// Une seule regle (bearMoodFromEnd) : inquiet = orage, neutre = pluie, content = nuages, ravi = soleil.
+const WEATHER_OF_MOOD = { worried:'storm', neutral:'rain', content:'cloud', happy:'sun', sleepy:'cloud' };
+function weatherBear(mood, size=66){
+  const w = WEATHER_OF_MOOD[mood] || 'cloud';
+  const inner = bearMascot(mood, 24).replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+  const cloud = c => `<g fill="${c}"><circle cx="22.5" cy="6.5" r="2.6"/><circle cx="25.8" cy="5.2" r="3.3"/><circle cx="29" cy="7" r="2.4"/><rect x="21" y="6.5" width="9.5" height="3" rx="1.5"/></g>`;
+  const sun = `<g><circle cx="25" cy="6" r="3.6" fill="#E9B44C"/>${[0,45,90,135,180,225,270,315].map(a=>{ const r=a*Math.PI/180; return `<line x1="${(25+5*Math.cos(r)).toFixed(2)}" y1="${(6+5*Math.sin(r)).toFixed(2)}" x2="${(25+6.6*Math.cos(r)).toFixed(2)}" y2="${(6+6.6*Math.sin(r)).toFixed(2)}" stroke="#E9B44C" stroke-width="1.1" stroke-linecap="round"/>`; }).join('')}</g>`;
+  const drops = `<g fill="#6E9CC4"><path d="M23 11.6 q-.9 1.8 0 2.1 q.9-.3 0-2.1Z"/><path d="M26.4 11.2 q-.9 1.8 0 2.1 q.9-.3 0-2.1Z"/><path d="M29.4 11.6 q-.9 1.8 0 2.1 q.9-.3 0-2.1Z"/></g>`;
+  const bolt = `<path d="M26.6 9.6 L24.6 13 L26.2 13 L25 16.4 L28.2 12 L26.5 12 L27.6 9.6Z" fill="#E9B44C"/>`;
+  const art = { sun, cloud: cloud('#C9CED6'), rain: cloud('#8E9AA8') + drops, storm: cloud('#5F6B7A') + bolt }[w];
+  return `<svg class="weather-bear" data-weather="${w}" width="${Math.round(size*32/26)}" height="${size}" viewBox="0 0 32 26" fill="none">${art}<g transform="translate(0,2)">${inner}</g></svg>`;
+}
 // Humeur de l'ours selon la fin de mois affichee, comparee au coussin du commun (500 € par defaut) :
 // sous zero → inquiet, sous le coussin → neutre, coussin tenu → content, nettement au-dessus → ravi.
 function bearMoodFromEnd(end){
@@ -3964,7 +3977,7 @@ function renderDashboard(){
               <div class="mono home-end" style="font-size:${Math.abs(shown)>=10000 ? 26 : 32}px; font-weight:600; letter-spacing:-.5px; white-space:nowrap; min-width:0; color:${shown<0?'var(--coral)':'var(--paper)'};">${shown<0?'−':''}${fmt2(Math.abs(shown))}</div>
             </div>
            </div>
-           <span class="home-bear" title="Humeur du mois" style="display:inline-flex; flex-shrink:0; margin:-6px -4px -6px 0;">${bearMascot(bearMoodFromEnd(endShown), 66)}</span>
+           <span class="home-bear" title="Météo du mois" style="display:inline-flex; flex-shrink:0; margin:-6px -4px -6px 0;">${weatherBear(bearMoodFromEnd(endShown), 66)}</span>
 
           </div>
           ${(()=>{ const eL = env.rows.reduce((a,r)=>a+r.limit,0), eS = env.rows.reduce((a,r)=>a+r.spent,0); const er = eL>0 ? Math.min(1, eS/eL) : 0;
@@ -3974,12 +3987,41 @@ function renderDashboard(){
             const gaps = isNow ? dataGaps() : { ca: [], other: [] };
             const gapCa = gaps.ca.length && !renderDay5() ? gaps.ca.join(' et ') : '';
             const gapOther = gaps.other.join(' · ');
-            // Case epuree : le montant seul ; une ligne n'apparait que pour une alerte (saisie manquante, sous le coussin).
-            // Mois en cours avec activite : ecart au coussin (vert au-dessus, or en dessous) ; il remplace l'alerte « sous le coussin ». Sous zero : la phrase de l'ours (« X € a trouver »).
-            const dc = endShown - cushion;
-            const cushionTxt = isNow && hasCaActivity() && endShown >= 0 ? `<span class="home-cushion" style="color:${dc >= 0 ? 'var(--sage)' : 'var(--gold)'};">${dc >= 0 ? `${fmt2(dc)} au-dessus du coussin de ${fmt0(cushion)}` : `${fmt2(-dc)} sous le coussin de ${fmt0(cushion)}`}</span>` : '';
-            const alertTxt = gapCa ? `<span class="data-gap" style="color:var(--gold);">Estimation : ${gapCa} à saisir</span>` : gapOther ? `<span class="data-gap" style="color:var(--gold);">À vérifier : ${gapOther}</span>` : cushionTxt || (warn ? `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, past)}</span>` : '');
-            return alertTxt ? `<div class="home-sub" style="font-size:12.5px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${alertTxt}</div>` : ''; })()}
+            // Carte meteo (11/12/2026). Mois en cours : une barre (vert = reste des enveloppes, de la fin de mois estimee
+            // a « si on s'arrete la »), le trait du coussin (avec activite), et une ligne sur ce qu'on peut encore faire.
+            // Une saisie manquante passe toujours avant cette ligne (un chiffre base sur un oubli serait faux).
+            // Mois passe : pas de barre, la phrase de fin de mois de l'ours. Mois a venir : comme avant (alerte seulement).
+            const hasC = hasCaActivity(), C = hasC ? cushion : 0;
+            const envLeft = env.rows.reduce((a,r)=>a + (r.left || 0), 0), envTotal = env.rows.reduce((a,r)=>a + (r.limit || 0), 0);
+            const stop = endShown + envLeft;
+            let lineTxt = '';
+            if(isNow){
+              if(stop < 0) lineTxt = `<span class="bear-line" style="color:var(--coral);">${bearLineFromEnd(endShown, false)}</span>`;
+              else if(stop < C) lineTxt = `<span class="home-cushion" style="color:var(--coral);">${fmt0(C - stop)} à trouver pour tenir le coussin</span>`;
+              else if(envLeft < 0.5){ if(hasC) lineTxt = `<span class="home-cushion" style="color:var(--sage);">${fmt0(endShown - C)} au-dessus du coussin de ${fmt0(C)}</span>`; }
+              else if(endShown >= C) lineTxt = `<span class="home-cushion" style="color:var(--sage);">Encore ${fmt0(envLeft)} dans les enveloppes${hasC ? ', coussin tenu' : ''}</span>`;
+              else lineTxt = `<span class="home-cushion" style="color:var(--gold);">Encore ${fmt0(stop - C)} dans les enveloppes avant ${hasC ? 'le coussin' : 'zéro'}</span>`;
+            } else if(past) lineTxt = `<span class="bear-line" style="color:var(--paperDim);">${bearLineFromEnd(endShown, true)}</span>`;
+            else if(warn) lineTxt = `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, false)}</span>`;
+            const alertTxt = gapCa ? `<span class="data-gap" style="color:var(--gold);">Estimation : ${gapCa} à saisir</span>` : gapOther ? `<span class="data-gap" style="color:var(--gold);">À vérifier : ${gapOther}</span>` : lineTxt;
+            let bar = '';
+            if(isNow && envTotal > 0){
+              const lo = Math.min(0, endShown), hi = Math.max(stop, C, 1), pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+              const pE = pos(endShown), pS = pos(stop), pC = pos(C), p0 = pos(0);
+              const eu = v => fmt0(v).replace(/\s/g, ' ');
+              bar = `<div class="home-weather-bar" style="position:relative; height:8px; border-radius:4px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:12px 0 4px;">
+                <div class="home-weather-env" style="position:absolute; left:${pE}%; width:${Math.max(0, pS - pE)}%; top:0; height:8px; border-radius:4px; background:var(--sage);"></div>
+                ${endShown < 0 ? `<div style="position:absolute; left:0; width:${p0}%; top:0; height:8px; border-radius:4px 0 0 4px; background:var(--coral);"></div><div style="position:absolute; left:calc(${p0}% - 1px); top:-3px; width:2px; height:14px; background:var(--coral); border-radius:1px;"></div>` : ''}
+                ${hasC ? `<div class="home-weather-cushion" style="position:absolute; left:calc(${pC}% - 1px); top:-3px; width:2px; height:14px; background:var(--paper); border-radius:1px;"></div>` : ''}
+              </div>
+              <div style="position:relative; height:15px; font-size:11.5px; color:var(--paperDim); white-space:nowrap;">
+                ${endShown < 0 ? `<span style="position:absolute; left:${p0}%; transform:translateX(-50%); color:var(--coral);">0 €</span>` : ''}
+                ${hasC && stop >= C && pC < 52 && Math.abs(pC - p0) > 12 ? `<span style="position:absolute; left:${pC}%; transform:translateX(-50%);">${eu(C)}</span>` : ''}
+                ${hasC && stop < C ? `<span style="position:absolute; right:0;">${eu(C)}</span>` : ''}
+                <span class="home-weather-stop" style="position:absolute; right:${100 - pS}%;">si on s'arrête là · <b class="mono" style="color:var(--paper);">${eu(stop)}</b></span>
+              </div>`;
+            }
+            return bar + (alertTxt ? `<div class="home-sub" style="font-size:12.5px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${alertTxt}</div>` : ''); })()}
 
           </div>
           <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
