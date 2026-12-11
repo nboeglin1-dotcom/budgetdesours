@@ -3994,34 +3994,37 @@ function renderDashboard(){
             const hasC = hasCaActivity(), C = hasC ? cushion : 0;
             const envLeft = env.rows.reduce((a,r)=>a + (r.left || 0), 0), envTotal = env.rows.reduce((a,r)=>a + (r.limit || 0), 0);
             const stop = endShown + envLeft;
+            // Barre en couleurs (11/12/2026) : l'argent qui reste dans les enveloppes, colore selon ou il mene :
+            // vert « libres » (au-dessus du coussin), or « dans le coussin » (le depenser fait passer sous le coussin),
+            // rouge « a decouvert » (le depenser fait passer sous zero). A droite : « si on s'arrete la ». La legende remplace la ligne.
+            const withBar = isNow && envTotal > 0;
             let lineTxt = '';
-            if(isNow){
+            if(isNow && !withBar){
               if(stop < 0) lineTxt = `<span class="bear-line" style="color:var(--coral);">${bearLineFromEnd(endShown, false)}</span>`;
               else if(stop < C) lineTxt = `<span class="home-cushion" style="color:var(--coral);">${fmt0(C - stop)} à trouver pour tenir le coussin</span>`;
-              else if(envLeft < 0.5){ if(hasC) lineTxt = `<span class="home-cushion" style="color:var(--sage);">${fmt0(endShown - C)} au-dessus du coussin de ${fmt0(C)}</span>`; }
-              else if(endShown >= C) lineTxt = `<span class="home-cushion" style="color:var(--sage);">Encore ${fmt0(envLeft)} dans les enveloppes${hasC ? ', coussin tenu' : ''}</span>`;
-              else lineTxt = `<span class="home-cushion" style="color:var(--gold);">Encore ${fmt0(stop - C)} dans les enveloppes avant ${hasC ? 'le coussin' : 'zéro'}</span>`;
+              else if(hasC) lineTxt = `<span class="home-cushion" style="color:var(--sage);">${fmt0(endShown - C)} au-dessus du coussin de ${fmt0(C)}</span>`;
             } else if(past) lineTxt = `<span class="bear-line" style="color:var(--paperDim);">${bearLineFromEnd(endShown, true)}</span>`;
-            else if(warn) lineTxt = `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, false)}</span>`;
+            else if(!isNow && warn) lineTxt = `<span class="bear-line" style="color:${endShown < 0 ? 'var(--coral)' : 'var(--gold)'};">${bearLineFromEnd(endShown, false)}</span>`;
             const alertTxt = gapCa ? `<span class="data-gap" style="color:var(--gold);">Estimation : ${gapCa} à saisir</span>` : gapOther ? `<span class="data-gap" style="color:var(--gold);">À vérifier : ${gapOther}</span>` : lineTxt;
-            let bar = '';
-            if(isNow && envTotal > 0){
-              const lo = Math.min(0, endShown), hi = Math.max(stop, C, 1), pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
-              const pE = pos(endShown), pS = pos(stop), pC = pos(C), p0 = pos(0);
-              const eu = v => fmt0(v).replace(/\s/g, ' ');
-              bar = `<div class="home-weather-bar" style="position:relative; height:8px; border-radius:4px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:12px 0 4px;">
-                <div class="home-weather-env" style="position:absolute; left:${pE}%; width:${Math.max(0, pS - pE)}%; top:0; height:8px; border-radius:4px; background:var(--sage);"></div>
-                ${endShown < 0 ? `<div style="position:absolute; left:0; width:${p0}%; top:0; height:8px; border-radius:4px 0 0 4px; background:var(--coral);"></div><div style="position:absolute; left:calc(${p0}% - 1px); top:-3px; width:2px; height:14px; background:var(--coral); border-radius:1px;"></div>` : ''}
-                ${hasC ? `<div class="home-weather-cushion" style="position:absolute; left:calc(${pC}% - 1px); top:-3px; width:2px; height:14px; background:var(--paper); border-radius:1px;"></div>` : ''}
+            const subLine = txt => txt ? `<div class="home-sub" style="font-size:12.5px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${txt}</div>` : '';
+            if(!withBar) return subLine(alertTxt);
+            const lo = Math.min(0, endShown), hi = Math.max(stop, C, 1), pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+            const eu = v => fmt0(v).replace(/\s/g, ' ');
+            const seg = (from, to, col, cls) => to - from > 0.005 ? `<div class="${cls}" style="position:absolute; left:${pos(from)}%; width:${pos(to) - pos(from)}%; top:0; height:10px; background:${col};"></div>` : '';
+            const over = Math.max(0, Math.min(stop, 0) - endShown), inCush = Math.max(0, Math.min(stop, C) - Math.max(endShown, 0)), free = Math.max(0, stop - Math.max(endShown, C));
+            const bar = `<div class="home-weather-bar" style="position:relative; height:10px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:12px 0 0;">
+                ${seg(endShown, Math.min(stop, 0), 'var(--coral)', 'seg-over')}${seg(Math.max(endShown, 0), Math.min(stop, C), 'var(--gold)', 'seg-cushion')}${seg(Math.max(endShown, C), stop, 'var(--sage)', 'seg-free')}
               </div>
-              <div style="position:relative; height:15px; font-size:11.5px; color:var(--paperDim); white-space:nowrap;">
-                ${endShown < 0 ? `<span style="position:absolute; left:${p0}%; transform:translateX(-50%); color:var(--coral);">0 €</span>` : ''}
-                ${hasC && stop >= C && pC < 52 && Math.abs(pC - p0) > 12 ? `<span style="position:absolute; left:${pC}%; transform:translateX(-50%);">${eu(C)}</span>` : ''}
-                ${hasC && stop < C ? `<span style="position:absolute; right:0;">${eu(C)}</span>` : ''}
-                <span class="home-weather-stop" style="position:absolute; right:${100 - pS}%;">si on s'arrête là · <b class="mono" style="color:var(--paper);">${eu(stop)}</b></span>
-              </div>`;
-            }
-            return bar + (alertTxt ? `<div class="home-sub" style="font-size:12.5px; color:var(--paperDim); margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${alertTxt}</div>` : ''); })()}
+              ${hasC ? `<div style="position:relative; height:0;"><div class="home-weather-cushion" style="position:absolute; left:calc(${pos(C)}% - 1px); top:-13px; width:2px; height:16px; background:var(--paper); border-radius:1px;"></div></div>` : ''}`;
+            const dot = col => `<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${col}; margin-right:5px; vertical-align:1px;"></span>`;
+            const legend = [
+              over > 0.5 ? `<span class="leg-over" style="color:var(--coral);">${dot('var(--coral)')}${eu(over)} à découvert</span>` : '',
+              inCush > 0.5 ? `<span class="leg-cushion" style="color:var(--gold);">${dot('var(--gold)')}${eu(inCush)} dans le coussin</span>` : '',
+              free > 0.5 ? `<span class="leg-free" style="color:var(--sage);">${dot('var(--sage)')}${eu(free)} libres</span>` : '',
+            ].filter(Boolean).join('');
+            const legendRow = alertTxt ? subLine(alertTxt)
+              : `<div class="home-legend" style="display:flex; align-items:center; gap:12px; font-size:12px; margin-top:8px; white-space:nowrap; overflow:hidden;">${legend}<span class="home-weather-stop" title="Si on s'arrête là" style="margin-left:auto; color:${stop < 0 ? 'var(--coral)' : 'var(--paperDim)'};">${eu(stop)}</span></div>`;
+            return bar + legendRow; })()}
 
           </div>
           <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
