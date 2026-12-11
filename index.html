@@ -3995,8 +3995,9 @@ function renderDashboard(){
             const envLeft = env.rows.reduce((a,r)=>a + (r.left || 0), 0), envTotal = env.rows.reduce((a,r)=>a + (r.limit || 0), 0);
             const stop = endShown + envLeft;
             // Barre en couleurs (11/12/2026) : l'argent qui reste dans les enveloppes, colore selon ou il mene :
-            // vert « libres » (au-dessus du coussin), or « dans le coussin » (le depenser fait passer sous le coussin),
-            // rouge « a decouvert » (le depenser fait passer sous zero). A droite : « si on s'arrete la ». La legende remplace la ligne.
+            // bleu : ce qui reste de toute facon (la fin de mois estimee) ; vert « sans risque » (au-dessus du coussin),
+            // or « pris sur le coussin » (le depenser fait passer sous le coussin),
+            // rouge « a decouvert » (le depenser fait passer sous zero). A droite : « si on s'arrete la », qui passe a la ligne (masquee) s'il n'y a pas la place. La legende remplace la ligne.
             const withBar = isNow && envTotal > 0;
             let lineTxt = '';
             if(isNow && !withBar){
@@ -4013,17 +4014,17 @@ function renderDashboard(){
             const seg = (from, to, col, cls) => to - from > 0.005 ? `<div class="${cls}" style="position:absolute; left:${pos(from)}%; width:${pos(to) - pos(from)}%; top:0; height:10px; background:${col};"></div>` : '';
             const over = Math.max(0, Math.min(stop, 0) - endShown), inCush = Math.max(0, Math.min(stop, C) - Math.max(endShown, 0)), free = Math.max(0, stop - Math.max(endShown, C));
             const bar = `<div class="home-weather-bar" style="position:relative; height:10px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:12px 0 0;">
-                ${seg(endShown, Math.min(stop, 0), 'var(--coral)', 'seg-over')}${seg(Math.max(endShown, 0), Math.min(stop, C), 'var(--gold)', 'seg-cushion')}${seg(Math.max(endShown, C), stop, 'var(--sage)', 'seg-free')}
+                ${seg(Math.max(lo, 0) , Math.max(0, endShown), 'var(--teal)', 'seg-sure')}${seg(endShown, Math.min(stop, 0), 'var(--coral)', 'seg-over')}${seg(Math.max(endShown, 0), Math.min(stop, C), 'var(--gold)', 'seg-cushion')}${seg(Math.max(endShown, C), stop, 'var(--sage)', 'seg-free')}
               </div>
               ${hasC ? `<div style="position:relative; height:0;"><div class="home-weather-cushion" style="position:absolute; left:calc(${pos(C)}% - 1px); top:-13px; width:2px; height:16px; background:var(--paper); border-radius:1px;"></div></div>` : ''}`;
             const dot = col => `<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${col}; margin-right:5px; vertical-align:1px;"></span>`;
             const legend = [
               over > 0.5 ? `<span class="leg-over" style="color:var(--coral);">${dot('var(--coral)')}${eu(over)} à découvert</span>` : '',
-              inCush > 0.5 ? `<span class="leg-cushion" style="color:var(--gold);">${dot('var(--gold)')}${eu(inCush)} dans le coussin</span>` : '',
-              free > 0.5 ? `<span class="leg-free" style="color:var(--sage);">${dot('var(--sage)')}${eu(free)} libres</span>` : '',
+              inCush > 0.5 ? `<span class="leg-cushion" style="color:var(--gold);">${dot('var(--gold)')}${eu(inCush)} pris sur le coussin</span>` : '',
+              free > 0.5 ? `<span class="leg-free" style="color:var(--sage);">${dot('var(--sage)')}${eu(free)} sans risque</span>` : '',
             ].filter(Boolean).join('');
             const legendRow = alertTxt ? subLine(alertTxt)
-              : `<div class="home-legend" style="display:flex; align-items:center; gap:12px; font-size:12px; margin-top:8px; white-space:nowrap; overflow:hidden;">${legend}<span class="home-weather-stop" title="Si on s'arrête là" style="margin-left:auto; color:${stop < 0 ? 'var(--coral)' : 'var(--paperDim)'};">${eu(stop)}</span></div>`;
+              : `<div class="home-legend" style="display:flex; flex-wrap:wrap; align-items:center; column-gap:12px; row-gap:10px; height:16px; line-height:16px; font-size:12px; margin-top:8px; white-space:nowrap; overflow:hidden;">${legend}<span class="home-weather-stop" title="Si on s'arrête là" style="margin-left:auto; color:${stop < 0 ? 'var(--coral)' : 'var(--paperDim)'};">${eu(stop)}</span></div>`;
             return bar + legendRow; })()}
 
           </div>
