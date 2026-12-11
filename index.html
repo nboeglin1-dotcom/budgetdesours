@@ -380,7 +380,9 @@
     background:color-mix(in srgb, var(--accent) 14%, transparent); pointer-events:none;}
   .home-balance > *, .tx-summary-card > *, .budgets-total-card > *, .obj-top > *{position:relative; z-index:1;}
   /* La couleur des barres est posee en ligne (background) : le reflet doit passer par-dessus. */
-  /* Barres a plat (11/12/2026) : meme style que la barre Fin de mois de l'accueil, sans reflet ni halo. */
+  /* Barres simples (11/12/2026) : meme epaisseur et meme fond que la barre Fin de mois, avec un leger degrade de la meme
+     teinte (plus claire a gauche). La barre Fin de mois de l'accueil reste a plat (frontiere du coussin plus nette). */
+  .catbar-fill, .env-gauge > span{background-image:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%) !important;}
   .env-recent > .section-title::after, .home-env .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
   html[data-scheme="light"] .modal-sheet{background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%, var(--surface) 45%);}
   /* Cartes a l'interieur des feuilles : meme degrade que les cases des onglets, en plus leger. */
