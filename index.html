@@ -196,7 +196,7 @@
   .env-track{height:6px; border-radius:99px; background:var(--lineSoft); overflow:hidden; margin:6px 0 0 14px;}
   .env-sub{font-size:11px; color:var(--paperDim); margin:5px 0 0 14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .env-left{font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; min-width:5ch; text-align:right;}
-  .catbar-track{height:6px; border-radius:99px; background:var(--lineSoft); overflow:hidden; margin:6px 0;}
+  .catbar-track{height:10px; border-radius:99px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); overflow:hidden; margin:6px 0;}
   .catbar-fill{height:100%; border-radius:99px; transition:width .5s cubic-bezier(.22,1,.36,1);}
   /* Entree d'ecran (ouverture, onglet, mois) : barres qui se remplissent, lignes qui arrivent en cascade. */
   @keyframes barGrow{from{transform:scaleX(0);}to{transform:scaleX(1);}}
@@ -380,7 +380,7 @@
     background:color-mix(in srgb, var(--accent) 14%, transparent); pointer-events:none;}
   .home-balance > *, .tx-summary-card > *, .budgets-total-card > *, .obj-top > *{position:relative; z-index:1;}
   /* La couleur des barres est posee en ligne (background) : le reflet doit passer par-dessus. */
-  .catbar-fill{background-image:linear-gradient(90deg, transparent, rgba(255,255,255,.28)) !important; box-shadow:0 0 10px -1px currentColor;}
+  /* Barres a plat (11/12/2026) : meme style que la barre Fin de mois de l'accueil, sans reflet ni halo. */
   .env-recent > .section-title::after, .home-env .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
   html[data-scheme="light"] .modal-sheet{background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%, var(--surface) 45%);}
   /* Cartes a l'interieur des feuilles : meme degrade que les cases des onglets, en plus leger. */
@@ -2137,11 +2137,11 @@ function renderChallengeCard(){
   const mood = anyLost ? 'worried' : allWon ? 'happy' : sts.some(s=>!s.good && s.pct >= 80) ? 'neutral' : 'content';
   const streak = challengeStreak();
   const line = (c, st) => {
-    const tone = st.lost ? 'var(--coral)' : st.won ? 'var(--sage)' : st.good ? 'var(--mint)' : st.pct >= 80 ? 'var(--gold)' : 'var(--mint)';
+    const tone = st.lost ? 'var(--coral)' : st.pct >= 80 && !st.good && !st.won ? 'var(--gold)' : 'var(--sage)';
     const barred = c.kind !== 'green';
     return `<span style="display:block; min-width:0;">
       <span style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px;"><b style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st.won ? `${icon('check',11)} ` : ''}${escapeHtml(challengeLabel(c))}</b><span style="font-size:11px; white-space:nowrap; color:${st.lost ? 'var(--coral)' : 'var(--paperDim)'};">${escapeHtml(st.lost ? (st.past ? 'raté' : st.text) : st.won ? 'réussi' : st.text)}</span></span>
-      ${barred ? `<span class="catbar-track" style="display:block; margin-top:4px; height:4px;"><span class="catbar-fill" style="display:block; width:${Math.max(0, Math.min(100, Math.round(st.pct)))}%; background:${tone};"></span></span>` : ''}
+      ${barred ? `<span class="catbar-track" style="display:block; margin-top:4px; height:6px;"><span class="catbar-fill" style="display:block; width:${Math.max(0, Math.min(100, Math.round(st.pct)))}%; background:${tone};"></span></span>` : ''}
     </span>`;
   };
   return `<button class="card challenge-card" data-challenge-open="1" aria-label="Défis du mois : ${cs.map(c=>escapeHtml(challengeLabel(c))).join(' ; ')}" style="display:flex; align-items:center; gap:10px; padding:8px 12px; margin:0; text-align:left; color:var(--paper); width:100%; flex-shrink:0;${allWon ? ' background:color-mix(in srgb, var(--sage) 16%, var(--surface)); border-color:color-mix(in srgb, var(--sage) 45%, transparent);' : anyLost ? ' border-color:color-mix(in srgb, var(--coral) 40%, transparent);' : ''}">
@@ -4062,7 +4062,7 @@ function renderDashboard(){
               ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
                 <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
                 <span style="width:104px; flex-shrink:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
-                <span class="env-gauge" style="flex:1; min-width:30px; height:6px; border-radius:3px; background:var(--lineSoft); overflow:hidden;"><span style="display:block; height:100%; border-radius:3px; width:${r.limit>0 ? Math.round(Math.min(1, r.spent/r.limit)*100) : (r.spent>0 ? 100 : 0)}%; background:${lft<0 ? 'var(--coral)' : r.limit>0 && r.spent/r.limit>0.8 ? 'var(--gold)' : 'var(--mint)'};"></span></span>
+                <span class="env-gauge" style="flex:1; min-width:30px; height:10px; border-radius:5px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); overflow:hidden;"><span style="display:block; height:100%; border-radius:5px; width:${r.limit>0 ? Math.round(Math.min(1, r.spent/r.limit)*100) : (r.spent>0 ? 100 : 0)}%; background:${lft<0 ? 'var(--coral)' : r.limit>0 && r.spent/r.limit>0.8 ? 'var(--gold)' : 'var(--sage)'};"></span></span>
                 <span data-env-left class="mono" style="min-width:86px; text-align:right; font-size:14px; font-weight:600; color:${lft<0?'var(--coral)':'var(--paper)'};">${lft<0?'−':''}${fmt2(Math.abs(lft))}</span>
               </button>`; }).join('')}
             </div>
@@ -4380,7 +4380,7 @@ function renderTransactions(){
             </div>
           </div>
           ${(()=>{ const big = filtered ? net : net + upNet; return `<button data-txtrend="1" aria-label="Voir les 4 derniers mois" class="mono tx-big" style="display:block; background:none; border:none; padding:0; text-align:left; font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--mint)'};">${big<0?'−':'+'}${fmt2(Math.abs(big))}</button>`; })()}
-          <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(ratio*100)}%; background:${ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--mint)'};"></div></div>
+          <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(ratio*100)}%; background:${ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--sage)'};"></div></div>
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">${opCount} opération${opCount>1?'s':''}${(()=>{ const last = donePart.map(t=>new Date(t.date)).sort((a,b)=>b-a)[0]; return last ? ` · dernière le ${last.toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : ''; })()}${(()=>{ const n = upPart.filter(t=>isRealIncExp(t)).length; return n ? ` · ${n} à venir` : ''; })()}</div>
         </div>
         <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
@@ -4538,7 +4538,7 @@ function renderBudgets(){
               <div style="font-size:13.5px; color:var(--paperDim); margin-top:12px;">Aucune enveloppe pour l'instant. Touche + pour en créer une, avec une limite.</div>
             </div>` : `
           <div class="mono env-total-left" style="font-size:32px; font-weight:600; letter-spacing:-.5px; color:${left<0?'var(--coral)':'var(--paper)'};">${left<0?'−':''}${fmt2(Math.abs(left))}</div>
-          <div class="catbar-track env-total-bar" style="margin-top:8px;"><div class="catbar-fill" style="width:${totalLimit>0 ? Math.min(100, Math.round(totalSpent/totalLimit*100)) : 0}%; background:${left<0?'var(--coral)':totalSpent>totalLimit*0.8?'var(--gold)':'var(--mint)'};"></div></div>
+          <div class="catbar-track env-total-bar" style="margin-top:8px;"><div class="catbar-fill" style="width:${totalLimit>0 ? Math.min(100, Math.round(totalSpent/totalLimit*100)) : 0}%; background:${left<0?'var(--coral)':totalSpent>totalLimit*0.8?'var(--gold)':'var(--sage)'};"></div></div>
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(totalLimit)}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''}${left>0 ? ` · ≈ ${fmt0(left/daysLeft)}/jour` : ''}` : ' · mois terminé'}</div>`}
         </div>
         ${renderChallengeCard()}
@@ -5132,7 +5132,7 @@ function renderGoals(){
       const topCard = `<div class="card obj-top" style="padding:14px 16px; margin:0;">
           ${head('Total épargné', addBtn)}
           <div class="mono" style="font-size:32px; font-weight:600; letter-spacing:-.5px;">${fmt2(totalSaved)}</div>
-          <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${savedPct}%; background:var(--mint);"></div></div>
+          <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${savedPct}%; background:var(--sage);"></div></div>
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(totalTarget)} · ${goals.length} objectif${goals.length>1?'s':''}</div>
         </div>`;
       const surplusTile = (paidSurplus ? tile('virements', 'Surplus versé', 'var(--sage)', fmt2(paidSurplus.amount), 'var(--sage)', `le ${new Date(paidSurplus.date+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}`)
