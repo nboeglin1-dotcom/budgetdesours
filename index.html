@@ -3266,7 +3266,7 @@ function repasFrigoPlats(){
   const st = repasStockSet(); if(!st.size) return [];
   const fr = { has: k => !!k && st.has(rpCleNorm(k)) };
   const ymd = localYMD(new Date());
-  return repasRecettes().filter(repasOk).map(r0=>{
+  return repasRecettes().filter(r=>repasOk(r) && (repasData().gouts || {})[r.id] !== -1).map(r0=>{
     const r = repasDeSaison(r0, ymd);
     const need = [r.p, r.f].concat(r.l || []).filter(k=>k && (RP_PROT[k] || RP_FEC[k] || RP_LEG[k]));
     const ai = need.filter(k=>fr.has(k)), manque = need.filter(k=>!fr.has(k) && k !== 'oignon');
@@ -3618,7 +3618,7 @@ function repasData(){
   const r = state.data.repas || {};
   return {
     reglages: Object.assign({ midi:1, soir:4, entreeTous:false, fruitTous:false, thermomix:true, prot:100, poisson:150, feculent:100 }, r.reglages || {}),
-    plan: r.plan || {}, coches: r.coches || {}, recettes: r.recettes || [], frigo: r.frigo || [], stockPerso: r.stockPerso || [], stockPlace: r.stockPlace || {}, exclus: r.exclus || [], exclusLibres: r.exclusLibres || [], achete: r.achete || {},
+    plan: r.plan || {}, coches: r.coches || {}, recettes: r.recettes || [], frigo: r.frigo || [], gouts: r.gouts || {}, mange: r.mange || {}, stockPerso: r.stockPerso || [], stockPlace: r.stockPlace || {}, exclus: r.exclus || [], exclusLibres: r.exclusLibres || [], achete: r.achete || {},
   };
 }
 function repasMut(fn){
@@ -3802,6 +3802,9 @@ function repasChoisirPlat(plan, ymd, slot, opts){
     if(!repasDeSaison(r, ymd)._swaps.length) sc += 2;
     if(r.p && repasPromoPour(r.p)) sc += 2;
     if(recent.has(r.id)) sc -= 8;
+    const gout = (repasData().gouts || {})[r.id];
+    if(gout === 1) sc += 3;            // plat aime : revient plus souvent
+    if(gout === -1) sc -= 100;         // plat « bof » : plus propose
     // On part de ce qu'on a : viande ou poisson du cellier (deux fois par semaine au plus), feculent et legumes.
     if(stock.size){
       if(r.p && stock.has(rpCleNorm(r.p)) && (protSem[r.p] || 0) < 2) sc += 4;
@@ -3893,6 +3896,34 @@ function repasProchain(){
   return { ymd: localYMD(d), slot:'midi', lab:'Demain midi' };
 }
 // Remplit une seule fois les repas vides d'une semaine (aujourd'hui et apres) : Julie n'a rien a faire.
+// Repas passes : la viande, le poisson, les legumes et fruits frais utilises sortent du cellier (une seule fois par repas).
+// Le placard, les sauces, conserves et laitages restent (un paquet sert plusieurs fois).
+function repasConsommer(){
+  const r = repasData(), now = new Date(), today = localYMD(now), h = now.getHours(), deja = r.mange || {};
+  const st = repasStockSet(); if(!st.size) return null;
+  const a = [], marque = {};
+  for(let k = -7; k <= 0; k++){
+    const d = new Date(now); d.setDate(now.getDate() + k); const y = localYMD(d);
+    ['midi','soir'].forEach(sl=>{
+      const passe = y < today || (y === today && (sl === 'midi' ? h >= 15 : false));
+      const x = repasSlot(y, sl), cle = y + sl;
+      if(!passe || !x.plat || deja[cle]) return;
+      marque[cle] = 1;
+      const rec = repasDeSaison(repasRecette(x.plat), y); if(!rec) return;
+      [rec.p].concat(rec.l || [], (rec.ingr || []).map(i=>i.cle)).filter(Boolean).forEach(kk=>{
+        if((RP_PROT[kk] || RP_LEG[kk] || RP_FRUITS[kk]) && kk !== 'oignon' && st.has(rpCleNorm(kk)) && !a.includes(kk)) a.push(kk);
+      });
+    });
+  }
+  if(!Object.keys(marque).length) return null;
+  // Premiere fois : on note les repas deja passes sans rien retirer (le cellier vient d'etre coche).
+  if(!(state.data.repas || {}).mange){ repasMut(rr=>{ rr.mange = marque; }); return null; }
+  repasMut(rr=>{
+    rr.mange = Object.assign({}, rr.mange || {}, marque);
+    const enlever = new Set(a.map(rpCleNorm)); rr.frigo = (rr.frigo || []).filter(x=>!enlever.has(rpCleNorm(x)));
+  });
+  return a;
+}
 function repasAutoRemplir(off){
   const wk = repasWeekKey(off || 0), r = state.data.repas || {};
   if(off < 0 || (r.auto || {})[wk]) return;
@@ -3999,6 +4030,36 @@ function renderRepasBudget(off){
     ${D.avant ? `<div style="font-size:11px; color:var(--paperDim); margin-top:4px;">≈ ${Math.round(D.avant)} € de courses des semaines d’avant déjà déduits.</div>` : ''}
   </div>`;
 }
+// Rappel du soir : ce qu'il faut sortir du congelateur pour les repas de demain (aliments ranges au congelateur et coches).
+function renderRepasRappel(){
+  const now = new Date(); if(now.getHours() < 14) return '';
+  const r = repasData(), place = r.stockPlace || {}, st = repasStockSet();
+  const auCongel = k => (place[k] || ((RP_CELLIER.find(([, , ks])=>ks.includes(k)) || [])[0]) || ((r.stockPerso || []).find(x=>x.k === k) || {}).s) === 'congel';
+  const dem = new Date(now); dem.setDate(now.getDate() + 1); const y = localYMD(dem), sortir = [];
+  ['midi','soir'].forEach(sl=>{ const x = repasSlot(y, sl), rec = x.plat && repasRecette(x.plat); if(!rec) return;
+    [rec.p].concat((rec.ingr || []).map(i=>i.cle)).filter(Boolean).forEach(k=>{ if(st.has(rpCleNorm(k)) && auCongel(k) && !sortir.some(z=>z[0] === k)) sortir.push([k, sl, rec.nom.split(',')[0]]); }); });
+  if(!sortir.length) return '';
+  return `<div class="card" style="${RP_CARD} border-color:color-mix(in srgb, var(--gold) 60%, var(--line)); background:color-mix(in srgb, var(--gold) 10%, var(--surfaceHi));">
+    <div style="display:flex; gap:10px; align-items:center;">
+      <span style="flex-shrink:0; display:inline-flex;">${bearMascot('content', 34)}</span>
+      <div style="flex:1; min-width:0;"><div style="${RP_TITRE}">Ce soir, sors du congélateur</div>
+      <div style="font-size:13px; line-height:1.45; margin-top:2px;">${sortir.map(([k, sl, nom])=>`<b>${escapeHtml(repasStockNom(k))}</b> <span style="color:var(--paperDim);">pour demain ${sl} (${escapeHtml(nom)})</span>`).join('<br>')}</div></div>
+    </div>
+  </div>`;
+}
+// Economies : ce que l'enveloppe Alimentation n'a pas depense, ce mois-ci et les mois passes.
+function renderRepasEconomies(){
+  const env = repasEnveloppe(); if(!env) return '';
+  const now = new Date(), mois = [];
+  for(let k = 1; k <= 3; k++){ const d = new Date(now.getFullYear(), now.getMonth() - k, 1); const row = (envelopeStatus(d.getFullYear(), d.getMonth()).rows || []).find(x=>x.id === env.id); if(row && row.spent > 0) mois.push({ nom: d.toLocaleDateString('fr-FR', { month:'short' }), eco: row.limit - row.spent }); }
+  const total = mois.reduce((a, m)=>a + Math.max(0, m.eco), 0);
+  const prevu = Math.max(0, env.left - repasCoutSemaine(0));
+  return `<div class="card" style="${RP_CARD}">
+    <div style="display:flex; justify-content:space-between; align-items:baseline;"><span style="${RP_TITRE}">Économies Alimentation</span>${total ? `<span class="mono" style="font-size:15px; font-weight:700; color:var(--sage);">+${Math.round(total)} €</span>` : ''}</div>
+    <div style="${RP_AIDE} margin-top:2px;">Ce mois-ci, si les menus sont suivis : environ <b style="color:var(--paper);">${Math.round(prevu)} €</b> pas dépensés à mettre de côté.</div>
+    ${mois.length ? `<div style="display:flex; gap:8px; margin-top:8px;">${mois.reverse().map(m=>`<div style="flex:1; text-align:center; padding:6px 4px; border-radius:10px; background:var(--surface); border:1px solid var(--lineSoft);"><div style="font-size:11px; color:var(--paperDim);">${escapeHtml(m.nom)}</div><div class="mono" style="font-size:13.5px; font-weight:700; color:${m.eco >= 0 ? 'var(--sage)' : 'var(--coral)'};">${m.eco >= 0 ? '+' : ''}${Math.round(m.eco)} €</div></div>`).join('')}</div>` : ''}
+  </div>`;
+}
 function renderRepasSemaine(off){
   const today = localYMD(new Date());
   const rows = repasWeekDates(off).filter(d=>off !== 0 || localYMD(d) >= today).map(d=>{
@@ -4023,7 +4084,7 @@ function renderRepasSemaine(off){
         <span style="width:34px; flex-shrink:0; align-self:center; font-size:12px; color:var(--paperDim);">${slot === 'midi' ? 'Midi' : 'Soir'}</span>
         <div style="flex:1; min-width:0;">
           <div style="display:flex; align-items:flex-start; gap:8px;">
-            <span style="flex:1; min-width:0; font-size:14.5px; font-weight:700; line-height:1.3;">${label}</span>
+            <span style="flex:1; min-width:0; font-size:14.5px; font-weight:700; line-height:1.3;">${label}${rec && (repasData().gouts || {})[rec.id] === 1 ? ' <span style="color:var(--coral);">♥</span>' : ''}</span>
             ${s.special === 'dehors' ? '' : `<button data-rp="pers-ouvrir" data-ymd="${ymd}" data-slot="${slot}" aria-label="Nombre de personnes : ${n}" style="flex-shrink:0; font-size:13px; font-weight:700; color:var(--accent); background:none; border:none; padding:1px 0 6px 8px;">${n} pers. ▾</button>`}
           </div>
           ${(state.repasPersOuvert === cle) ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${[1,2,3,4,5,6,7,8,10,12].map(k=>`<button data-rp="pers-set" data-ymd="${ymd}" data-slot="${slot}" data-n="${k}" style="min-width:38px; height:34px; border-radius:10px; border:1px solid ${k === n ? 'var(--accent)' : 'var(--line)'}; background:${k === n ? 'color-mix(in srgb, var(--accent) 28%, transparent)' : 'none'}; color:var(--paper); font-size:13.5px; font-weight:${k === n ? 700 : 400};">${k}</button>`).join('')}</div>` : ''}
@@ -4037,8 +4098,9 @@ function renderRepasSemaine(off){
       ${slotHtml('midi')}${slotHtml('soir')}
     </div>`;
   }).join('');
-  return `
+  return `${off === 0 ? renderRepasRappel() : ''}
     ${rows || `<div style="font-size:13px; color:var(--paperDim); text-align:center; padding:12px;">Semaine terminée : passe à la suivante.</div>`}
+    ${off === 0 ? renderRepasEconomies() : ''}
     <div style="display:flex; justify-content:center; gap:16px; margin:2px 0 10px;">
       <button data-rp="proposer" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:8px;">Remplir les repas vides</button>
     </div>
@@ -4074,6 +4136,8 @@ function renderRepasRecette(){
       ${d ? `<span style="font-size:12.5px; color:var(--paperDim);">${RP_DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} · ${q.slot}</span>` : ''}
     </div>
     <div style="font-size:19px; font-weight:700; line-height:1.25;">${escapeHtml(rec.nom)}</div>
+    ${(()=>{ const g = (repasData().gouts || {})[rec.id] || 0; const b = (v, txt, c) => `<button data-rp="gout" data-id="${rec.id}" data-v="${v}" style="flex:1; min-height:36px; border-radius:12px; border:1px solid ${g === v ? c : 'var(--line)'}; background:${g === v ? `color-mix(in srgb, ${c} 22%, transparent)` : 'none'}; color:var(--paper); font-size:13px;">${txt}</button>`;
+      return `<div style="display:flex; gap:8px; margin:10px 0 0;">${b(1, '♥ On a aimé', 'var(--coral)')}${b(-1, 'Bof, plus proposé', 'var(--paperDim)')}</div>`; })()}
     <div style="display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 12px;">${E.t ? chip(`${E.t} min`) : ''}${String(rec.a || '').split('').filter(c=>RP_APP[c]).map(c=>chip(RP_APP[c])).join('')}${q.ymd ? repasPersStepper(q.ymd, q.slot) : `<span style="display:inline-flex; align-items:center; gap:6px; padding:2px 4px; border-radius:999px; border:1px solid var(--line);"><button data-rp="rec-pers" data-d="-1" aria-label="Une personne de moins" style="width:30px; height:30px; border-radius:50%; border:1px solid var(--line); background:none; color:var(--paper); font-size:16px;">−</button><span style="font-size:12.5px; font-weight:600; min-width:44px; text-align:center;">${n} pers.</span><button data-rp="rec-pers" data-d="1" aria-label="Une personne de plus" style="width:30px; height:30px; border-radius:50%; border:1px solid var(--line); background:none; color:var(--paper); font-size:16px;">+</button></span>`}${chip(`≈ ${Math.round(repasCoutLignes(lignes))} €`)}</div>
     ${rec.source ? `<a href="${escapeHtml(rec.source)}" target="_blank" rel="noopener" style="display:block; font-size:12.5px; color:var(--accent); margin:-4px 2px 10px;">Voir la publication d’origine ›</a>` : ''}
     ${!q.ymd ? `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:0 0 12px;"><span style="font-size:12px; color:var(--paperDim);">Mettre au menu :</span>${repasCreneauxLibres(4).map(c=>`<button data-rp="frigo-menu" data-id="${rec.id}" data-ymd="${c.ymd}" data-slot="${c.slot}" data-pers="${n}" class="btn-ghost" style="padding:6px 10px; font-size:12.5px;">${c.lab}</button>`).join('')}</div>` : ''}
@@ -4209,7 +4273,9 @@ function renderRepasReglages(){
     <div style="font-size:12px; color:var(--paperDim); line-height:1.5; margin:4px 2px 8px;">Le reste de la famille garde des portions normales (150 g de viande ou poisson, 80 g de féculent cru). Les quantités crues de Julie sont déduites de ses poids cuits.</div>`;
 }
 function bindRepas(app){
-  app.querySelectorAll('[data-repas-open]').forEach(el=>el.addEventListener('click', ()=>{ repasChargerPromos(); const m = repasPromosMeta(); if(m && m.maj){ try{ localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} } state.repasOpen = true; state.repasView = 'semaine'; state.repasWeek = 0; state.envListFilter = null; const ww = ((state.data.repas || {}).auto || {}); if(!ww[repasWeekKey(0)]) repasAutoRemplir(0); else rerender(); }));
+  app.querySelectorAll('[data-repas-open]').forEach(el=>el.addEventListener('click', ()=>{ repasChargerPromos(); const m = repasPromosMeta(); if(m && m.maj){ try{ localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} } state.repasOpen = true; state.repasView = 'semaine'; state.repasWeek = 0; state.envListFilter = null;
+    try{ const pris = repasConsommer(); if(pris && pris.length) setTimeout(()=>showToast(`Repas passés : ${pris.map(repasFrigoNom).slice(0, 4).join(', ')} sorti${pris.length > 1 ? 's' : ''} du cellier`), 400); }catch(e){}
+    const ww = ((state.data.repas || {}).auto || {}); if(!ww[repasWeekKey(0)]) repasAutoRemplir(0); else rerender(); }));
   app.querySelectorAll('[data-push-activer]').forEach(el=>el.addEventListener('click', ()=>{ pushActiver().then(()=>rerender()); }));
   app.querySelectorAll('[data-rp]').forEach(el=>el.addEventListener('click', ()=>repasAction(el.dataset)));
   const se = app.querySelector('#repasSearch');
@@ -4276,6 +4342,7 @@ function repasAction(ds){
     showToast('Ajouté au menu');
     return repasMut(r=>{ const day = r.plan[ds.ymd] = Object.assign({}, r.plan[ds.ymd] || {}); day[ds.slot] = Object.assign({}, day[ds.slot] || {}, { plat: ds.id, manuel: 1 }); delete day[ds.slot].special; if(ds.pers && Number(ds.pers) !== repasPeople(ds.slot)) day[ds.slot].pers = Number(ds.pers); });
   }
+  if(a === 'gout'){ const v = Number(ds.v); return repasMut(r=>{ const g = Object.assign({}, r.gouts || {}); if(g[ds.id] === v) delete g[ds.id]; else g[ds.id] = v; r.gouts = g; }); }
   if(a === 'changer') return repasChangerCellier(ds.ymd, ds.slot);
   if(a === 'ing'){ const o = Object.assign({}, state.repasIngOuvert || {}); const k = ds.ymd + ds.slot; if(o[k]) delete o[k]; else o[k] = 1; return setState({ repasIngOuvert: o }); }
   if(a === 'pers-ouvrir'){ const k = ds.ymd + ds.slot; return setState({ repasPersOuvert: state.repasPersOuvert === k ? null : k }); }
@@ -4297,7 +4364,10 @@ function repasAction(ds){
   if(a === 'exclu-del') return repasMut(r=>{ r.exclusLibres = (r.exclusLibres || []).filter(w=>w !== ds.k); });
   if(a === 'achat'){
     const wk = repasWeekKey(state.repasWeek || 0);
-    repasMut(r=>{ const c = (r.coches || {})[wk] || {}; r.achete = Object.assign({}, r.achete || {}); r.achete[wk] = Object.assign({}, r.achete[wk] || {}, c); r.coches = Object.assign({}, r.coches || {}); delete r.coches[wk]; });
+    // Ce qui est achete entre au cellier (viandes, poissons, frais, placard...).
+    const cles = repasListe(state.repasWeek || 0).filter(l=>((repasData().coches || {})[wk] || {})[l.key] && l.unite !== 'txt').map(l=>l.cle);
+    repasMut(r=>{ const c = (r.coches || {})[wk] || {}; r.achete = Object.assign({}, r.achete || {}); r.achete[wk] = Object.assign({}, r.achete[wk] || {}, c); r.coches = Object.assign({}, r.coches || {}); delete r.coches[wk];
+      const f = r.frigo || [], st = new Set(f.map(rpCleNorm)); r.frigo = f.concat(cles.filter(k=>!st.has(rpCleNorm(k)))); });
     envPadState = { category: ds.env, amount:'', note:'Courses', day:'today' };
     state.txDuplicateWarning = false; state.envPadOpen = true; return rerender();
   }
