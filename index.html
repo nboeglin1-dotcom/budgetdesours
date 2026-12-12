@@ -3560,7 +3560,8 @@ function repasCoutLignes(ls){ return ls.reduce((a, l)=>a + repasPrixLigne(l), 0)
 // Enveloppe Courses du mois : ce qui reste et la part a garder pour la fin de la semaine.
 function repasEnveloppe(){
   const now = new Date(), st = envelopeStatus(now.getFullYear(), now.getMonth());
-  const row = (st.rows || []).find(r=>/course|alim|supermarch/i.test(r.label));
+  // L'enveloppe Alimentation (id « alimentation ») ; a defaut une enveloppe nommee courses / supermarche.
+  const row = (st.rows || []).find(r=>r.id === 'alimentation') || (st.rows || []).find(r=>/course|alim|supermarch/i.test(r.label));
   if(!row) return null;
   const finMois = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
   const finSem = 7 - ((now.getDay() + 6) % 7);
@@ -3810,7 +3811,7 @@ function renderRepasListe(off){
   const wk = repasWeekKey(off), coches = repasData().coches[wk] || {};
   const lignes = repasListe(off);
   const restants = lignes.filter(l=>!coches[l.key] && !(repasData().frigo || []).includes(l.cle)).length;
-  const env = catsForType('expense').find(c=>/course|alim|supermarch/i.test(c.label) && effectiveLimit(c.id) > 0);
+  const env = catsForType('expense').find(c=>c.id === 'alimentation' && effectiveLimit(c.id) > 0) || catsForType('expense').find(c=>/course|alim|supermarch/i.test(c.label) && effectiveLimit(c.id) > 0);
   lignes.forEach(l=>{ l.promo = l.unite === 'txt' ? null : repasPromoPour(l.cle); });
   const parMag = state.repasParMagasin === undefined ? repasPromos().length > 0 : !!state.repasParMagasin, nbPromo = lignes.filter(l=>l.promo).length, meta = repasPromosMeta();
   const byRay = parMag
