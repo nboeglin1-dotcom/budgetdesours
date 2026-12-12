@@ -1998,7 +1998,7 @@ function renderSurplusPanel(){
   const opt = (id, label, sub) => { const on = (dest === 'commun' ? 'commun' : dest.id) === id; return `<button data-surplus-dest="${id}" class="tx-opt${on ? ' on' : ''}" style="width:100%; margin-bottom:8px; min-height:50px; text-align:left;">
       <span style="display:flex; flex-direction:column; gap:2px;"><span style="font-weight:600;">${label}</span>${sub ? `<span style="font-size:11.5px; color:var(--paperDim);">${sub}</span>` : ''}</span></button>`; };
   const mName = MONTHS[ls.month].toLowerCase(), payName = MONTHS[ls.payMonth].toLowerCase();
-  setPanel('surplus', `Surplus de fin ${mName}`, '', `
+  setPanel('surplus', `Coussin · fin ${mName}`, '', `
     <div style="text-align:center; margin:2px 0 14px;">
       <div class="mono" style="font-size:30px; font-weight:700; color:${ls.amount >= 10 ? 'var(--sage)' : 'var(--paper)'};">${ls.exact || ls.amount < 10 ? '' : '≈ '}${fmt0(ls.amount)}</div>
       <div style="font-size:12.5px; color:var(--paperDim); margin-top:4px; line-height:1.5;">${ls.done ? escapeHtml(ls.sub)
@@ -5220,11 +5220,17 @@ function renderDashboard(){
               return `
             ${tile('upcoming','Prélèvement','var(--coral)', next ? `−${fmt2(next.amount)}` : '—', 'var(--paper)', next ? `${escapeHtml(next.note || catInfo(next.category).label)} · ${new Date(next.date).toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : 'rien de prévu')}
             ${(()=>{
-              // Surplus en direct : connu ou estimé ; un appui ouvre le détail et le choix de sa destination.
+              // Case « Coussin » (12/12/2026) : l'ecart de la fin de mois au coussin, en plus ou en moins. Positif = le
+              // surplus qui part le 5 ; negatif = ce qui manque. Un appui ouvre le detail et le choix de la destination.
               const ls = liveSurplus(); const dest = surplusDest();
-              const val = ls.amount >= 10 ? `${ls.exact ? '' : '≈ '}${fmt0(ls.amount)}` : '0 €';
-              const sub = ls.done ? ls.sub : ls.amount >= 10 ? `${ls.sub}${dest !== 'commun' && dest.name ? ` · ${escapeHtml(dest.name.replace(/^voyage (au |en )?/i, ''))}` : ''}` : ls.sub;
-              return `<button data-surplus-open="1" style="all:unset; display:block; min-width:0; cursor:pointer;">${tile('surplus', ls.done ? 'Surplus' : `Surplus fin ${MONTH_ABBR[ls.month]}`, 'var(--teal)', val, ls.amount >= 10 ? 'var(--sage)' : 'var(--paper)', sub)}</button>`; })()}`; })() : `
+              const diff = ls.end != null ? ls.end - ls.cushion : null;
+              const dn = dest !== 'commun' && dest.name ? escapeHtml(dest.name.replace(/^voyage (au |en )?/i, '')) : 'commun';
+              const val = diff === null ? '—' : `${diff >= 0.5 ? '+' : diff <= -0.5 ? '−' : ''}${fmt0(Math.abs(diff))}`;
+              const col = diff === null ? 'var(--paper)' : diff >= 0.5 ? 'var(--sage)' : diff <= -0.5 ? 'var(--gold)' : 'var(--paper)';
+              const sub = ls.done ? ls.sub
+                : ls.exact ? (ls.amount >= 10 ? `${fmt0(ls.amount)} à virer · ${dn}` : 'rien à virer le 5')
+                : (diff >= 0.5 ? `estimé · ${dn} le 5` : 'si tout est dépensé');
+              return `<button data-surplus-open="1" style="all:unset; display:block; min-width:0; cursor:pointer;">${tile('surplus', ls.done ? 'Coussin' : `Coussin · fin ${MONTH_ABBR[ls.month]}`, 'var(--teal)', val, col, sub)}</button>`; })()}`; })() : `
             ${tile('upcoming',`D’ici le ${new Date(state.viewY, state.viewM + 1, 0).getDate()}`,'var(--gold)', mf.upCount ? `${mf.upNet>=0?'+':'−'}${fmt2(Math.abs(mf.upNet))}` : '—', 'var(--paper)', `enveloppes comprises`)}
             ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}`}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}

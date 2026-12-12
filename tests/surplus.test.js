@@ -35,7 +35,7 @@ test.describe('Surplus du 5', () => {
       assert.equal(r.next.amount, 1500);
       assert.equal(r.next.exact, true);
       assert.equal(r.next.sub, 'à virer le 5');
-      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus fin nov\.\s*1\s500\s€\s*à virer/);
+      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Coussin · fin nov\.\s*\+1\s500\s€\s*1\s500\s€ à virer/);
       await page.$eval('[data-day5-open]', b => b.click());
       assert.equal(await page.inputValue('#day5Amt'), '1500');
       await page.$eval('[data-close-x-panel="day5"]', b => b.click());
@@ -53,11 +53,11 @@ test.describe('Surplus du 5', () => {
       assert.equal(amount, 1530);
     }));
 
-  test('S3 Fin de mois sous le coussin : surplus 0, la case Surplus dit de combien on est sous le coussin', () =>
+  test('S3 Fin de mois sous le coussin : surplus 0, la case Coussin affiche l’écart en moins', () =>
     withApp({ now:'2026-12-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: decData() }, async ({ page, errors }) => {
       await page.evaluate(() => { mutateData(d => { d.transactions.push({ id:'y', type:'expense', amount:1600, category:'logement', accountId:'main', note:'', date:new Date(2026,10,29).toISOString() }); }); });
       assert.equal(await page.evaluate(() => nextSurplusInfo().amount), 0);
-      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus fin nov\.\s*0\s€\s*100\s€ sous le coussin/);
+      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Coussin · fin nov\.\s*−100\s€\s*rien à virer le 5/);
       assert.deepEqual(errors, []);
     }));
 
