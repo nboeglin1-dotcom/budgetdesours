@@ -258,6 +258,7 @@
   @keyframes slideUpPanel{from{transform:translateY(24px); opacity:0;} to{transform:translateY(0); opacity:1;}}
   .panel-sheet .panel-top{position:sticky; top:0; z-index:3; background:transparent; padding-top:18px; padding-bottom:10px; margin-bottom:4px; transition:background .2s ease, box-shadow .2s ease;}
   /* En-tete transparent sur le degrade ; opaque seulement quand la feuille defile dessous. */
+  .panel-repas .panel-top{background:color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow:0 1px 0 var(--line); margin-left:-18px; margin-right:-18px; padding-left:18px; padding-right:18px; margin-bottom:12px;}
   .panel-sheet.scrolled .panel-top{background:color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow:0 1px 0 var(--line);}
   .panel-sheet .card{background:var(--surfaceHi); border-color:var(--line);}
   .data-sheet{height:calc(var(--vvh, 100dvh) - 40px); max-height:none; padding-top:0;}
@@ -3314,21 +3315,21 @@ function renderRepasFrigo(){
     let ks = keys.concat(perso.filter(x=>x.s === id).map(x=>x.k));
     if(id === 'frais') ks = ks.filter(k=>!RP_SAISON[k] || repasLegSaison(k, mois) || set.has(rpCleNorm(k))).filter(k=>!RP_FRUITS[k] || RP_FRUITS[k].mois.includes(mois) || set.has(rpCleNorm(k)));
     const n = ks.filter(k=>set.has(rpCleNorm(k))).length, open = ouvert[id] !== undefined ? ouvert[id] : id === 'congel';
-    return `<div class="card" style="padding:8px 12px; margin:0 0 8px;">
-      <button data-rp="cellier-sec" data-k="${id}" style="display:flex; width:100%; align-items:center; justify-content:space-between; background:none; border:none; padding:6px 0; color:var(--paper);"><span style="font-size:14px; font-weight:600;">${titre}</span><span style="font-size:12px; color:${n ? 'var(--sage)' : 'var(--paperDim)'};">${n ? `${n} coché${n>1?'s':''}` : 'rien'} ${open ? '▾' : '▸'}</span></button>
-      ${open ? `<div style="display:flex; flex-wrap:wrap; gap:6px; padding:4px 0 8px;">${ks.map(chip).join('')}</div>
-      <div style="display:flex; gap:6px; padding-bottom:6px;"><input id="stockAdd_${id}" class="field-input" placeholder="Ajouter un aliment" autocomplete="off" style="margin:0; height:36px;"><button data-rp="stock-add" data-k="${id}" class="btn-ghost" style="flex-shrink:0; padding:0 12px;">${icon('plus',13)}</button></div>` : ''}
+    return `<div class="card" style="${RP_CARD}">
+      <button data-rp="cellier-sec" data-k="${id}" style="display:flex; width:100%; align-items:center; justify-content:space-between; background:none; border:none; padding:0; min-height:28px; color:var(--paper);"><span style="${RP_TITRE}">${titre}</span><span style="font-size:12px; color:${n ? 'var(--sage)' : 'var(--paperDim)'};">${n ? `${n} coché${n>1?'s':''}` : 'rien'} ${open ? '▾' : '▸'}</span></button>
+      ${open ? `<div style="display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 10px;">${ks.map(chip).join('')}</div>
+      <div style="display:flex; gap:6px;"><input id="stockAdd_${id}" class="field-input" placeholder="Ajouter un aliment" autocomplete="off" style="margin:0; height:36px;"><button data-rp="stock-add" data-k="${id}" class="btn-ghost" style="flex-shrink:0; padding:0 12px;">${icon('plus',13)}</button></div>` : ''}
     </div>`;
   }).join('');
   const plats = repasFrigoPlats(), libres = repasCreneauxLibres(4);
-  return `<div style="font-size:13px; color:var(--paperDim); line-height:1.5; margin:-2px 2px 10px;">Coche ce que tu as : je crée les repas de la semaine à partir de ton cellier (Thermomix d’abord) et la liste de courses ne garde que ce qu’il faut racheter.</div>
-    <button data-rp="cellier-plan" class="btn-primary" style="width:100%; justify-content:center; margin:0 0 10px; min-height:48px;"${fr.length ? '' : ' disabled'}>${icon('spark',14)} Créer les repas de la semaine avec mon cellier</button>
+  return `<div style="${RP_AIDE} margin:0 4px 10px;">Coche ce que tu as : je crée les repas de la semaine à partir de ton cellier (Thermomix d’abord) et la liste de courses ne garde que ce qu’il faut racheter.</div>
+    <button data-rp="cellier-plan" class="btn-primary" style="width:100%; justify-content:center; margin:0 0 10px; min-height:48px;"${fr.length ? '' : ' disabled'}>${icon('spark',14)} Créer les repas avec mon cellier</button>
     <div style="display:flex; gap:8px; margin:0 0 10px;"><input id="frigoTxt" class="field-input" placeholder="Dis-le vite : 2 escalopes de dinde, riz, crème…" autocomplete="off" style="margin:0;"><button data-rp="frigo-add" class="btn-ghost" style="padding:0 12px; flex-shrink:0;">Cocher</button></div>
     ${state.repasFrigoMsg ? `<div style="font-size:12px; color:var(--gold); margin:-4px 2px 8px;">${escapeHtml(state.repasFrigoMsg)}</div>` : ''}
     ${sections}
     ${fr.length ? `<div style="display:flex; justify-content:flex-end; margin:0 2px 6px;"><button data-rp="frigo-vider" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:6px 0;">Tout décocher</button></div>` : ''}
-    ${plats.length ? `<div style="font-size:15px; font-weight:600; margin:10px 2px 8px;">Idées avec ce que tu as</div>
-    ${plats.slice(0, 8).map(({ r, ai, manque })=>`<div class="card" style="padding:10px 12px; margin:0 0 8px;">
+    ${plats.length ? `<div style="${RP_LABEL}">Idées avec ce que tu as</div>
+    ${plats.slice(0, 8).map(({ r, ai, manque })=>`<div class="card" style="${RP_CARD}">
       <button data-rp="recette" data-id="${r.id}" data-from="frigo" style="background:none; border:none; padding:0; text-align:left; color:var(--paper); font-size:14px; font-weight:600;">${escapeHtml(r.nom)} <span style="color:var(--accent); font-size:12px; font-weight:500;">Recette ›</span></button>
       <div style="font-size:12px; color:var(--sage); margin-top:3px;">Tu as : ${escapeHtml(ai.map(repasFrigoNom).join(', '))}</div>
       <div style="font-size:12px; color:${manque.length ? 'var(--gold)' : 'var(--sage)'}; margin-top:2px;">${manque.length ? `À racheter : ${escapeHtml(manque.map(repasFrigoNom).join(', '))}` : 'Rien à racheter'}</div>
@@ -3497,8 +3498,8 @@ function repasEntreeOk(e){ return repasOk({ nom: e.nom, l: (e.l || []).map(x=>x[
 function repasFruitOk(k){ const libres = repasData().exclusLibres || []; const n = rpSing(rpNorm(RP_FRUITS[k].nom)); return !libres.some(w=>n.includes(w)); }
 function renderRepasExclus(){
   const r = repasData(), ex = r.exclus || [], libres = r.exclusLibres || [];
-  return `<div class="card" style="padding:10px 14px; margin:0 0 10px;">
-    <div style="font-size:15px; font-weight:600; margin:2px 0 2px;">Allergies et envies</div>
+  return `<div class="card" style="${RP_CARD}">
+    <div style="${RP_TITRE} margin-bottom:2px;">Allergies et envies</div>
     <div style="font-size:12px; color:var(--paperDim); margin-bottom:8px;">Touche ce qu’il faut éviter : les plats, entrées et fruits qui en contiennent ne sont plus proposés.</div>
     <div style="display:flex; flex-wrap:wrap; gap:6px;">${RP_EXCLUS.map(([k, l])=>{ const on = ex.includes(k); return `<button data-rp="exclu" data-k="${k}" style="padding:7px 11px; border-radius:999px; font-size:12.5px; border:1px solid ${on ? 'var(--coral)' : 'var(--line)'}; background:${on ? 'color-mix(in srgb, var(--coral) 20%, transparent)' : 'none'}; color:var(--paper);">${on ? 'Sans ' + l.toLowerCase() : l}</button>`; }).join('')}</div>
     <div style="display:flex; gap:8px; margin-top:10px;"><input id="exclusTxt" class="field-input" placeholder="Autre aliment à éviter : kiwi, céleri…" autocomplete="off" style="margin:0;"><button data-rp="exclu-add" class="btn-ghost" style="flex-shrink:0; padding:0 12px;">Éviter</button></div>
@@ -3818,6 +3819,11 @@ function repasProposer(offset, autoWk, refaire){
   });
 }
 
+// Styles communs du module Repas (memes cartes, titres et alignements que le reste de l'appli).
+const RP_CARD = 'padding:12px 14px; margin:0 0 10px;';
+const RP_TITRE = 'font-size:15px; font-weight:600; color:var(--paper);';
+const RP_LABEL = 'font-size:13px; font-weight:600; color:var(--paperDim); margin:16px 4px 8px;';
+const RP_AIDE = 'font-size:12px; color:var(--paperDim); line-height:1.5;';
 function renderRepasPanel(){
   if(!state.repasOpen) return '';
   const view = state.repasView || 'semaine', off = state.repasWeek || 0;
@@ -3832,7 +3838,9 @@ function renderRepasPanel(){
   else if(view === 'recettes') body = renderRepasRecettes();
   else if(view === 'ajout') body = renderRepasAjout();
   else body = renderRepasReglages();
-  setPanel('repas', 'Repas', pills, body);
+  // En-tete fixe : onglets, puis pour Menu et Courses la semaine et la carte budget (ne defilent pas).
+  const fixe = (view === 'semaine' || view === 'liste') ? `<div style="margin-top:10px;">${repasWeekNav(off)}${renderRepasBudget(off)}</div>` : '';
+  setPanel('repas', 'Repas', pills + fixe, body);
   return '';
 }
 function repasWeekNav(off){
@@ -3879,7 +3887,7 @@ function renderRepasBudget(off){
     const panier = repasCoutLignes(ls.filter(l=>coches[l.key])), reste = cout - panier, apres = env.left - panier;
     const pP = env.left > 0 ? Math.min(100, panier / env.left * 100) : 100, pR = env.left > 0 ? Math.min(100 - pP, reste / env.left * 100) : 0;
     const col = env.left - cout < 0 ? 'var(--coral)' : 'var(--sage)';
-    return `<div class="card" style="padding:10px 12px; margin:0 0 10px;">
+    return `<div class="card" style="padding:12px 14px; margin:0;">
       <div style="display:flex; justify-content:space-between; align-items:baseline;"><span style="font-size:12px; color:var(--paperDim);">Dans le chariot</span><span style="font-size:12px; color:var(--paperDim);">Il restera dans ${escapeHtml(env.label)}</span></div>
       <div style="display:flex; justify-content:space-between; align-items:baseline;"><span class="mono" style="font-size:22px; font-weight:700; color:var(--gold);">≈ ${Math.round(panier)} €</span><span class="mono" style="font-size:16px; font-weight:700; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</span></div>
       <div style="height:8px; border-radius:4px; background:var(--lineSoft); margin:7px 0 5px; overflow:hidden; display:flex;"><div style="width:${pP}%; background:var(--gold);"></div><div style="width:${pR}%; background:color-mix(in srgb, ${col} 45%, transparent);"></div></div>
@@ -3897,16 +3905,16 @@ function renderRepasBudget(off){
   const phrase = tropJuste ? `Ça dépasse de ${Math.round(-apres)} € : je propose des plats moins chers.`
     : ok ? `Tranquille : il restera ${Math.round(apres)} € après ces courses.`
     : `Un peu au-dessus du rythme du mois : je propose des plats moins chers. Il restera ${Math.round(apres)} €.`;
-  return `<div class="card" style="padding:12px 14px; margin:0 0 12px; border-color:color-mix(in srgb, ${col} 45%, var(--line));">
+  return `<div class="card" style="padding:12px 14px; margin:0; border-color:color-mix(in srgb, ${col} 45%, var(--line));">
     <div style="display:flex; align-items:center; gap:12px;">
       <span style="flex-shrink:0; display:inline-flex;">${anneau}</span>
       <div style="flex:1; min-width:0;">
         <div class="mono" style="font-size:22px; font-weight:700; color:${col}; line-height:1.1;">≈ ${Math.round(cout)} €</div>
-        <div style="font-size:12px; color:var(--paperDim);">courses ${off === 0 ? 'de la semaine' : 'de cette semaine-là'}</div>
+        <div style="font-size:12px; color:var(--paperDim);">courses de la semaine</div>
       </div>
-      <div style="text-align:right; flex-shrink:0;">
+      <div style="text-align:right; flex-shrink:0; max-width:120px;">
         <div class="mono" style="font-size:17px; font-weight:700; line-height:1.1;">${Math.round(env.left)} €</div>
-        <div style="font-size:12px; color:var(--paperDim);">restent dans ${escapeHtml(env.label)}</div>
+        <div style="font-size:12px; color:var(--paperDim);">restent en ${escapeHtml(env.label)}</div>
       </div>
     </div>
     <div style="position:relative; height:10px; border-radius:5px; background:var(--lineSoft); margin:12px 0 4px; overflow:visible;">
@@ -3922,28 +3930,6 @@ function renderRepasBudget(off){
 }
 function renderRepasSemaine(off){
   const today = localYMD(new Date());
-  const nx = repasProchain();
-  let hero = '';
-  if(off === 0 || (off === 1 && nx.ymd > localYMD(repasWeekDates(0)[6]))){
-    const s = repasSlot(nx.ymd, nx.slot), rec = s.plat ? repasDeSaison(repasRecette(s.plat), nx.ymd) : null;
-    const ent = s.special === 'dehors' ? null : repasEntree(nx.ymd, nx.slot), fk = s.special === 'dehors' ? null : repasFruit(nx.ymd, nx.slot);
-    hero = `<div class="card" style="padding:12px 14px; margin:0 0 12px; border-color:color-mix(in srgb, var(--gold) 55%, var(--line)); background:linear-gradient(150deg, color-mix(in srgb, var(--gold) 14%, var(--surface)) 0%, var(--surface) 70%);">
-      <div style="display:flex; gap:12px; align-items:center;">
-        <span style="flex-shrink:0; display:inline-flex;">${bearMascot(rec ? 'happy' : 'content', 48)}</span>
-        <div style="flex:1; min-width:0;">
-          <div style="font-size:11.5px; color:var(--gold); font-weight:700; letter-spacing:.02em;">${nx.lab} · l’ours propose</div>
-          <div style="font-size:17px; font-weight:700; line-height:1.25; margin-top:2px;">${rec ? escapeHtml(rec.nom) : s.special === 'dehors' ? 'Repas à l’extérieur' : s.special === 'restes' ? 'Restes' : 'Rien de prévu'}</div>
-          ${rec ? `<div style="font-size:12px; color:var(--sage); margin-top:3px;">Julie : ${escapeHtml(repasJulie(rec))}</div>` : ''}
-          ${ent || fk ? `<div style="font-size:12px; color:var(--paperDim); margin-top:2px;">${[ent ? ent.nom : '', fk ? RP_FRUITS[fk].court : ''].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}
-          ${s.special === 'dehors' ? '' : `<div style="margin-top:7px;">${repasPersStepper(nx.ymd, nx.slot)}</div>`}
-        </div>
-      </div>
-      <div style="display:flex; gap:8px; margin-top:10px;">
-        ${rec ? `<button data-rp="recette" data-id="${rec.id}" data-ymd="${nx.ymd}" data-slot="${nx.slot}" class="btn-primary" style="flex:1; justify-content:center;">Voir la recette</button>` : `<button data-rp="pick" data-ymd="${nx.ymd}" data-slot="${nx.slot}" class="btn-primary" style="flex:1; justify-content:center;">Choisir un plat</button>`}
-        <button data-rp="autre" data-ymd="${nx.ymd}" data-slot="${nx.slot}" class="btn-ghost" style="display:flex; align-items:center; gap:6px; padding:0 14px;" aria-label="Une autre idée">${icon('repeat',14)} Autre idée</button>
-      </div>
-    </div>`;
-  }
   const rows = repasWeekDates(off).filter(d=>off !== 0 || localYMD(d) >= today).map(d=>{
     const ymd = localYMD(d), i = (d.getDay() + 6) % 7;
     const slotHtml = slot => {
@@ -3960,12 +3946,12 @@ function renderRepasSemaine(off){
         <button data-rp="autre" data-ymd="${ymd}" data-slot="${slot}" aria-label="Autre idée" style="flex-shrink:0; width:38px; height:38px; border-radius:12px; border:1px solid var(--line); background:none; color:var(--accent); display:flex; align-items:center; justify-content:center;">${icon('repeat',15)}</button>
       </div>`;
     };
-    return `<div class="card" style="padding:8px 12px; margin:0 0 8px;${ymd === today ? ' border-color:var(--accent);' : ''}">
-      <div style="font-size:13px; font-weight:600;">${ymd === today ? 'Aujourd’hui' : `${RP_DAYS[i]} ${d.getDate()}`}</div>
+    return `<div class="card" style="${RP_CARD}${ymd === today ? ' border-color:var(--accent);' : ''}">
+      <div style="${RP_TITRE} margin-bottom:4px;">${ymd === today ? 'Aujourd’hui' : `${RP_DAYS[i]} ${d.getDate()}`}</div>
       ${slotHtml('midi')}${slotHtml('soir')}
     </div>`;
   }).join('');
-  return `${hero}${repasWeekNav(off)}${renderRepasBudget(off)}
+  return `
     ${rows || `<div style="font-size:13px; color:var(--paperDim); text-align:center; padding:12px;">Semaine terminée : passe à la suivante.</div>`}
     <div style="display:flex; justify-content:center; gap:16px; margin:2px 0 10px;">
       <button data-rp="proposer" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:8px;">Remplir les repas vides</button>
@@ -4051,7 +4037,7 @@ function renderRepasChoisir(){
     ${(s.plat || s.special) ? `<button data-rp="set" data-clear="1" class="btn-ghost" style="width:100%; justify-content:center; margin-bottom:12px; color:var(--coral);">Vider ce repas</button>` : ''}
     <div style="font-size:12px; color:var(--paperDim); margin:0 2px 4px;">Plats de saison en premier ; pour les autres, les légumes sont remplacés par des légumes de saison.</div>
     ${groups.map(([t, label])=>{ const g = list.filter(r=>typeOf(r) === t).map(r0=>{ const r = repasDeSaison(r0, pk.ymd); return { r, hs: r._swaps }; }).sort((a,b)=>a.hs.length - b.hs.length); if(!g.length) return '';
-      return `<div style="font-size:12px; color:var(--paperDim); margin:10px 2px 6px; font-weight:600;">${label}</div>${g.map(({r, hs})=>opt(`data-rp="set" data-plat="${r.id}"`, s.plat === r.id, escapeHtml(r.nom) + (repasNbPromos(r) ? ` <span style="font-weight:600; font-size:11px; color:var(--gold);">· promo</span>` : '') + (hs.length ? ` <span style="font-weight:400; font-size:11.5px; color:var(--gold);">· de saison : ${escapeHtml(repasSwapsTxt(r))}</span>` : ''), escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + 'Julie : ' + repasJulie(r)))).join('')}`; }).join('')}
+      return `<div style="${RP_LABEL}">${label}</div>${g.map(({r, hs})=>opt(`data-rp="set" data-plat="${r.id}"`, s.plat === r.id, escapeHtml(r.nom) + (repasNbPromos(r) ? ` <span style="font-weight:600; font-size:11px; color:var(--gold);">· promo</span>` : '') + (hs.length ? ` <span style="font-weight:400; font-size:11.5px; color:var(--gold);">· de saison : ${escapeHtml(repasSwapsTxt(r))}</span>` : ''), escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + 'Julie : ' + repasJulie(r)))).join('')}`; }).join('')}
     ${list.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucun plat trouvé. Tu peux l’ajouter dans Recettes.</div>`}`;
 }
 function renderRepasListe(off){
@@ -4066,17 +4052,14 @@ function renderRepasListe(off){
   const byRay = parMag
     ? RP_MAGASINS.map(m=>[m, lignes.filter(l=>l.promo && l.promo.magasin === m)]).concat([['Sans promo', lignes.filter(l=>!l.promo)]]).filter(([,ls])=>ls.length).map(([m, ls])=>[m, ls.sort((a,b)=>a.nom.localeCompare(b.nom, 'fr'))])
     : RP_RAYONS.map(r=>[r, lignes.filter(l=>(RP_RAYONS.includes(l.rayon) ? l.rayon : 'Divers') === r).sort((a,b)=>a.nom.localeCompare(b.nom, 'fr'))]).filter(([,ls])=>ls.length);
-  return `${repasWeekNav(off)}
-    ${renderRepasBudget(off)}
-    ${renderPushCard()}
+  return `
     ${lignes.length ? `
-    <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--paperDim); margin:0 2px 8px;"><span>${restants ? `${restants} article${restants>1?'s':''} à prendre` : 'Tout est dans le panier'}${nbAch ? ` · ${nbAch} déjà acheté${nbAch>1?'s':''}` : ''}</span>${Object.keys(coches).length ? `<button data-rp="uncheck" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:6px 0;">Tout décocher</button>` : ''}</div>
-    <div style="display:flex; align-items:center; gap:8px; margin:0 0 8px;">
-      <span style="flex:1; font-size:12.5px; color:${nbPromo ? 'var(--gold)' : 'var(--paperDim)'};">${nbPromo ? `${nbPromo} article${nbPromo>1?'s':''} en promo cette semaine` : meta ? 'Aucune promo sur ta liste cette semaine' : 'Promos pas encore relevées'}</span>
-      <div class="filter-pills" style="background:var(--surfaceHi); padding:3px;"><button data-rp="parmag" data-v="" class="${parMag ? '' : 'active'}" style="padding:5px 9px;">Rayons</button><button data-rp="parmag" data-v="1" class="${parMag ? 'active' : ''}" style="padding:5px 9px;">Magasins</button></div>
+    <div style="display:flex; align-items:center; gap:8px; margin:0 0 10px;">
+      <span style="flex:1; min-width:0; padding-left:4px; line-height:1.35;"><span style="display:block; font-size:13px; font-weight:600; color:var(--paper);">${restants ? `${restants} article${restants>1?'s':''} à prendre` : 'Tout est dans le panier'}</span><span style="display:block; font-size:11.5px; color:${nbPromo ? 'var(--gold)' : 'var(--paperDim)'};">${nbPromo ? `${nbPromo} en promo` : meta ? 'pas de promo sur ta liste' : 'promos : relevé mercredi'}${nbAch ? ` · ${nbAch} déjà acheté${nbAch>1?'s':''}` : ''}</span></span>
+      <div class="filter-pills" style="background:var(--surfaceHi); padding:3px; flex-shrink:0;"><button data-rp="parmag" data-v="" class="${parMag ? '' : 'active'}" style="padding:5px 9px;">Rayons</button><button data-rp="parmag" data-v="1" class="${parMag ? 'active' : ''}" style="padding:5px 9px;">Magasins</button></div>
     </div>
-    ${byRay.map(([ray, ls])=>`<div class="card" style="padding:8px 12px; margin:0 0 8px;">
-      <div style="font-size:12px; color:var(--paperDim); font-weight:600; margin:2px 0 4px;">${ray}</div>
+    ${byRay.map(([ray, ls])=>`<div class="card" style="${RP_CARD}">
+      <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;"><span style="${RP_TITRE}">${ray}</span><span style="font-size:12px; color:var(--paperDim);">${ls.length}</span></div>
       ${ls.map(l=>{ const auFrigo = repasEnStock(l.cle, _st); const on = !!coches[l.key] || auFrigo; return `<button data-rp="check" data-k="${escapeHtml(l.key)}" style="display:flex; align-items:center; gap:10px; width:100%; min-height:40px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:4px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left;">
         <span style="width:20px; height:20px; border-radius:6px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'var(--sage)' : 'none'}; color:#fff;">${on ? icon('check',12) : ''}</span>
         <span style="flex:1; min-width:0; font-size:14px;${on ? ' text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}${l.unite === 'txt' ? ` <span style="font-size:11.5px; color:var(--paperDim);">· ${escapeHtml(l.src)}</span>` : ''}${l.promo && !on ? `<span style="display:block; font-size:11.5px; color:var(--gold); text-decoration:none;">${escapeHtml(repasPromoTxt(l.promo))}</span>` : ''}${auFrigo ? `<span style="display:block; font-size:11.5px; color:var(--sage);">déjà à la maison</span>` : ''}</span>
@@ -4085,6 +4068,8 @@ function renderRepasListe(off){
     </div>`).join('')}
     ${meta && meta.maj ? `<div style="font-size:11.5px; color:var(--paperDim); margin:0 2px 6px;">Promos relevées le ${escapeHtml(String(meta.maj).slice(8,10) + '/' + String(meta.maj).slice(5,7))} dans les catalogues ${RP_MAGASINS.join(', ')}. Vérifie en magasin : les prix peuvent varier.</div>` : ''}
     <div style="font-size:12px; color:var(--paperDim); line-height:1.5; margin:4px 2px 12px;">Coche ce que tu as déjà au placard ou dans le chariot. Viande, poisson et féculents en poids cru ; légumes larges pour Julie.</div>
+    ${Object.keys(coches).length ? `<div style="text-align:center; margin:2px 0 6px;"><button data-rp="uncheck" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:8px;">Tout décocher</button></div>` : ''}
+    <div style="margin-top:8px;">${renderPushCard()}</div>
     ${env ? `<button data-rp="achat" data-env="${env.id}" class="btn-primary" style="width:100%; justify-content:center; margin-bottom:8px;">Courses faites : saisir le ticket dans ${escapeHtml(env.label)}</button>
     <div style="font-size:11.5px; color:var(--paperDim); text-align:center; margin:0 0 10px;">Les articles cochés passent en « acheté » et ne comptent plus dans l’estimation.</div>` : ''}`
     : `<div style="display:flex; flex-direction:column; align-items:center; text-align:center; padding:20px 8px;">${bearMascot('sleepy', 52)}<div style="font-size:13.5px; color:var(--paperDim); margin-top:12px;">Choisis des plats dans le menu : la liste se remplit toute seule.</div><button data-rp="view" data-v="semaine" class="btn-ghost" style="margin-top:12px;">Aller au menu</button></div>`}`;
@@ -4093,10 +4078,10 @@ function renderRepasRecettes(){
   const mine = repasData().recettes;
   return `<button data-rp="view" data-v="import" class="btn-primary" style="width:100%; justify-content:center; margin-bottom:8px; min-height:48px;">${icon('plus',14)} Coller une recette (Instagram, site…)</button>
     <button data-rp="view" data-v="ajout" class="btn-ghost" style="width:100%; justify-content:center; margin-bottom:12px;">Créer une recette à la main</button>
-    ${mine.length ? `<div style="font-size:12px; color:var(--paperDim); margin:0 2px 6px; font-weight:600;">Mes recettes</div>
+    ${mine.length ? `<div style="${RP_LABEL}">Mes recettes</div>
     ${mine.map(r=>`<div class="tx-opt" style="width:100%; margin-bottom:6px; min-height:48px;"><span data-rp="recette" data-id="${r.id}" data-from="recettes" role="button" class="tx-opt-txt" style="flex:1; min-width:0; cursor:pointer;"><b>${escapeHtml(r.nom)}</b><span>${escapeHtml('Julie : ' + repasJulie(r))}</span></span><button data-rp="delrec" data-id="${r.id}" aria-label="Supprimer ${escapeHtml(r.nom)}" style="background:none; border:none; color:var(--coral); padding:8px; display:flex;">${icon('trash',15)}</button></div>`).join('')}` : ''}
-    <div style="font-size:12px; color:var(--paperDim); margin:12px 2px 6px; font-weight:600;">Recettes de base (${RP_BASE.length})</div>
-    ${RP_BASE.map(r=>`<div data-rp="recette" data-id="${r.id}" data-from="recettes" role="button" style="padding:8px 2px; border-top:1px solid var(--lineSoft); cursor:pointer;"><div style="font-size:14px; font-weight:500;">${escapeHtml(r.nom)}</div><div style="font-size:12px; color:var(--paperDim);">${escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + repasJulie(r))}</div></div>`).join('')}`;
+    <div style="${RP_LABEL}">Recettes de base (${RP_BASE.length})</div>
+    <div class="card" style="padding:2px 14px; margin:0 0 10px;">${RP_BASE.map((r, i)=>`<div data-rp="recette" data-id="${r.id}" data-from="recettes" role="button" style="display:flex; align-items:center; gap:10px; padding:10px 0;${i ? ' border-top:1px solid var(--lineSoft);' : ''} cursor:pointer;"><span style="flex:1; min-width:0;"><span style="display:block; font-size:14px; font-weight:500;">${escapeHtml(r.nom)}</span><span style="display:block; font-size:12px; color:var(--paperDim); margin-top:2px;">${escapeHtml((repasApp(r) ? repasApp(r) + ' · ' : '') + 'Julie : ' + repasJulie(r))}</span></span><span style="color:var(--paperDim); display:inline-flex; flex-shrink:0;">${icon('chevronR',13)}</span></div>`).join('')}</div>`;
 }
 function renderRepasAjout(){
   const f = state.repasForm || { l:[] };
@@ -4119,16 +4104,16 @@ function renderRepasAjout(){
 function renderRepasReglages(){
   const g = repasData().reglages;
   const num = (id, v, lab, sub) => `<div style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--lineSoft);"><span style="flex:1; min-width:0;"><span style="display:block; font-size:14px; font-weight:500;">${lab}</span>${sub ? `<span style="display:block; font-size:12px; color:var(--paperDim);">${sub}</span>` : ''}</span><input data-rp-num="${id}" type="number" inputmode="numeric" min="0" step="1" value="${v}" class="field-input" style="width:84px; margin:0; text-align:right; padding:8px 10px;"></div>`;
-  return `${renderRepasExclus()}<div class="card" style="padding:10px 14px; margin:0 0 10px;">
-      <div style="font-size:15px; font-weight:600; margin:2px 0 4px;">Assiette de Julie, midi et soir</div>
+  return `${renderRepasExclus()}<div class="card" style="${RP_CARD}">
+      <div style="${RP_TITRE} margin-bottom:2px;">Assiette de Julie, midi et soir</div>
       <div style="font-size:12px; color:var(--paperDim); margin-bottom:4px;">Poids cuits, en grammes.</div>
       ${num('prot', g.prot, 'Viande, volaille, œufs', 'œufs : comptés en nombre')}
       ${num('poisson', g.poisson, 'Poisson')}
       ${num('feculent', g.feculent, 'Féculent')}
       <div style="padding:10px 0; border-top:1px solid var(--lineSoft); font-size:14px;">Légumes <span style="color:var(--sage); font-weight:600;">à volonté</span><span style="display:block; font-size:12px; color:var(--paperDim);">Entrée à chaque repas : crudités le midi, soupe le soir ; un fruit de saison en dessert (modifiables)</span></div>
     </div>
-    <div class="card" style="padding:10px 14px; margin:0 0 10px;">
-      <div style="font-size:15px; font-weight:600; margin:2px 0 4px;">Pour les courses</div>
+    <div class="card" style="${RP_CARD}">
+      <div style="${RP_TITRE} margin-bottom:2px;">Pour les courses</div>
       ${num('midi', g.midi, 'Personnes le midi', 'Julie comprise')}
       ${num('soir', g.soir, 'Personnes le soir', 'Julie comprise')}
       <label style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--lineSoft); font-size:14px;"><input data-rp-chk="entreeTous" type="checkbox"${g.entreeTous ? ' checked' : ''}> Entrée pour tout le monde le soir</label>
