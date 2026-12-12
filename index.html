@@ -4092,7 +4092,16 @@ function renderDashboard(){
               const perou = (state.data.goals||[]).find(g=>/p[ée]rou/i.test(g.name||''));
               return `
             ${tile('upcoming','Prélèvement','var(--coral)', next ? `−${fmt2(next.amount)}` : '—', 'var(--paper)', next ? `${escapeHtml(next.note || catInfo(next.category).label)} · ${new Date(next.date).toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : 'rien de prévu')}
-            ${tile('goals', perou ? 'Pour le Pérou' : 'Surplus', 'var(--teal)', perouAmt >= 10 ? fmt2(perouAmt) : '—', perouAmt >= 10 ? 'var(--sage)' : 'var(--paper)', si.amount === null || si.done || perouAmt >= 10 ? si.sub : `sous ${fmt0(cushion)} de coussin`)}`; })() : `
+            ${(()=>{
+              // Rien a virer pour l'instant (la plupart du mois) : la case montre ou en est le Pérou, sans effort mensuel
+              // calcule (le vrai plan du voyage sera fixe au bilan du 30/12/2026). Autour du 5 : le montant a virer.
+              if(perouAmt < 10 && perou && Number(perou.target) > 0){
+                const cur = Number(perou.current) || 0, tg = Number(perou.target);
+                const dl = perou.deadline ? new Date(perou.deadline) : null;
+                const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
+                return tile('goals', 'Pérou', 'var(--teal)', fmt0(cur), 'var(--paper)', cur >= tg ? 'objectif atteint' : `sur ${fmt0(tg)}${when ? ` · ${when}` : ''}`);
+              }
+              return tile('goals', perou ? 'Pour le Pérou' : 'Surplus', 'var(--teal)', perouAmt >= 10 ? fmt2(perouAmt) : '—', perouAmt >= 10 ? 'var(--sage)' : 'var(--paper)', si.amount === null || si.done || perouAmt >= 10 ? si.sub : `sous ${fmt0(cushion)} de coussin`); })()}`; })() : `
             ${tile('upcoming',`D’ici le ${new Date(state.viewY, state.viewM + 1, 0).getDate()}`,'var(--gold)', mf.upCount ? `${mf.upNet>=0?'+':'−'}${fmt2(Math.abs(mf.upNet))}` : '—', 'var(--paper)', `enveloppes comprises`)}
             ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}`}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}

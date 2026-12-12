@@ -51,11 +51,11 @@ test.describe('Surplus du 5', () => {
       assert.equal(amount, 1230);
     }));
 
-  test('S3 Fin de mois sous le coussin : surplus 0, l’accueil dit « sous 500 € de coussin »', () =>
+  test('S3 Fin de mois sous le coussin : surplus 0 ; rien à virer, la case montre l’avancée du Pérou', () =>
     withApp({ now:'2026-12-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: decData() }, async ({ page, errors }) => {
       await page.evaluate(() => { mutateData(d => { d.transactions.push({ id:'y', type:'expense', amount:1500, category:'logement', accountId:'main', note:'', date:new Date(2026,11,4).toISOString() }); }); });
       assert.equal(await page.evaluate(() => nextSurplusInfo().amount), 0);
-      assert.match(await page.textContent('[data-home-tile="goals"]'), /—\s*sous 500\s€ de coussin/);
+      assert.match(await page.textContent('[data-home-tile="goals"]'), /Pérou\s*1\s000\s€\s*sur 10\s000\s€/);
       assert.deepEqual(errors, []);
     }));
 
