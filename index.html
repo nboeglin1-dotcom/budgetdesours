@@ -3093,6 +3093,46 @@ const RP_ENTREES = [
 // Appareils de la cuisine : T Thermomix, A air fryer, F four, P plaque a induction, M micro-ondes.
 const RP_APP = { T:'Thermomix', A:'Air fryer', F:'Four', P:'Plaque', M:'Micro-ondes' };
 function repasApp(rec){ return String(rec.a || '').split('').filter(c=>RP_APP[c]).map(c=>RP_APP[c]).join(' · '); }
+// Saison des legumes en France (mois 1 a 12) ; absents = disponibles toute l'annee (carotte, oignon, champignons, betterave).
+const RP_SAISON = {
+  courgette:[6,7,8,9], haricots:[6,7,8,9], brocoli:[6,7,8,9,10,11], poivron:[7,8,9], tomate:[6,7,8,9],
+  epinards:[3,4,5,9,10,11], poireau:[9,10,11,12,1,2,3,4], chou_fleur:[9,10,11,12,1,2,3], aubergine:[6,7,8,9],
+  fenouil:[6,7,8,9,10], potiron:[9,10,11,12,1], concombre:[5,6,7,8,9], chou_rouge:[9,10,11,12,1,2,3], radis:[3,4,5,6],
+  salade:[4,5,6,7,8,9,10], celeri:[9,10,11,12,1,2,3], navet:[10,11,12,1,2,3], chou_vert:[10,11,12,1,2,3],
+  asperges:[4,5,6], butternut:[9,10,11,12,1,2],
+};
+function repasLegSaison(k, mois){ const m = RP_SAISON[k]; return !m || m.includes(mois); }
+// Legumes du plat hors saison pour le mois donne (date du repas).
+function repasHorsSaison(rec, ymd){
+  const mois = ymd ? Number(ymd.slice(5,7)) : new Date().getMonth() + 1;
+  return (rec.l || []).filter(k=>!repasLegSaison(k, mois)).map(k=>(RP_LEG[k] || k).toLowerCase());
+}
+// Hors saison, un legume est remplace par le premier de sa liste qui est de saison (et pas deja dans le plat) ;
+// les tomates passent en conserve (concassees) plutot que d'acheter des tomates d'hiver.
+const RP_REMPLACE = {
+  courgette:['poireau','butternut','chou_fleur','carotte'], haricots:['chou_vert','chou_fleur','poireau','carotte'],
+  brocoli:['chou_fleur','chou_vert','carotte'], poivron:['carotte','butternut','celeri'], aubergine:['butternut','chou_fleur','carotte'],
+  epinards:['chou_vert','poireau','carotte'], fenouil:['celeri','poireau','navet'], concombre:['carotte','chou_rouge'],
+  salade:['chou_rouge','celeri','carotte'], radis:['carotte','chou_rouge'], asperges:['poireau','haricots','carotte'],
+  potiron:['butternut','courgette','carotte'], butternut:['potiron','courgette','carotte'], poireau:['courgette','fenouil','haricots','carotte'],
+  chou_fleur:['brocoli','courgette','carotte'], chou_rouge:['concombre','radis','carotte'], celeri:['fenouil','concombre','carotte'],
+  navet:['courgette','carotte'], chou_vert:['haricots','courgette','carotte'],
+};
+// Version de saison d'un plat pour la date du repas : legumes remplaces, liste des changements.
+function repasDeSaison(rec, ymd){
+  if(!rec) return rec;
+  const mois = ymd ? Number(ymd.slice(5,7)) : new Date().getMonth() + 1;
+  const l0 = rec.l || [], l = [], swaps = [], x = (rec.x || []).slice();
+  l0.forEach(k=>{
+    if(repasLegSaison(k, mois)){ if(!l.includes(k)) l.push(k); return; }
+    if(k === 'tomate'){ x.push(['Tomates concassées (conserve)', 100, 'g', 'Épicerie']); swaps.push([k, 'tomates en conserve']); return; }
+    const alt = (RP_REMPLACE[k] || []).find(a=>repasLegSaison(a, mois) && !l0.includes(a) && !l.includes(a)) || (RP_REMPLACE[k] || []).find(a=>repasLegSaison(a, mois) && !l.includes(a));
+    if(alt){ l.push(alt); swaps.push([k, alt]); }
+    else if(!l.length && !swaps.length) l.push(k);
+  });
+  return Object.assign({}, rec, { l, x, _swaps: swaps });
+}
+function repasSwapsTxt(r){ return (r._swaps || []).map(([a, b])=>{ const w = (RP_LEG[a] || a).toLowerCase(); return `${(RP_LEG[b] || b).toLowerCase()} au lieu ${/^[aeiouyéèêâîôûœh]/i.test(w) ? 'd’' : 'de '}${w}`; }).join(', '); }
 const RP_RAYONS = ['Fruits et légumes','Boucherie','Poissonnerie','Frais','Épicerie','Divers'];
 const RP_DAYS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
@@ -3122,7 +3162,10 @@ function repasHash(s){ let h = 0; for(let i=0;i<s.length;i++) h = (h * 31 + s.ch
 function repasEntree(ymd, slot){
   const p = (repasData().plan[ymd] || {})[slot] || {};
   if(p.entree) return RP_ENTREES.find(e=>e.id===p.entree) || null;
-  const pool = RP_ENTREES.filter(e=> slot === 'soir' ? e.type === 'soupe' : e.type === 'crudites');
+  const mois = Number(ymd.slice(5,7));
+  const typed = RP_ENTREES.filter(e=> slot === 'soir' ? e.type === 'soupe' : e.type === 'crudites');
+  const saison = typed.filter(e=>(e.l || []).every(([k])=>repasLegSaison(k, mois)));
+  const pool = saison.length ? saison : typed;
   return pool[repasHash(ymd + slot) % pool.length];
 }
 function repasSlot(ymd, slot){ return (repasData().plan[ymd] || {})[slot] || {}; }
@@ -3176,7 +3219,7 @@ function repasListe(offset){
       if(s.special === 'dehors') return;
       const n = repasPeople(slot);
       const ent = repasEntree(ymd, slot), entN = slot === 'soir' && g.entreeTous ? n : 1;
-      const rec = s.plat ? repasRecette(s.plat) : null;
+      const rec = s.plat ? repasDeSaison(repasRecette(s.plat), ymd) : null;
       if(!rec && !s.special) return;   // repas pas encore choisi : rien a acheter
       const lignes = rec ? repasLignes(rec, n, ent, entN) : repasLignes({}, 1, ent, entN);
       lignes.forEach(l=>{
@@ -3213,6 +3256,8 @@ function repasProposer(offset){
       const s = day[slot] || {};
       if(s.plat || s.special || ymd < today) return;
       let pool = all.filter(x=>!used.has(x.id));
+      const enSaison = pool.filter(x=>!repasHorsSaison(x, ymd).length);
+      if(enSaison.length) pool = enSaison;
       if(fish < 2 && slot === 'soir') { const fp = pool.filter(x=>RP_PROT[x.p] && RP_PROT[x.p].type === 'poisson'); if(fp.length) pool = fp; }
       if(!pool.length) pool = all;
       const pick = pool[i++ % pool.length];
@@ -3251,7 +3296,7 @@ function renderRepasSemaine(off){
   const rows = repasWeekDates(off).map((d, i)=>{
     const ymd = localYMD(d), past = ymd < today;
     const slotHtml = slot => {
-      const s = repasSlot(ymd, slot), rec = s.plat ? repasRecette(s.plat) : null;
+      const s = repasSlot(ymd, slot), rec = s.plat ? repasDeSaison(repasRecette(s.plat), ymd) : null;
       const ent = s.special === 'dehors' ? null : repasEntree(ymd, slot);
       const label = rec ? escapeHtml(rec.nom) : s.special === 'dehors' ? 'Repas à l’extérieur' : s.special === 'restes' ? 'Restes' : '<span style="color:var(--accent);">+ Choisir un plat</span>';
       return `<div style="display:flex; gap:8px; padding:7px 0; border-top:1px solid var(--lineSoft);">
@@ -3260,6 +3305,7 @@ function renderRepasSemaine(off){
           <button data-rp="pick" data-ymd="${ymd}" data-slot="${slot}" style="display:block; width:100%; text-align:left; background:none; border:none; padding:0; color:var(--paper); font-size:14px; font-weight:500;">${label}</button>
           ${ent ? `<button data-rp="entree" data-ymd="${ymd}" data-slot="${slot}" aria-label="Changer l’entrée" style="display:flex; align-items:center; gap:5px; background:none; border:none; padding:3px 0 0; color:var(--paperDim); font-size:12px; text-align:left;">Entrée : ${escapeHtml(ent.nom)}${ent.type === 'soupe' ? ' (Thermomix)' : ''} <span style="display:inline-flex; color:var(--accent);">${icon('repeat',11)}</span></button>` : ''}
           ${rec ? `<span style="display:block; font-size:12px; color:var(--sage); margin-top:2px;">Julie : ${escapeHtml(repasJulie(rec))}</span>` : ''}
+          ${rec && rec._swaps.length ? `<span style="display:block; font-size:11.5px; color:var(--gold); margin-top:1px;">De saison : ${escapeHtml(repasSwapsTxt(rec))}</span>` : ''}
           ${rec && repasApp(rec) ? `<span style="display:block; font-size:11.5px; color:var(--paperDim); margin-top:1px;">${escapeHtml(repasApp(rec))}</span>` : ''}
         </span>
       </div>`;
@@ -3283,7 +3329,7 @@ function renderRepasChoisir(){
   const typeOf = r => RP_PROT[r.p] ? RP_PROT[r.p].type : (r.pType || 'autre');
   const app = state.repasApp || '';
   const list = repasRecettes().filter(r=>(!q || r.nom.toLowerCase().includes(q)) && (!app || String(r.a || '').includes(app)));
-  const opt = (attrs, on, title, sub) => `<button ${attrs} class="tx-opt${on ? ' on' : ''}" style="width:100%; margin-bottom:6px; min-height:48px;"><span class="tx-opt-txt" style="flex:1; min-width:0;"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span>${on ? `<span style="color:var(--accent); display:inline-flex;">${icon('check',14)}</span>` : ''}</button>`;
+  const opt = (attrs, on, title, sub) => `<button ${attrs} class="tx-opt${on ? ' on' : ''}" style="width:100%; margin-bottom:6px; min-height:48px;${attrs.includes('data-hs') ? ' opacity:.6;' : ''}"><span class="tx-opt-txt" style="flex:1; min-width:0;"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span>${on ? `<span style="color:var(--accent); display:inline-flex;">${icon('check',14)}</span>` : ''}</button>`;
   return `<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
       <button data-rp="view" data-v="semaine" class="btn-ghost" style="padding:8px 10px; display:flex; align-items:center; gap:4px; font-size:12.5px;">${icon('chevronL',12)} Menu</button>
       <span style="font-size:13.5px; font-weight:600;">${RP_DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} · ${pk.slot === 'midi' ? 'midi' : 'soir'}</span>
@@ -3295,8 +3341,9 @@ function renderRepasChoisir(){
       <button data-rp="set" data-special="dehors" class="tx-opt${s.special === 'dehors' ? ' on' : ''}" style="min-height:44px; justify-content:center;">À l’extérieur</button>
     </div>
     ${(s.plat || s.special) ? `<button data-rp="set" data-clear="1" class="btn-ghost" style="width:100%; justify-content:center; margin-bottom:12px; color:var(--coral);">Vider ce repas</button>` : ''}
-    ${groups.map(([t, label])=>{ const g = list.filter(r=>typeOf(r) === t); if(!g.length) return '';
-      return `<div style="font-size:12px; color:var(--paperDim); margin:10px 2px 6px; font-weight:600;">${label}</div>${g.map(r=>opt(`data-rp="set" data-plat="${r.id}"`, s.plat === r.id, escapeHtml(r.nom), escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + 'Julie : ' + repasJulie(r)))).join('')}`; }).join('')}
+    <div style="font-size:12px; color:var(--paperDim); margin:0 2px 4px;">Plats de saison en premier ; pour les autres, les légumes sont remplacés par des légumes de saison.</div>
+    ${groups.map(([t, label])=>{ const g = list.filter(r=>typeOf(r) === t).map(r0=>{ const r = repasDeSaison(r0, pk.ymd); return { r, hs: r._swaps }; }).sort((a,b)=>a.hs.length - b.hs.length); if(!g.length) return '';
+      return `<div style="font-size:12px; color:var(--paperDim); margin:10px 2px 6px; font-weight:600;">${label}</div>${g.map(({r, hs})=>opt(`data-rp="set" data-plat="${r.id}"`, s.plat === r.id, escapeHtml(r.nom) + (hs.length ? ` <span style="font-weight:400; font-size:11.5px; color:var(--gold);">· de saison : ${escapeHtml(repasSwapsTxt(r))}</span>` : ''), escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + 'Julie : ' + repasJulie(r)))).join('')}`; }).join('')}
     ${list.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucun plat trouvé. Tu peux l’ajouter dans Recettes.</div>`}`;
 }
 function renderRepasListe(off){
@@ -3398,8 +3445,10 @@ function repasAction(ds){
   if(a === 'proposer') return repasProposer(state.repasWeek || 0);
   if(a === 'entree'){
     const cur = repasEntree(ds.ymd, ds.slot);
-    const i = RP_ENTREES.findIndex(e=>e.id === (cur && cur.id));
-    const next = RP_ENTREES[(i + 1) % RP_ENTREES.length];
+    const mois = Number(ds.ymd.slice(5,7));
+    const list = RP_ENTREES.filter(e=>(e.l || []).every(([k])=>repasLegSaison(k, mois)));
+    const i = list.findIndex(e=>e.id === (cur && cur.id));
+    const next = list[(i + 1) % list.length] || RP_ENTREES[0];
     return repasMut(r=>{ const day = r.plan[ds.ymd] = Object.assign({}, r.plan[ds.ymd] || {}); day[ds.slot] = Object.assign({}, day[ds.slot] || {}, { entree: next.id }); });
   }
   if(a === 'set'){
