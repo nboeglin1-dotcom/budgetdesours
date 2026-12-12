@@ -3430,7 +3430,7 @@ const RP_DAYS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 function repasData(){
   const r = state.data.repas || {};
   return {
-    reglages: Object.assign({ midi:1, soir:4, entreeTous:false, fruitTous:false, prot:100, poisson:150, feculent:100 }, r.reglages || {}),
+    reglages: Object.assign({ midi:1, soir:4, entreeTous:false, fruitTous:false, thermomix:true, prot:100, poisson:150, feculent:100 }, r.reglages || {}),
     plan: r.plan || {}, coches: r.coches || {}, recettes: r.recettes || [], frigo: r.frigo || [],
   };
 }
@@ -3536,30 +3536,90 @@ function repasQte(l){
 }
 function repasWeekKey(offset){ return localYMD(repasMonday(offset)); }
 // Remplit les repas vides de la semaine : pas deux fois le meme plat, poisson au moins deux fois.
+// Prix moyens indicatifs (€/kg, ou € la piece pour u:'') pour estimer la liste et suivre l'enveloppe Courses.
+const RP_PRIX = {
+  poulet:12, dinde:11, cuisse:6, boeuf_hache:12, boeuf:20, porc:15, veau:25, jambon:15, cabillaud:22, saumon:22, colin:15,
+  crevettes:18, thon:12, truite:18, merlu:14, oeufs:0.3, tofu:9,
+  riz:2.5, riz_complet:3, pates:1.8, pates_completes:2.2, semoule:2, quinoa:7, boulgour:3, lentilles:3, pdt:1.5, patate_douce:3,
+  ble:3.5, pois_chiches:3, polenta:3,
+  pomme:0.35, poire:0.45, clementine:0.25, orange:0.4, kiwi:0.3, pamplemousse:0.8, banane:0.25, abricot:0.3, peche:0.6, nectarine:0.6, melon:2.5,
+  fraise:8, cerise:9, prune:4, raisin:4,
+};
+function repasPrixLigne(l){
+  if(l.unite === 'txt') return 0.5;
+  let p = RP_PRIX[l.cle];
+  if(p == null) p = RP_LEG[l.cle] ? 3 : null;
+  let v;
+  if(p == null) v = l.unite === 'g' ? l.qte / 1000 * 6 : 0.3 * Math.max(1, l.qte / 3);   // epices, sauces : petit forfait
+  else v = l.unite === 'g' ? l.qte / 1000 * p : l.unite === '' ? l.qte * p : 0.5;
+  const pr = repasPromoPour(l.cle), m = pr && String(pr.offre || '').match(/(\d+)\s*%/);
+  if(m) v *= 1 - Math.min(60, Number(m[1])) / 100;
+  return v;
+}
+function repasCoutLignes(ls){ return ls.reduce((a, l)=>a + repasPrixLigne(l), 0); }
+// Enveloppe Courses du mois : ce qui reste et la part a garder pour la fin de la semaine.
+function repasEnveloppe(){
+  const now = new Date(), st = envelopeStatus(now.getFullYear(), now.getMonth());
+  const row = (st.rows || []).find(r=>/course|alim|supermarch/i.test(r.label));
+  if(!row) return null;
+  const finMois = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  const finSem = 7 - ((now.getDay() + 6) % 7);
+  return { id: row.id, label: row.label, left: row.left, limit: row.limit, cible: row.left * Math.min(1, finSem / finMois) };
+}
+// Choix d'un plat pour un repas : Thermomix d'abord, de saison, promos, pas deja mange recemment,
+// pas la meme viande deux repas de suite, poisson deux fois par semaine, moins cher si l'enveloppe est serree.
+function repasChoisirPlat(plan, ymd, slot, opts){
+  opts = opts || {};
+  const g = repasData().reglages, d0 = new Date(ymd + 'T12:00:00');
+  const near = [], recent = new Set();
+  for(let k = -14; k <= 7; k++){
+    const d = new Date(d0); d.setDate(d0.getDate() + k); const y = localYMD(d);
+    ['midi','soir'].forEach(sl=>{
+      if(y === ymd && sl === slot) return;
+      const x = (plan[y] || {})[sl]; if(!x || !x.plat) return;
+      recent.add(x.plat);
+      if(Math.abs(k) <= 1){ const r = repasRecette(x.plat); if(r) near.push({ r, memeJour: k === 0 }); }
+    });
+  }
+  const mon = new Date(d0); mon.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));
+  let fish = 0;
+  for(let k = 0; k < 7; k++){ const d = new Date(mon); d.setDate(mon.getDate() + k); ['midi','soir'].forEach(sl=>{ const x = (plan[localYMD(d)] || {})[sl]; const r = x && x.plat && repasRecette(x.plat); if(r && RP_PROT[r.p] && RP_PROT[r.p].type === 'poisson') fish++; }); }
+  const n = repasPeople(slot), tight = !!opts.serre;
+  const scored = repasRecettes().filter(r=>r.id !== opts.sauf).map(r=>{
+    let sc = 0;
+    if(g.thermomix !== false && String(r.a || '').includes('T')) sc += 3;
+    if(!repasDeSaison(r, ymd)._swaps.length) sc += 2;
+    if(r.p && repasPromoPour(r.p)) sc += 2;
+    if(recent.has(r.id)) sc -= 8;
+    near.forEach(({ r: o, memeJour })=>{ if(o.p && o.p === r.p) sc -= 4; else if(memeJour && RP_PROT[o.p] && RP_PROT[r.p] && RP_PROT[o.p].type === RP_PROT[r.p].type) sc -= 1.5; if(o.f && o.f === r.f) sc -= 1; });
+    const poisson = RP_PROT[r.p] && RP_PROT[r.p].type === 'poisson';
+    if(poisson && fish < 2 && slot === 'soir') sc += 3;
+    if(poisson && fish >= 3) sc -= 2;
+    if(tight){ const c = repasCoutLignes(repasLignes(repasDeSaison(r, ymd), n, null, 0)) / n; sc -= Math.max(0, c - 2.5) * 1.5; }
+    return { r, sc };
+  }).sort((a, b)=>b.sc - a.sc);
+  const top = scored.slice(0, 5);
+  return top.length ? top[repasHash(ymd + slot + (opts.tour || 0)) % top.length].r : null;
+}
+function repasSemaineSerree(offset){
+  const env = repasEnveloppe(); if(!env || offset !== 0) return false;
+  return repasCoutLignes(repasListe(0)) > env.cible;
+}
 function repasProposer(offset, autoWk){
   const dates = repasWeekDates(offset).map(localYMD), today = localYMD(new Date());
+  // Enveloppe serree ? cout deja prevu + environ 3,50 € par personne pour chaque repas encore vide.
+  const env = repasEnveloppe();
+  let vides = 0; dates.forEach(ymd=>['midi','soir'].forEach(slot=>{ const x = repasSlot(ymd, slot); if(ymd >= today && !x.plat && !x.special) vides += repasPeople(slot); }));
+  const serre = !!env && offset === 0 && (env.left < 60 || repasCoutLignes(repasListe(0)) + vides * 3.5 > env.cible);
   repasMut(r=>{
     if(autoWk) r.auto = Object.assign({}, r.auto || {}, { [autoWk]: 1 });
-    const used = new Set(); let fish = 0;
-    dates.forEach(ymd=>['midi','soir'].forEach(slot=>{ const s = (r.plan[ymd] || {})[slot]; if(s && s.plat){ used.add(s.plat); const rec = repasRecette(s.plat); if(rec && RP_PROT[rec.p] && RP_PROT[rec.p].type === 'poisson') fish++; } }));
-    const all = repasRecettes();
-    let i = repasHash(dates[0]);
     dates.forEach(ymd=>['midi','soir'].forEach(slot=>{
       if(ymd < today) return;
+      const s = (r.plan[ymd] || {})[slot] || {};
+      if(s.plat || s.special) return;
+      const pick = repasChoisirPlat(r.plan, ymd, slot, { serre });
+      if(!pick) return;
       const day = r.plan[ymd] = Object.assign({}, r.plan[ymd] || {});
-      const s = day[slot] || {};
-      if(s.plat || s.special || ymd < today) return;
-      let pool = all.filter(x=>!used.has(x.id));
-      const enSaison = pool.filter(x=>!repasHorsSaison(x, ymd).length);
-      if(enSaison.length) pool = enSaison;
-      // Plats dont la viande ou le poisson est en promo cette semaine : proposes en premier.
-      const promo = pool.filter(x=>x.p && repasPromoPour(x.p));
-      if(promo.length && (i % 2 === 0)) pool = promo;
-      if(fish < 2 && slot === 'soir') { const fp = pool.filter(x=>RP_PROT[x.p] && RP_PROT[x.p].type === 'poisson'); if(fp.length) pool = fp; }
-      if(!pool.length) pool = all;
-      const pick = pool[i++ % pool.length];
-      used.add(pick.id);
-      if(RP_PROT[pick.p] && RP_PROT[pick.p].type === 'poisson') fish++;
       day[slot] = Object.assign({}, s, { plat: pick.id });
     }));
   });
@@ -3606,17 +3666,23 @@ function repasAutoRemplir(off){
 }
 // Une autre idee pour ce repas, en un geste : de saison, pas deja dans la semaine, promo d'abord.
 function repasAutreIdee(ymd, slot){
-  const s = repasSlot(ymd, slot), n = (s.n || 0) + 1;
-  const semaine = new Set();
-  const mon = new Date(ymd + 'T12:00:00'); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-  for(let i = 0; i < 7; i++){ const d = new Date(mon); d.setDate(mon.getDate() + i); const y = localYMD(d); ['midi','soir'].forEach(sl=>{ const x = repasSlot(y, sl); if(x.plat) semaine.add(x.plat); }); }
-  let pool = repasRecettes().filter(r=>r.id !== s.plat && !semaine.has(r.id));
-  const saison = pool.filter(r=>!repasDeSaison(r, ymd)._swaps.length); if(saison.length >= 6) pool = saison;
-  const promo = pool.filter(r=>r.p && repasPromoPour(r.p));
-  if(promo.length && n % 3 === 1) pool = promo;
-  if(!pool.length) pool = repasRecettes().filter(r=>r.id !== s.plat);
-  const pick = pool[repasHash(ymd + slot + n) % pool.length];
+  const s0 = repasSlot(ymd, slot), n = (s0.n || 0) + 1;
+  const pick = repasChoisirPlat(repasData().plan, ymd, slot, { sauf: s0.plat, tour: n, serre: repasSemaineSerree(0) });
+  if(!pick) return;
   repasMut(rr=>{ const day = rr.plan[ymd] = Object.assign({}, rr.plan[ymd] || {}); day[slot] = Object.assign({}, day[slot] || {}, { plat: pick.id, n }); delete day[slot].special; });
+}
+function renderRepasBudget(off){
+  const env = repasEnveloppe(); if(!env) return '';
+  const cout = repasCoutLignes(repasListe(off));
+  if(!cout) return '';
+  const apres = env.left - cout, ok = cout <= env.cible, tropJuste = apres < 0;
+  const col = tropJuste ? 'var(--coral)' : ok ? 'var(--sage)' : 'var(--gold)';
+  const pct = env.left > 0 ? Math.min(100, cout / env.left * 100) : 100;
+  return `<div style="margin:0 2px 10px;">
+    <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--paperDim);"><span>Courses ${off === 0 ? 'de la semaine' : 'de cette semaine-là'} ≈ <b style="color:${col};">${Math.round(cout)} €</b></span><span>reste ${Math.round(env.left)} € dans ${escapeHtml(env.label)}</span></div>
+    <div style="height:6px; border-radius:3px; background:var(--lineSoft); margin-top:5px; overflow:hidden;"><div style="width:${pct}%; height:100%; background:${col};"></div></div>
+    ${off === 0 && !ok ? `<div style="font-size:11.5px; color:${col}; margin-top:4px;">${tropJuste ? 'Plus que l’enveloppe : ' : 'Un peu au-dessus du rythme du mois : '}les plats proposés passent aux moins chers.</div>` : ''}
+  </div>`;
 }
 function renderRepasSemaine(off){
   const today = localYMD(new Date());
@@ -3662,7 +3728,7 @@ function renderRepasSemaine(off){
       ${slotHtml('midi')}${slotHtml('soir')}
     </div>`;
   }).join('');
-  return `${hero}${repasWeekNav(off)}
+  return `${hero}${repasWeekNav(off)}${renderRepasBudget(off)}
     ${rows || `<div style="font-size:13px; color:var(--paperDim); text-align:center; padding:12px;">Semaine terminée : passe à la suivante.</div>`}
     <div style="display:flex; justify-content:center; gap:16px; margin:2px 0 10px;">
       <button data-rp="proposer" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:8px;">Remplir les repas vides</button>
@@ -3751,6 +3817,7 @@ function renderRepasListe(off){
     ? RP_MAGASINS.map(m=>[m, lignes.filter(l=>l.promo && l.promo.magasin === m)]).concat([['Sans promo', lignes.filter(l=>!l.promo)]]).filter(([,ls])=>ls.length).map(([m, ls])=>[m, ls.sort((a,b)=>a.nom.localeCompare(b.nom, 'fr'))])
     : RP_RAYONS.map(r=>[r, lignes.filter(l=>(RP_RAYONS.includes(l.rayon) ? l.rayon : 'Divers') === r).sort((a,b)=>a.nom.localeCompare(b.nom, 'fr'))]).filter(([,ls])=>ls.length);
   return `${repasWeekNav(off)}
+    ${renderRepasBudget(off)}
     ${renderPushCard()}
     ${lignes.length ? `
     <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--paperDim); margin:0 2px 8px;"><span>${restants ? `${restants} article${restants>1?'s':''} à prendre` : 'Tout est dans le panier'}</span>${Object.keys(coches).length ? `<button data-rp="uncheck" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:6px 0;">Tout décocher</button>` : ''}</div>
@@ -3814,6 +3881,7 @@ function renderRepasReglages(){
       ${num('soir', g.soir, 'Personnes le soir', 'Julie comprise')}
       <label style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--lineSoft); font-size:14px;"><input data-rp-chk="entreeTous" type="checkbox"${g.entreeTous ? ' checked' : ''}> Entrée pour tout le monde le soir</label>
       <label style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--lineSoft); font-size:14px;"><input data-rp-chk="fruitTous" type="checkbox"${g.fruitTous ? ' checked' : ''}> Fruit pour tout le monde</label>
+      <label style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--lineSoft); font-size:14px;"><input data-rp-chk="thermomix" type="checkbox"${g.thermomix !== false ? ' checked' : ''}> Plats au Thermomix en priorité</label>
     </div>
     <div style="font-size:12px; color:var(--paperDim); line-height:1.5; margin:4px 2px 8px;">Le reste de la famille garde des portions normales (150 g de viande ou poisson, 80 g de féculent cru). Les quantités crues de Julie sont déduites de ses poids cuits.</div>`;
 }
