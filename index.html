@@ -3337,10 +3337,11 @@ function renderRepasFrigo(){
       ${ranger ? '' : `<div style="display:flex; gap:6px;"><input id="stockAdd_${id}" class="field-input" placeholder="Ajouter un aliment" autocomplete="off" style="margin:0; height:36px;"><button data-rp="stock-add" data-k="${id}" class="btn-ghost" style="flex-shrink:0; padding:0 12px;">${icon('plus',13)}</button></div>`}` : ''}
     </div>`;
   }).join('');
+  window._rpCellierVisibles = RP_CELLIER.flatMap(([id, , keys])=>keys.concat(perso.filter(x=>x.s === id).map(x=>x.k))).filter(k=>!RP_SAISON[k] || repasLegSaison(k, mois)).filter(k=>!RP_FRUITS[k] || RP_FRUITS[k].mois.includes(mois));
   const plats = repasFrigoPlats(), libres = repasCreneauxLibres(4);
   return `<div style="${RP_AIDE} margin:0 4px 10px;">Coche ce que tu as : je crée les repas de la semaine à partir de ton cellier (Thermomix d’abord) et la liste de courses ne garde que ce qu’il faut racheter.</div>
     <button data-rp="cellier-plan" class="btn-primary" style="width:100%; justify-content:center; margin:0 0 10px; min-height:48px;"${fr.length ? '' : ' disabled'}>${icon('spark',14)} Créer les repas avec mon cellier</button>
-    <div style="display:flex; gap:8px; margin:0 0 10px;"><input id="frigoTxt" class="field-input" placeholder="Dis-le vite : 2 escalopes de dinde, riz, crème…" autocomplete="off" style="margin:0;"><button data-rp="frigo-add" class="btn-ghost" style="padding:0 12px; flex-shrink:0;">Cocher</button></div>
+    <div style="display:flex; gap:8px; margin:0 0 10px;"><input id="frigoTxt" class="field-input" placeholder="Ajouter un ingrédient" autocomplete="off" style="margin:0;"><button data-rp="frigo-add" class="btn-ghost" style="padding:0 12px; flex-shrink:0;">Ajouter</button></div>
     ${state.repasFrigoMsg ? `<div style="font-size:12px; color:var(--gold); margin:-4px 2px 8px;">${escapeHtml(state.repasFrigoMsg)}</div>` : ''}
     ${(state.repasARanger || []).length ? (()=>{ const w = state.repasARanger[0], cur = place[w] || ((perso.find(x=>x.k === w) || {}).s) || 'placard';
       return `<div class="card" style="${RP_CARD} border-color:color-mix(in srgb, var(--accent) 50%, var(--line));">
@@ -3348,9 +3349,8 @@ function renderRepasFrigo(){
         <div style="${RP_AIDE} margin-bottom:8px;">Je l’ai mis dans ${escapeHtml(((RP_CELLIER.find(c=>c[0] === cur) || [,''])[1]).split(' :')[0])}. Touche une autre section pour le déplacer.</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">${RP_CELLIER.map(([i2, t2])=>`<button data-rp="ranger-nouveau" data-k="${escapeHtml(w)}" data-s="${i2}" style="padding:7px 11px; border-radius:10px; font-size:12.5px; border:1px solid ${i2 === cur ? 'var(--accent)' : 'var(--line)'}; background:${i2 === cur ? 'color-mix(in srgb, var(--accent) 26%, transparent)' : 'none'}; color:var(--paper); font-weight:${i2 === cur ? 700 : 400};">${escapeHtml(t2.split(' :')[0])}</button>`).join('')}</div>
       </div>`; })() : ''}
-    <div style="display:flex; justify-content:space-between; align-items:center; margin:0 4px 8px;"><span style="font-size:12px; color:var(--paperDim);">${ranger ? 'Touche un aliment, puis choisis sa section.' : ''}</span><button data-rp="ranger" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">${ranger ? 'Terminé' : '⇄ Ranger les aliments'}</button></div>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin:0 4px 8px;">${ranger ? `<span style="font-size:12px; color:var(--paperDim);">Touche un aliment, puis choisis sa section.</span>` : `<span style="display:flex; gap:14px;"><button data-rp="frigo-tout" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">Tout cocher</button><button data-rp="frigo-vider" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">Tout décocher</button></span>`}<button data-rp="ranger" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">${ranger ? 'Terminé' : '⇄ Ranger les aliments'}</button></div>
     ${sections}
-    ${fr.length ? `<div style="display:flex; justify-content:flex-end; margin:0 2px 6px;"><button data-rp="frigo-vider" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:6px 0;">Tout décocher</button></div>` : ''}
     ${plats.length ? `<div style="text-align:center; margin:22px 0 14px;">
       <div style="display:flex; align-items:center; gap:10px; justify-content:center;">
         <span style="flex:1; height:1px; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 60%, transparent));"></span>
@@ -4257,6 +4257,7 @@ function repasAction(ds){
     if(repasEnStock(ds.k, new Set(f.map(rpCleNorm)))){ const n = rpCleNorm(ds.k); r.frigo = f.filter(x=>{ const k = rpCleNorm(x); return !(k === n || (k.length >= 4 && (n.includes(k) || (k.includes(n) && n.length >= 4)))); }); }
     else r.frigo = f.concat(ds.k);
   });
+  if(a === 'frigo-tout'){ const ks = window._rpCellierVisibles || []; return repasMut(r=>{ const f = r.frigo || [], st = new Set(f.map(rpCleNorm)); r.frigo = f.concat(ks.filter(k=>!st.has(rpCleNorm(k)))); }); }
   if(a === 'frigo-vider'){ state.repasFrigoMsg = ''; return repasMut(r=>{ r.frigo = []; }); }
   if(a === 'frigo-menu'){
     showToast('Ajouté au menu');
