@@ -409,3 +409,35 @@ test.describe('Synchronisation', () => {
     } finally { await nico.close(); await julie.close(); await nico2.close(); }
   });
 });
+
+test('SY15 Sauvegarde automatique (synchro active, téléphone principal) : plus de rappel sauf un fichier par mois à partir du 5, écran « Revenir en arrière »', async () => {
+  const data = baseData({ lastExportDate: '2026-11-20T10:00:00.000Z', changesSinceExport: 40,
+    transactions: Array.from({ length: 6 }, (_, i) => tx({ amount: 10 + i, category: 'alimentation', date: D('2026-11-1' + i) })) });
+  const app = await openApp({ now: '2026-12-03T10:00:00+01:00', data });
+  try {
+    const { page, errors } = app;
+    await page.route('https://fake.supabase.co/**', r => r.abort());
+    // Sans synchro : rappel classique (40 changements)
+    assert.ok(await page.evaluate(() => exportReminderMsg()));
+    await page.evaluate(() => { localStorage.setItem('solde-sync-config', JSON.stringify({ url: 'https://fake.supabase.co', foyer: 'f', session: { access_token: 'x' }, key: 'k', role: 'principal', lastOk: new Date().toISOString(), lastError: null })); });
+    assert.equal(await page.evaluate(() => autoSafe()), true);
+    assert.equal(await page.evaluate(() => exportReminderMsg()), null);               // le 3 : rien
+    await page.evaluate(() => { state.backupModalOpen = true; state.backupTab = 'save'; rerender(); });
+    const txt = await page.textContent('.data-sheet');
+    assert.match(txt, /Sauvegarde automatique/);
+    assert.match(txt, /Revenir en arrière/);
+    assert.match(txt, /Exporter un fichier/);
+    assert.doesNotMatch(txt, /Sauvegarder maintenant/);
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+  // Le 5 et plus, sans fichier ce mois-ci : « Fichier du mois » ; le téléphone de Julie n'est pas concerné
+  const app2 = await openApp({ now: '2026-12-06T10:00:00+01:00', data });
+  try {
+    const { page } = app2;
+    await page.route('https://fake.supabase.co/**', r => r.abort());
+    await page.evaluate(() => { localStorage.setItem('solde-sync-config', JSON.stringify({ url: 'https://fake.supabase.co', foyer: 'f', session: { access_token: 'x' }, key: 'k', role: 'principal', lastOk: new Date().toISOString() })); });
+    assert.equal(await page.evaluate(() => exportReminderMsg()), 'Fichier du mois');
+    await page.evaluate(() => { const c = JSON.parse(localStorage.getItem('solde-sync-config')); c.role = 'secondaire'; localStorage.setItem('solde-sync-config', JSON.stringify(c)); });
+    assert.equal(await page.evaluate(() => autoSafe()), false);
+  } finally { await app2.close(); }
+});
