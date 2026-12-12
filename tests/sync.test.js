@@ -441,3 +441,34 @@ test('SY15 Sauvegarde automatique (synchro active, téléphone principal) : plus
     assert.equal(await page.evaluate(() => autoSafe()), false);
   } finally { await app2.close(); }
 });
+
+test.describe('Synchronisation des repas', () => {
+  test('SY-R1 Repas : Julie choisit un plat, il arrive chez Nicolas ; une limite changée par Nicolas n’efface pas le menu ; son réglage arrive chez Julie', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, nicoData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      await julie.page.evaluate(() => { state.backupModalOpen = false; rerender(); });
+      await julie.page.click('[data-repas-open]');
+      await julie.page.click('[data-rp="pick"][data-ymd="2026-12-05"][data-slot="soir"]');
+      await julie.page.click('[data-rp="set"][data-plat="b11"]');
+      await julie.page.evaluate(() => syncNow());
+      await nico.page.evaluate(() => syncNow());
+      const plan = await nico.page.evaluate(() => state.data.repas && state.data.repas.plan);
+      assert.equal(plan['2026-12-05'].soir.plat, 'b11');
+      assert.doesNotMatch(JSON.stringify([...fake.elements.values()]), /b11|cabillaud/i);
+      // Nicolas change une limite (doc:main) puis le nombre de personnes le soir (repas:main)
+      await nico.page.evaluate(() => { mutateData(d => { d.budgets.alimentation = 650; }); return syncNow(); });
+      await julie.page.evaluate(() => syncNow());
+      assert.equal(await julie.page.evaluate(() => state.data.repas.plan['2026-12-05'].soir.plat), 'b11');
+      await nico.page.evaluate(() => { repasMut(r => { r.reglages.soir = 3; }); return syncNow(); });
+      await julie.page.evaluate(() => syncNow());
+      const j = await julie.page.evaluate(() => ({ soir: state.data.repas.reglages.soir, plat: state.data.repas.plan['2026-12-05'].soir.plat, lim: state.data.budgets.alimentation }));
+      assert.deepEqual(j, { soir:3, plat:'b11', lim:650 });
+      assert.deepEqual(nico.errors, []); assert.deepEqual(julie.errors, []);
+    } finally { await nico.close(); await julie.close(); }
+  });
+});
