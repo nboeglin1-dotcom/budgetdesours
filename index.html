@@ -3973,8 +3973,13 @@ function renderRepasRecette(){
       <span style="flex-shrink:0; display:inline-flex;">${bearMascot('happy', 34)}</span>
       <span style="font-size:13px; line-height:1.45;"><b style="color:var(--sage);">Assiette de Julie</b><br>${escapeHtml(repasJulie(rec))}${ent ? `<br><span style="color:var(--paperDim);">+ ${escapeHtml(ent.nom)}${q.ymd ? ' · ' + escapeHtml(RP_FRUITS[repasFruit(q.ymd, q.slot)].court) : ''}</span>` : ''}</span>
     </div>
-    <div style="font-size:14px; font-weight:600; margin:0 2px 6px;">Ingrédients</div>
-    <div class="card" style="padding:6px 12px; margin:0 0 12px;">${lignes.map(l=>`<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid var(--lineSoft); font-size:13.5px;"><span>${escapeHtml(l.nom)}</span><span class="mono" style="color:var(--paperDim);">${repasQte(l)}</span></div>`).join('')}</div>
+    ${(()=>{ const st = repasStockSet(), aAcheter = lignes.filter(l=>!repasEnStock(l.cle, st)), nb = lignes.length - aAcheter.length;
+      return `<div style="display:flex; justify-content:space-between; align-items:baseline; margin:0 2px 6px;"><span style="font-size:14px; font-weight:600;">Ingrédients</span><span style="font-size:12px; color:${nb ? 'var(--sage)' : 'var(--paperDim)'};">${nb ? `${nb} déjà au cellier · ` : ''}à acheter ≈ ${Math.round(repasCoutLignes(aAcheter))} €</span></div>
+    <div style="font-size:11.5px; color:var(--paperDim); margin:0 2px 6px;">Coche ce que tu as déjà : la liste de courses s’adapte.</div>
+    <div class="card" style="padding:4px 12px; margin:0 0 12px;">${lignes.map(l=>{ const on = repasEnStock(l.cle, st); return `<button data-rp="frigo-tog" data-k="${escapeHtml(l.cle)}" style="display:flex; align-items:center; gap:10px; width:100%; min-height:42px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:4px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left; font-size:13.5px;">
+        <span style="width:20px; height:20px; border-radius:6px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'var(--sage)' : 'none'}; color:#fff;">${on ? icon('check',12) : ''}</span>
+        <span style="flex:1; min-width:0;${on ? ' text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}${on ? '<span style="display:block; font-size:11px; color:var(--sage); text-decoration:none;">au cellier</span>' : ''}</span>
+        <span class="mono" style="color:var(--paperDim); flex-shrink:0;">${repasQte(l)}</span></button>`; }).join('')}</div>`; })()}
     <div style="font-size:14px; font-weight:600; margin:0 2px 6px;">Préparation</div>
     ${repasEtapes(rec, q.ymd, q.slot).map((t, i, all)=>`<div style="display:flex; gap:10px; margin:0 0 10px;"><span style="flex-shrink:0; width:24px; height:24px; border-radius:50%; background:${i === all.length - 1 ? 'var(--sage)' : 'var(--surfaceHi)'}; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:${i === all.length - 1 ? '#fff' : 'var(--paper)'};">${i + 1}</span><span style="font-size:13.5px; line-height:1.5;">${escapeHtml(t)}</span></div>`).join('')}
     ${q.ymd ? `<div style="display:flex; gap:8px; margin:6px 0 10px;">
@@ -4140,7 +4145,11 @@ function repasAction(ds){
       const p = r.stockPerso || []; r.stockPerso = p.concat(inconnus.filter(w=>!p.some(x=>x.k === w)).map(w=>({ k: w, s:'placard' })));
     });
   }
-  if(a === 'frigo-tog') return repasMut(r=>{ const f = r.frigo || [], n = rpCleNorm(ds.k); r.frigo = f.some(x=>rpCleNorm(x) === n) ? f.filter(x=>rpCleNorm(x) !== n) : f.concat(ds.k); });
+  if(a === 'frigo-tog') return repasMut(r=>{
+    const f = r.frigo || [];
+    if(repasEnStock(ds.k, new Set(f.map(rpCleNorm)))){ const n = rpCleNorm(ds.k); r.frigo = f.filter(x=>{ const k = rpCleNorm(x); return !(k === n || (k.length >= 4 && (n.includes(k) || (k.includes(n) && n.length >= 4)))); }); }
+    else r.frigo = f.concat(ds.k);
+  });
   if(a === 'frigo-vider'){ state.repasFrigoMsg = ''; return repasMut(r=>{ r.frigo = []; }); }
   if(a === 'frigo-menu'){
     showToast('Ajouté au menu');
