@@ -1382,6 +1382,8 @@ function syncStartLoop(){
 if(typeof document !== 'undefined'){
   document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible'){ syncNow(); try{ repasChargerPromos(); }catch(e){} } });
   setTimeout(()=>{ try{ repasChargerPromos(); }catch(e){} }, 1500);
+  // Ouverture depuis la notification des promos : directement sur la liste de courses.
+  try{ if(/[?&]repas=1/.test(location.search)){ history.replaceState(null, '', location.pathname); setTimeout(()=>{ state.repasOpen = true; state.repasView = 'liste'; state.repasWeek = 0; try{ const m = repasPromosMeta(); if(m && m.maj) localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} rerender(); }, 300); } }catch(e){}
   window.addEventListener('online', ()=>syncNow());
 }
 function saveData(d){
@@ -3197,6 +3199,35 @@ function repasFruit(ymd, slot){
   const src = promo.length && h % 3 === 0 ? promo : pool;   // un fruit en promo de temps en temps, sans lasser
   return src[Math.floor(h / 3) % src.length];
 }
+// Notifications des promos sur l'iPhone, appli fermee (Web Push, iOS 16.4+ avec l'appli sur l'ecran d'accueil).
+// Le telephone s'abonne et range son abonnement dans Supabase (table push_abonnements) ; quand promos.json
+// est publie, une action GitHub (notifier-promos) envoie la notification avec la cle privee VAPID.
+const PUSH_VAPID_PUBLIC = 'BJPoob3AHA7CTrSe-IQNftOWd7_2zrGH8AMOd_U3I6uXq755r1RL9cRxfJI5TmKMF09NX7pBfDQuLmIwo2SadEw';
+function pushPossible(){ return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined'; }
+function pushActif(){ try{ return localStorage.getItem('solde-push') === '1' && Notification.permission === 'granted'; }catch(e){ return false; } }
+async function pushActiver(){
+  if(!pushPossible()){ showToast('Ajoute d’abord l’appli à l’écran d’accueil de l’iPhone (Partager → Sur l’écran d’accueil), puis rouvre-la depuis l’icône'); return; }
+  if(!syncOn()){ showToast('Active d’abord la synchronisation (Réglages)'); return; }
+  try{
+    const perm = await Notification.requestPermission();
+    if(perm !== 'granted'){ showToast('Notifications refusées : à autoriser dans Réglages de l’iPhone → Notifications'); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const b = PUSH_VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/');
+    const raw = atob(b + '='.repeat((4 - b.length % 4) % 4));
+    const key = Uint8Array.from(raw, ch=>ch.charCodeAt(0));
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:key }));
+    const c = syncCfg();
+    const res = await syncFetch('/rest/v1/push_abonnements?on_conflict=user_id', { method:'POST', headers:{ Prefer:'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ user_id: c.session.user, foyer_id: c.foyer, abonnement: sub.toJSON(), appareil: isSimple() ? 'julie' : 'nicolas', promos: true }) });
+    if(!res.ok) throw new Error('enregistrement refusé (' + res.status + ')');
+    try{ localStorage.setItem('solde-push', '1'); }catch(e){}
+    showToast('Notifications des promos activées');
+  }catch(e){ showToast('Notifications : ' + String(e && e.message || e)); }
+}
+function renderPushCard(){
+  if(pushActif()) return `<div style="font-size:12px; color:var(--sage); margin:0 2px 8px; display:flex; align-items:center; gap:6px;">${icon('check',12)} Notifications des promos activées sur ce téléphone.</div>`;
+  return `<button data-push-activer="1" class="tx-opt" style="width:100%; margin-bottom:10px; min-height:52px;"><span class="tx-opt-ic" style="background:var(--gold); color:#1a1a1a;">${icon('spark',14)}</span><span class="tx-opt-txt" style="flex:1; min-width:0;"><b>Être prévenue des promos</b><span>Une notification sur l’iPhone chaque mercredi, même appli fermée</span></span></button>`;
+}
 const RP_RAYONS = ['Fruits et légumes','Boucherie','Poissonnerie','Frais','Épicerie','Divers'];
 const RP_DAYS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
@@ -3427,6 +3458,7 @@ function renderRepasListe(off){
     ? RP_MAGASINS.map(m=>[m, lignes.filter(l=>l.promo && l.promo.magasin === m)]).concat([['Sans promo', lignes.filter(l=>!l.promo)]]).filter(([,ls])=>ls.length).map(([m, ls])=>[m, ls.sort((a,b)=>a.nom.localeCompare(b.nom, 'fr'))])
     : RP_RAYONS.map(r=>[r, lignes.filter(l=>(RP_RAYONS.includes(l.rayon) ? l.rayon : 'Divers') === r).sort((a,b)=>a.nom.localeCompare(b.nom, 'fr'))]).filter(([,ls])=>ls.length);
   return `${repasWeekNav(off)}
+    ${renderPushCard()}
     ${lignes.length ? `
     <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--paperDim); margin:0 2px 8px;"><span>${restants ? `${restants} article${restants>1?'s':''} à prendre` : 'Tout est dans le panier'}</span>${Object.keys(coches).length ? `<button data-rp="uncheck" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:6px 0;">Tout décocher</button>` : ''}</div>
     <div style="display:flex; align-items:center; gap:8px; margin:0 0 8px;">
@@ -3494,6 +3526,7 @@ function renderRepasReglages(){
 }
 function bindRepas(app){
   app.querySelectorAll('[data-repas-open]').forEach(el=>el.addEventListener('click', ()=>{ repasChargerPromos(); const m = repasPromosMeta(); if(m && m.maj){ try{ localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} } setState({ repasOpen:true, repasView:'semaine', repasWeek:0, envListFilter:null }); }));
+  app.querySelectorAll('[data-push-activer]').forEach(el=>el.addEventListener('click', ()=>{ pushActiver().then(()=>rerender()); }));
   app.querySelectorAll('[data-rp]').forEach(el=>el.addEventListener('click', ()=>repasAction(el.dataset)));
   const se = app.querySelector('#repasSearch');
   if(se) se.addEventListener('input', ()=>{ state.repasQuery = se.value; rerender(); });
@@ -3820,6 +3853,7 @@ function renderBackupModal(){
           <div class="modal-head" style="margin-bottom:4px;"><div class="modal-title ledger">Réglages</div><button data-close-x-backup="1" aria-label="Fermer">${icon('x',18)}</button></div>
         </div>
         <div style="margin-top:-12px;">${renderSyncSection()}</div>
+        ${syncOn() ? `<div style="margin-top:14px;">${renderPushCard()}</div>` : ''}
         ${backupSectionHeader('bulb', 'Apparence')}
         <div class="field-label" style="margin-bottom:10px;">Thème</div>
         <div style="display:flex; gap:10px; margin-bottom:8px;">${themes}</div>
