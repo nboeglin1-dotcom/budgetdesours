@@ -1959,7 +1959,9 @@ function liveSurplus(now = new Date()){
   const si = nextSurplusInfo(now);
   const gap = si.end != null ? Math.max(0, si.cushion - si.end) : 0;
   const nm = (si.month + 1) % 12;
-  let sub = si.done ? si.sub : si.amount >= 10 ? (si.exact ? 'à virer' : 'estimé') : gap >= 1 ? `${fmt0(gap)} sous le coussin` : 'rien à verser';
+  // Estime sous le coussin : « si tout est dépensé » (enveloppes videes), pour ne pas contredire la carte Fin de mois
+  // qui dit combien on peut encore depenser sans toucher au coussin. Reel (le 5) : l'ecart exact.
+  let sub = si.done ? si.sub : si.amount >= 10 ? (si.exact ? 'à virer' : 'estimé') : !si.exact ? 'si tout est dépensé' : gap >= 1 ? `${fmt0(gap)} sous le coussin` : 'rien à verser';
   return { amount: si.amount, exact: !!si.exact, done: !!si.done, end: si.end, cushion: si.cushion, gap, sub, month: si.month, payMonth: nm };
 }
 // Destination choisie pour le surplus : un objectif, ou « commun » (le laisser sur le compte). Par defaut : le Pérou.
@@ -4110,13 +4112,15 @@ function renderDashboard(){
               </div>
               ${hasC ? `<div style="position:relative; height:0;"><div class="home-weather-cushion" style="position:absolute; left:calc(${pos(C)}% - 1px); top:-13px; width:2px; height:16px; background:var(--paper); border-radius:1px;"></div></div>` : ''}`;
             const dot = col => `<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${col}; margin-right:5px; vertical-align:1px;"></span>`;
-            const legend = [
-              over > 0.5 ? `<span class="leg-over" style="color:var(--coral);">${dot('var(--coral)')}${eu(over)} à découvert</span>` : '',
-              inCush > 0.5 ? `<span class="leg-cushion" style="color:var(--gold);">${dot('var(--gold)')}${eu(inCush)} pris sur le coussin</span>` : '',
-              free > 0.5 ? `<span class="leg-free" style="color:var(--sage);">${dot('var(--sage)')}${eu(free)} sans risque</span>` : '',
-            ].filter(Boolean).join('');
+            // Legende en une phrase (12/12/2026) : ce qu'on peut encore depenser sans entamer le coussin. Le « pris sur le
+            // coussin » faisait doublon avec la case Surplus (« X € sous le coussin ») et le total de droite n'etait pas lu.
+            let legendTxt;
+            if(stop < 0) legendTxt = `<span class="leg-over" style="color:var(--coral);">${dot('var(--coral)')}À découvert de ${eu(-stop)} même sans autre dépense</span>`;
+            else if(free > 0.5) legendTxt = `<span class="leg-free" style="color:var(--sage);">${dot('var(--sage)')}Encore ${eu(free)} à dépenser${hasC ? ' sans toucher au coussin' : ' ce mois-ci'}</span>`;
+            else if(hasC && stop < C - 0.5) legendTxt = `<span class="leg-cushion" style="color:var(--gold);">${dot('var(--gold)')}Coussin entamé de ${eu(C - stop)} même sans autre dépense</span>`;
+            else legendTxt = `<span class="leg-free" style="color:var(--sage);">${dot('var(--sage)')}Enveloppes dans le coussin : à dépenser avec prudence</span>`;
             const legendRow = alertTxt ? subLine(alertTxt)
-              : `<div class="home-legend" style="display:flex; flex-wrap:wrap; align-items:center; column-gap:12px; row-gap:10px; height:16px; line-height:16px; font-size:12px; margin-top:8px; white-space:nowrap; overflow:hidden;">${legend}<span class="home-weather-stop" title="Si on s'arrête là" style="margin-left:auto; color:${stop < 0 ? 'var(--coral)' : 'var(--paperDim)'};">${eu(stop)}</span></div>`;
+              : `<div class="home-legend" style="display:flex; align-items:center; height:16px; line-height:16px; font-size:12.5px; margin-top:8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${legendTxt}</div>`;
             return bar + legendRow; })()}
 
           </div>
