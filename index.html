@@ -3888,11 +3888,36 @@ function renderRepasBudget(off){
   }
   const apres = env.left - cout, ok = cout <= env.cible, tropJuste = apres < 0;
   const col = tropJuste ? 'var(--coral)' : ok ? 'var(--sage)' : 'var(--gold)';
-  const pct = env.left > 0 ? Math.min(100, cout / env.left * 100) : 100;
-  return `<div style="margin:0 2px 10px;">
-    <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--paperDim);"><span>Courses ${off === 0 ? 'de la semaine' : 'de cette semaine-là'} ≈ <b style="color:${col};">${Math.round(cout)} €</b></span><span>reste ${Math.round(env.left)} € dans ${escapeHtml(env.label)}</span></div>
-    <div style="height:6px; border-radius:3px; background:var(--lineSoft); margin-top:5px; overflow:hidden;"><div style="width:${pct}%; height:100%; background:${col};"></div></div>
-    ${off === 0 && !ok ? `<div style="font-size:11.5px; color:${col}; margin-top:4px;">${tropJuste ? 'Plus que l’enveloppe : ' : 'Un peu au-dessus du rythme du mois : '}les plats proposés passent aux moins chers.</div>` : ''}
+  const part = env.left > 0 ? Math.min(1, cout / env.left) : 1;
+  const pctCible = env.left > 0 ? Math.min(100, env.cible / env.left * 100) : 0;
+  // Anneau : part des courses de la semaine dans ce qui reste de l'enveloppe.
+  const R = 21, C = 2 * Math.PI * R;
+  const anneau = `<svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="${R}" fill="none" stroke="var(--lineSoft)" stroke-width="6"/><circle cx="28" cy="28" r="${R}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(C * part).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 28 28)"/><text x="28" y="32" text-anchor="middle" font-size="12" font-weight="700" fill="var(--paper)">${Math.round(part * 100)}%</text></svg>`;
+  const humeur = tropJuste ? 'worried' : ok ? 'happy' : 'content';
+  const phrase = tropJuste ? `Ça dépasse de ${Math.round(-apres)} € : je propose des plats moins chers.`
+    : ok ? `Tranquille : il restera ${Math.round(apres)} € après ces courses.`
+    : `Un peu au-dessus du rythme du mois : je propose des plats moins chers. Il restera ${Math.round(apres)} €.`;
+  return `<div class="card" style="padding:12px 14px; margin:0 0 12px; border-color:color-mix(in srgb, ${col} 45%, var(--line));">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <span style="flex-shrink:0; display:inline-flex;">${anneau}</span>
+      <div style="flex:1; min-width:0;">
+        <div class="mono" style="font-size:22px; font-weight:700; color:${col}; line-height:1.1;">≈ ${Math.round(cout)} €</div>
+        <div style="font-size:12px; color:var(--paperDim);">courses ${off === 0 ? 'de la semaine' : 'de cette semaine-là'}</div>
+      </div>
+      <div style="text-align:right; flex-shrink:0;">
+        <div class="mono" style="font-size:17px; font-weight:700; line-height:1.1;">${Math.round(env.left)} €</div>
+        <div style="font-size:12px; color:var(--paperDim);">restent dans ${escapeHtml(env.label)}</div>
+      </div>
+    </div>
+    <div style="position:relative; height:10px; border-radius:5px; background:var(--lineSoft); margin:12px 0 4px; overflow:visible;">
+      <div style="position:absolute; inset:0; border-radius:5px; overflow:hidden; display:flex;"><div style="width:${part * 100}%; background:${col};"></div><div style="flex:1; background:color-mix(in srgb, var(--sage) 22%, transparent);"></div></div>
+      ${off === 0 && pctCible > 2 && pctCible < 98 ? `<div title="Rythme du mois" style="position:absolute; left:${pctCible}%; top:-3px; width:2px; height:16px; background:var(--paper); border-radius:1px; opacity:.75;"></div>` : ''}
+    </div>
+    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--paperDim);"><span>cette semaine</span>${off === 0 && pctCible > 2 && pctCible < 98 ? `<span>│ rythme du mois ≈ ${Math.round(env.cible)} €</span>` : ''}<span>après : ${Math.round(apres)} €</span></div>
+    <div style="display:flex; align-items:center; gap:8px; margin-top:10px; padding-top:9px; border-top:1px solid var(--lineSoft);">
+      <span style="flex-shrink:0; display:inline-flex;">${bearMascot(humeur, 26)}</span>
+      <span style="font-size:12.5px; line-height:1.4;">${phrase}</span>
+    </div>
   </div>`;
 }
 function renderRepasSemaine(off){
