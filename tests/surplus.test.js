@@ -33,7 +33,7 @@ test.describe('Surplus du 5', () => {
       assert.equal(r.sp.amount, 1200);                       // 1 700 − 500
       assert.equal(r.next.amount, 1200);
       assert.equal(r.next.sub, 'à virer le 5');
-      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus\s*1\s200\s€\s*à virer le 5/);
+      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus · 5 déc\.\s*1\s200\s€\s*à virer/);
       await page.$eval('[data-day5-open]', b => b.click());
       assert.equal(await page.inputValue('#day5Amt'), '1200');
       await page.$eval('[data-close-x-panel="day5"]', b => b.click());
@@ -55,7 +55,7 @@ test.describe('Surplus du 5', () => {
     withApp({ now:'2026-12-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: decData() }, async ({ page, errors }) => {
       await page.evaluate(() => { mutateData(d => { d.transactions.push({ id:'y', type:'expense', amount:1500, category:'logement', accountId:'main', note:'', date:new Date(2026,11,4).toISOString() }); }); });
       assert.equal(await page.evaluate(() => nextSurplusInfo().amount), 0);
-      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus\s*0\s€\s*\d[\d\s]*\s€ sous le coussin/);
+      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus · 5 déc\.\s*0\s€\s*\d[\d\s]*\s€ sous le coussin/);
       assert.deepEqual(errors, []);
     }));
 
