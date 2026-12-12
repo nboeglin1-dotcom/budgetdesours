@@ -3801,7 +3801,8 @@ function repasProposer(offset, autoWk, refaire){
   // Enveloppe serree ? cout deja prevu + environ 3,50 € par personne pour chaque repas encore vide.
   const env = repasEnveloppe();
   let vides = 0; dates.forEach(ymd=>['midi','soir'].forEach(slot=>{ const x = repasSlot(ymd, slot); if(ymd >= today && !x.plat && !x.special) vides += repasPers(ymd, slot); }));
-  const serre = !!env && offset === 0 && (env.left < 60 || repasCoutLignes(repasListe(0)) + vides * 3.5 > env.cible);
+  const D = env && offset >= 0 ? repasDispo(offset) : null, cible = offset === 0 ? (env && env.cible) : (D && D.cible);
+  const serre = !!D && (D.dispo < 60 || repasCoutLignes(repasListe(offset)) + vides * 3.5 > cible);
   repasMut(r=>{
     if(autoWk) r.auto = Object.assign({}, r.auto || {}, { [autoWk]: 1 });
     dates.forEach(ymd=>['midi','soir'].forEach(slot=>{
@@ -3877,8 +3878,37 @@ function repasPersStepper(ymd, slot){
   const n = repasPers(ymd, slot), b = 'width:30px; height:30px; border-radius:50%; border:1px solid var(--line); background:none; color:var(--paper); font-size:16px; line-height:1; display:inline-flex; align-items:center; justify-content:center;';
   return `<span style="display:inline-flex; align-items:center; gap:6px; padding:2px 4px; border-radius:999px; border:1px solid ${repasSlot(ymd, slot).pers ? 'var(--accent)' : 'var(--line)'};"><button data-rp="pers" data-ymd="${ymd}" data-slot="${slot}" data-d="-1" aria-label="Une personne de moins" style="${b}">−</button><span style="font-size:12.5px; font-weight:600; min-width:44px; text-align:center;">${n} pers.</span><button data-rp="pers" data-ymd="${ymd}" data-slot="${slot}" data-d="1" aria-label="Une personne de plus" style="${b}">+</button></span>`;
 }
+// Cout estime des courses d'une semaine : sans ce qui est deja achete ni ce qui est au cellier.
+function repasCoutSemaine(off){
+  const wk = repasWeekKey(off), ach = repasData().achete[wk] || {}, st = repasStockSet();
+  return repasCoutLignes(repasListe(off).filter(l=>!ach[l.key] && !repasEnStock(l.cle, st)));
+}
+// Ce qui reste dans l'enveloppe Alimentation au debut d'une semaine : le reste reel d'aujourd'hui (ou l'enveloppe
+// entiere d'un mois a venir), moins les courses estimees des semaines precedentes du meme mois.
+// La semaine compte pour le mois de son jeudi.
+function repasDispo(off){
+  const env = repasEnveloppe(); if(!env) return null;
+  const now = new Date(), moisDe = k => { const d = repasMonday(k); d.setDate(d.getDate() + 3); return d.getFullYear() * 12 + d.getMonth(); };
+  const mCur = now.getFullYear() * 12 + now.getMonth(), m = moisDe(off);
+  if(off <= 0 || m < mCur) return { base: env.left, avant: 0, dispo: env.left, mois: m, futur: false };
+  const futur = m > mCur;
+  let avant = 0;
+  for(let k = futur ? 1 : 0; k < off; k++) if(moisDe(k) === m) avant += repasCoutSemaine(k);
+  const base = futur ? env.limit : env.left;
+  // Rythme : la part de l'enveloppe qui revient aux jours de cette semaine dans le mois.
+  const lun = repasMonday(off), finMois = new Date(Math.floor(m / 12), m % 12 + 1, 0);
+  const debut = futur ? new Date(Math.floor(m / 12), m % 12, 1) : (off === 0 ? now : lun);
+  const jSem = Math.max(1, Math.min(7, Math.round((Math.min(+finMois, +lun + 6 * 864e5) - Math.max(+debut, +lun)) / 864e5) + 1));
+  const jMois = Math.max(1, Math.round((+finMois - +Math.max(+debut, +lun)) / 864e5) + 1);
+  const dispo = Math.max(0, base - avant);
+  return { base, avant, dispo, mois: m, futur, cible: dispo * Math.min(1, jSem / jMois) };
+}
 function renderRepasBudget(off){
-  const env = repasEnveloppe(); if(!env) return '';
+  const env0 = repasEnveloppe(); if(!env0) return '';
+  const D = repasDispo(off);
+  // Pour cette semaine : ce qui reste apres les courses estimees des semaines d'avant (meme mois).
+  const env = Object.assign({}, env0, { left: D.dispo, cible: off === 0 ? env0.cible : (D.cible != null ? D.cible : env0.cible) });
+  const nomMois = D.futur ? ' de ' + new Date(Math.floor(D.mois / 12), D.mois % 12, 1).toLocaleDateString('fr-FR', { month:'long' }) : '';
   const wk = repasWeekKey(off), r = repasData(), coches = r.coches[wk] || {}, ach = r.achete[wk] || {}, fr = r.frigo || [];
   const _st = repasStockSet(); const ls = repasListe(off).filter(l=>!ach[l.key] && !repasEnStock(l.cle, _st));
   const cout = repasCoutLignes(ls);
@@ -3914,14 +3944,15 @@ function renderRepasBudget(off){
       </div>
       <div style="text-align:right; flex-shrink:0; max-width:120px;">
         <div class="mono" style="font-size:17px; font-weight:700; line-height:1.1; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</div>
-        <div style="font-size:12px; color:var(--paperDim);">resteront en ${escapeHtml(env.label)}</div>
+        <div style="font-size:12px; color:var(--paperDim);">resteront en ${escapeHtml(env.label)}${nomMois}</div>
       </div>
     </div>
     <div style="position:relative; height:10px; border-radius:5px; background:var(--lineSoft); margin:12px 0 4px; overflow:visible;">
       <div style="position:absolute; inset:0; border-radius:5px; overflow:hidden; display:flex;"><div style="width:${part * 100}%; background:${col};"></div><div style="flex:1; background:color-mix(in srgb, var(--sage) 22%, transparent);"></div></div>
-      ${off === 0 && pctCible > 2 && pctCible < 98 ? `<div title="Rythme du mois" style="position:absolute; left:${pctCible}%; top:-3px; width:2px; height:16px; background:var(--paper); border-radius:1px; opacity:.75;"></div>` : ''}
+      ${pctCible > 2 && pctCible < 98 ? `<div title="Rythme du mois" style="position:absolute; left:${pctCible}%; top:-3px; width:2px; height:16px; background:var(--paper); border-radius:1px; opacity:.75;"></div>` : ''}
     </div>
-    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--paperDim);"><span>cette semaine</span>${off === 0 && pctCible > 2 && pctCible < 98 ? `<span>│ rythme du mois ≈ ${Math.round(env.cible)} €</span>` : ''}<span>sur ${Math.round(env.left)} €</span></div>
+    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--paperDim);"><span>cette semaine</span>${pctCible > 2 && pctCible < 98 ? `<span>│ rythme ≈ ${Math.round(env.cible)} €</span>` : ''}<span>sur ${Math.round(env.left)} €</span></div>
+    ${D.avant ? `<div style="font-size:11px; color:var(--paperDim); margin-top:4px;">≈ ${Math.round(D.avant)} € de courses des semaines d’avant déjà déduits.</div>` : ''}
   </div>`;
 }
 function renderRepasSemaine(off){
