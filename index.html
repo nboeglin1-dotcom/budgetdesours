@@ -3899,6 +3899,19 @@ function repasAutoRemplir(off){
   repasProposer(off || 0, wk);
 }
 // Une autre idee pour ce repas, en un geste : de saison, pas deja dans la semaine, promo d'abord.
+// Changer de plat en un geste : on passe a l'idee suivante faite avec le cellier (deja trie : viande du cellier,
+// Thermomix d'abord) ; sans cellier, une autre idee de saison.
+function repasChangerCellier(ymd, slot){
+  const s0 = repasSlot(ymd, slot), idees = repasFrigoPlats().map(x=>x.r.id).filter(id=>repasOk(repasRecette(id)));
+  if(!idees.length) return repasAutreIdee(ymd, slot);
+  const semaine = new Set(); repasWeekDates(0).concat(repasWeekDates(1)).forEach(d=>['midi','soir'].forEach(sl=>{ const x = repasSlot(localYMD(d), sl); if(x.plat && !(localYMD(d) === ymd && sl === slot)) semaine.add(x.plat); }));
+  const libres = idees.filter(id=>!semaine.has(id)), liste = libres.length ? libres : idees;
+  // Premier appui : la meilleure idee ; appuis suivants : les idees d'apres, dans l'ordre.
+  const i = s0.cyc ? liste.indexOf(s0.plat) : -1, pick = liste[(i + 1) % liste.length];
+  if(pick === s0.plat) return repasAutreIdee(ymd, slot);
+  repasMut(rr=>{ const day = rr.plan[ymd] = Object.assign({}, rr.plan[ymd] || {}); day[slot] = Object.assign({}, day[slot] || {}, { plat: pick, manuel: 1, cyc: 1 }); delete day[slot].special; });
+  const r = repasRecette(pick); showToast(`${r.nom.split(',')[0]} · avec ton cellier`);
+}
 function repasAutreIdee(ymd, slot){
   const s0 = repasSlot(ymd, slot), n = (s0.n || 0) + 1;
   const pick = repasChoisirPlat(repasData().plan, ymd, slot, { sauf: s0.plat, tour: n, serre: repasSemaineSerree(0) });
@@ -4014,7 +4027,7 @@ function renderRepasSemaine(off){
             ${s.special === 'dehors' ? '' : `<button data-rp="pers-ouvrir" data-ymd="${ymd}" data-slot="${slot}" aria-label="Nombre de personnes : ${n}" style="flex-shrink:0; font-size:13px; font-weight:700; color:var(--accent); background:none; border:none; padding:1px 0 6px 8px;">${n} pers. ▾</button>`}
           </div>
           ${(state.repasPersOuvert === cle) ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${[1,2,3,4,5,6,7,8,10,12].map(k=>`<button data-rp="pers-set" data-ymd="${ymd}" data-slot="${slot}" data-n="${k}" style="min-width:38px; height:34px; border-radius:10px; border:1px solid ${k === n ? 'var(--accent)' : 'var(--line)'}; background:${k === n ? 'color-mix(in srgb, var(--accent) 28%, transparent)' : 'none'}; color:var(--paper); font-size:13.5px; font-weight:${k === n ? 700 : 400};">${k}</button>`).join('')}</div>` : ''}
-          ${rec ? `<div style="display:flex; gap:8px; margin-top:8px;">${btn('ing', `${icon('check',13)} Ingrédients`, ouvert, 'gold')}${btn('recette', `${icon('repas',13)} Recette`, false, 'accent')}</div>`
+          ${rec ? `<div style="display:flex; gap:8px; margin-top:8px;">${btn('ing', `${icon('check',13)} Ingrédients`, ouvert, 'gold')}${btn('recette', `${icon('repas',13)} Recette`, false, 'accent')}<button data-rp="changer" data-ymd="${ymd}" data-slot="${slot}" aria-label="Changer de plat (idées du cellier)" style="flex-shrink:0; width:42px; min-height:38px; border-radius:12px; border:1px solid color-mix(in srgb, var(--sage) 45%, var(--line)); background:color-mix(in srgb, var(--sage) 14%, transparent); color:var(--sage); display:flex; align-items:center; justify-content:center;">${icon('repeat',15)}</button></div>`
             : `<div style="display:flex; gap:8px; margin-top:8px;">${btn('pick', `${icon('plus',13)} Choisir un plat`, false, 'accent')}</div>`}
         </div>
       </div>${liste ? `<div style="margin-left:42px;">${liste}</div>` : ''}</div>`;
@@ -4263,6 +4276,7 @@ function repasAction(ds){
     showToast('Ajouté au menu');
     return repasMut(r=>{ const day = r.plan[ds.ymd] = Object.assign({}, r.plan[ds.ymd] || {}); day[ds.slot] = Object.assign({}, day[ds.slot] || {}, { plat: ds.id, manuel: 1 }); delete day[ds.slot].special; if(ds.pers && Number(ds.pers) !== repasPeople(ds.slot)) day[ds.slot].pers = Number(ds.pers); });
   }
+  if(a === 'changer') return repasChangerCellier(ds.ymd, ds.slot);
   if(a === 'ing'){ const o = Object.assign({}, state.repasIngOuvert || {}); const k = ds.ymd + ds.slot; if(o[k]) delete o[k]; else o[k] = 1; return setState({ repasIngOuvert: o }); }
   if(a === 'pers-ouvrir'){ const k = ds.ymd + ds.slot; return setState({ repasPersOuvert: state.repasPersOuvert === k ? null : k }); }
   if(a === 'pers-set'){
@@ -4351,7 +4365,7 @@ function repasAction(ds){
       const day = r.plan[pk.ymd] = Object.assign({}, r.plan[pk.ymd] || {});
       const s = Object.assign({}, day[pk.slot] || {});
       delete s.plat; delete s.special;
-      if(ds.plat){ s.plat = ds.plat; s.manuel = 1; }
+      if(ds.plat){ s.plat = ds.plat; s.manuel = 1; delete s.cyc; }
       if(ds.special) s.special = ds.special;
       if(ds.clear) delete s.entree;
       if(!s.plat && !s.special && !s.entree) delete day[pk.slot]; else day[pk.slot] = s;
