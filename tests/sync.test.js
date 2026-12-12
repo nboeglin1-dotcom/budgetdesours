@@ -453,7 +453,7 @@ test.describe('Synchronisation des repas', () => {
       await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
       await julie.page.evaluate(() => { state.backupModalOpen = false; rerender(); });
       await julie.page.click('[data-repas-open]');
-      await julie.page.click('[data-rp="pick"][data-ymd="2026-12-05"][data-slot="soir"]');
+      await julie.page.evaluate(() => repasAction({ rp:'pick', ymd:'2026-12-05', slot:'soir' }));
       await julie.page.click('[data-rp="set"][data-plat="b11"]');
       await julie.page.evaluate(() => syncNow());
       await nico.page.evaluate(() => syncNow());

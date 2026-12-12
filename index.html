@@ -3292,7 +3292,7 @@ function renderRepasFrigo(){
     <div style="display:flex; flex-wrap:wrap; gap:6px;">${fr.map(k=>chip(k, true)).join('')}</div>` : ''}
     ${fr.length ? `<div style="font-size:15px; font-weight:600; margin:16px 2px 8px;">${plats.length ? 'Avec ce que tu as' : 'Aucun plat ne correspond encore'}</div>
     ${plats.map(({ r, ai, manque })=>`<div class="card" style="padding:10px 12px; margin:0 0 8px;">
-      <div style="font-size:14px; font-weight:600;">${escapeHtml(r.nom)}</div>
+      <button data-rp="recette" data-id="${r.id}" data-from="frigo" style="background:none; border:none; padding:0; text-align:left; color:var(--paper); font-size:14px; font-weight:600;">${escapeHtml(r.nom)} <span style="color:var(--accent); font-size:12px; font-weight:500;">Recette ›</span></button>
       <div style="font-size:12px; color:var(--sage); margin-top:3px;">Tu as : ${escapeHtml(ai.map(repasFrigoNom).join(', '))}</div>
       <div style="font-size:12px; color:${manque.length ? 'var(--gold)' : 'var(--sage)'}; margin-top:2px;">${manque.length ? `Il manque : ${escapeHtml(manque.map(repasFrigoNom).join(', '))}` : 'Rien ne manque'}${(r.x || []).length ? `<span style="color:var(--paperDim);"> · et ${escapeHtml(r.x.map(x=>x[0].toLowerCase()).join(', '))}</span>` : ''}</div>
       <div style="font-size:11.5px; color:var(--paperDim); margin-top:2px;">Julie : ${escapeHtml(repasJulie(r))}${repasApp(r) ? ' · ' + escapeHtml(repasApp(r)) : ''}</div>
@@ -3303,6 +3303,120 @@ function renderRepasFrigo(){
     ${groupe('Féculents', Object.keys(RP_FEC))}
     ${groupe('Légumes de saison', Object.keys(RP_LEG).filter(k=>repasLegSaison(k, mois)))}`;
 }
+// Etapes des recettes (le feculent et l'assiette de Julie sont ajoutes automatiquement, sauf nf = feculent deja dans les etapes).
+// Thermomix : temps / temperature / vitesse ; « sens inverse » pour ne pas hacher la viande.
+const RP_ETAPES = {
+  b1:{ t:30, e:['Thermomix : oignon et curry 5 s / vit. 5, puis 3 min / 120 °C / vit. 1.','Ajoute le poulet en dés, les courgettes et poivrons en morceaux, le lait de coco : 15 min / 100 °C / sens inverse / vit. 1.','Ou à la plaque : fais revenir le poulet 5 min, ajoute légumes et coco, couvre 12 min à feu doux.'] },
+  b2:{ t:35, e:['Air fryer : cuisses de poulet assaisonnées (paprika, sel, poivre) 25 min à 190 °C, en les retournant à mi-cuisson.','Pommes de terre en quartiers au four ou dans le second panier : 25 min à 200 °C avec 1 c. à café d’huile.','Haricots verts : 8 min à l’eau bouillante salée ou au micro-ondes 6 min avec un fond d’eau.'], nf:1 },
+  b3:{ t:25, e:['Coupe la dinde en lanières, fais-la dorer 5 min à la poêle avec un filet d’huile.','Ajoute les champignons émincés, 5 min.','Hors du feu, ajoute la moutarde et la crème légère, mélange et réchauffe 1 min.'] },
+  b4:{ t:35, e:['Thermomix : oignon et carotte 5 s / vit. 5, puis 3 min / 120 °C / vit. 1.','Ajoute le bœuf haché, le coulis et les tomates en dés : 20 min / 100 °C / sens inverse / vit. 1, sans le gobelet (panier dessus).','Rectifie sel, poivre, herbes de Provence.'] },
+  b5:{ t:35, e:['Thermomix : oignon 5 s / vit. 5, puis 3 min / 120 °C / vit. 1.','Ajoute bœuf haché, poivrons en dés, tomates, épices chili : 15 min / 100 °C / sens inverse / vit. 1.','Ajoute les haricots rouges rincés : 5 min / 100 °C / sens inverse / vit. 1.'] },
+  b6:{ t:30, e:['Purée au Thermomix : pommes de terre en morceaux + eau à hauteur, 20 min / 100 °C / vit. 1 ; égoutte, ajoute le lait, 30 s / vit. 3 avec le fouet.','Haricots verts : 8 min à l’eau bouillante salée.','Steak : poêle très chaude, 2 à 3 min par face selon la cuisson.'], nf:1 },
+  b7:{ t:25, e:['Émince le bœuf finement, coupe brocolis, carottes et poivrons en petits morceaux.','Wok ou grande poêle très chaude : saisis le bœuf 2 min, réserve.','Fais sauter les légumes 6 min, remets le bœuf, ajoute la sauce soja, 1 min.'] },
+  b8:{ t:45, e:['Four 200 °C : filet mignon assaisonné dans un plat avec l’oignon émincé et un fond d’eau, 30 à 35 min.','Carottes au Thermomix (Varoma) : en rondelles, 500 g d’eau dans le bol, 25 min / Varoma / vit. 1.','Tranche le filet et arrose du jus de cuisson.'] },
+  b9:{ t:20, e:['Épinards : au micro-ondes 4 min (frais lavés) ou à la poêle avec une gousse d’ail, 5 min.','Escalopes de veau : poêle chaude, 2 à 3 min par face, sel, poivre, un filet de citron.'] },
+  b10:{ t:40, e:['Fais cuire les pâtes 2 min de moins que le temps indiqué, et les brocolis en fleurettes 5 min dans la même eau.','Mélange pâtes, brocolis, jambon en dés et le lait dans un plat.','Parsème de gruyère, four 200 °C 15 à 20 min.'], nf:1 },
+  b11:{ t:30, e:['Thermomix : 500 g d’eau dans le bol, le riz dans le panier ; brocolis dans le Varoma, cabillaud assaisonné dans le plateau Varoma.','25 min / Varoma / vit. 1.','Arrose le poisson de jus de citron, sel, poivre.'], nf:1 },
+  b12:{ t:30, e:['Thermomix : poireaux émincés 3 min / 120 °C / vit. 1, puis 10 min / 100 °C / sens inverse / vit. 1 avec un fond d’eau.','Saumon : poêle chaude côté peau 4 min, retourne 2 min.'] },
+  b13:{ t:35, e:['Four 200 °C. Sur une feuille de papier cuisson : rondelles de courgette et tomate, le colin, citron, herbes, sel, poivre ; ferme en papillote.','Pommes de terre en rondelles fines dans une autre papillote ou en dessous.','25 min au four.'], nf:1 },
+  b14:{ t:20, e:['Coupe poivrons, courgettes et oignon en lanières.','Wok très chaud : légumes 6 min, ajoute les crevettes 3 min, puis la sauce soja.'] },
+  b15:{ t:15, e:['Boulgour : couvre d’eau bouillante salée (1,5 fois son volume), 2 min au micro-ondes, laisse gonfler 10 min.','Coupe tomates, concombre et poivron en dés.','Mélange avec le thon égoutté, citron, 1 c. à café d’huile d’olive, herbes.'], nf:1 },
+  b16:{ t:25, e:['Pommes de terre en cubes à l’air fryer : 18 min à 200 °C avec 1 c. à café d’huile, en secouant.','Champignons émincés à la poêle 5 min.','Bats les œufs, verse sur les champignons, cuis 3 à 4 min à feu moyen. Sers avec la salade.'], nf:1 },
+  b17:{ t:40, e:['Ratatouille au Thermomix : oignon 5 s / vit. 5 ; ajoute courgettes, aubergines, poivrons, tomates en dés, herbes : 25 min / 100 °C / sens inverse / vit. 1.','Poulet à l’air fryer : 15 min à 190 °C, assaisonné (herbes, paprika).'] },
+  b18:{ t:35, e:['Four 210 °C : chou-fleur en fleurettes, 1 c. à café d’huile, cumin, 25 min.','Dinde en lanières à la poêle 6 à 8 min.','Lentilles : 20 min dans 3 fois leur volume d’eau, sale en fin de cuisson.'], nf:1 },
+  b19:{ t:30, e:['Patate douce en cubes à l’air fryer : 15 min à 200 °C.','Ajoute le saumon dans le panier : 8 à 10 min à 180 °C.','Haricots verts : 8 min à l’eau bouillante ou 6 min au micro-ondes.'], nf:1 },
+  b20:{ t:25, e:['Thermomix : tomates et courgettes en dés, coulis, ail : 12 min / 100 °C / sens inverse / vit. 1.','Ajoute le cabillaud en gros morceaux sur la sauce : 6 min / 90 °C / sens inverse / vit. mijotage.'] },
+  b21:{ t:30, e:['Fais dorer le porc en dés 5 min à la poêle avec l’oignon.','Ajoute les carottes en rondelles fines, la sauce soja et 1 c. à café de sucre, un fond d’eau.','Couvre 15 min à feu doux, découvre pour faire réduire.'] },
+  b22:{ t:35, e:['Forme des boulettes avec le bœuf haché (sel, poivre, herbes) ; air fryer 10 min à 190 °C.','Sauce au Thermomix : courgettes et tomates en dés + coulis : 15 min / 100 °C / sens inverse / vit. 1.','Ajoute les boulettes dans la sauce 3 min.'] },
+  b23:{ t:30, e:['Fenouil en quartiers à l’air fryer : 15 min à 190 °C avec un filet d’huile.','Poulet mariné au citron (jus + zeste) : poêle 6 à 8 min.'] },
+  b24:{ t:20, e:['Four 180 °C : épinards (micro-ondes 3 min avant) au fond de ramequins, casse les œufs dessus.','12 min au four (ou 1 min 30 au micro-ondes par ramequin, œuf piqué).'] },
+  b25:{ t:25, e:['Thermomix : 500 g d’eau, colin assaisonné dans le Varoma sur les épinards : 15 min / Varoma / vit. 1.','Boulgour : à part, 12 min dans 2 fois son volume d’eau.'] },
+  b26:{ t:45, e:['Purée au Thermomix : pommes de terre + eau, 20 min / 100 °C / vit. 1 ; égoutte, ajoute le lait, 30 s / vit. 3.','Poêle : oignon et carottes râpées 3 min, ajoute le bœuf haché 6 min.','Plat : viande, puis purée, four 200 °C 15 min.'], nf:1 },
+  b27:{ t:25, e:['Poulet en lanières avec les épices fajitas : air fryer 12 min à 190 °C, en secouant.','Poivrons et oignon en lanières à la poêle 8 min.','Sers sur le riz avec la salade.'] },
+  b28:{ t:25, e:['Dinde en dés dorée 5 min à la poêle.','Ajoute courgettes, carottes en bâtonnets et haricots verts, un fond d’eau, couvre 10 min.'] },
+  b29:{ t:30, e:['Thermomix : 500 g d’eau, riz dans le panier, brocolis et saumon dans le Varoma : 25 min / Varoma / vit. 1.','Sel, poivre, aneth ou citron.'], nf:1 },
+  b30:{ t:30, e:['Thermomix : oignon 5 s / vit. 5, puis 3 min / 120 °C / vit. 1.','Ajoute les lentilles, carottes en dés, tomates et 3 fois le volume d’eau : 25 min / 100 °C / sens inverse / vit. 1.','Égoutte si besoin, ajoute le thon émietté.'], nf:1 },
+  b31:{ t:35, e:['Thermomix : oignon 5 s / vit. 5, puis 3 min / 120 °C / vit. 1.','Ajoute poivrons et tomates en morceaux, le poulet en dés, piment d’Espelette : 20 min / 100 °C / sens inverse / vit. 1.'] },
+  b32:{ t:35, e:['Mélange le poulet en dés avec le yaourt et les épices tikka (15 min ou la veille).','Thermomix : oignon 5 s / vit. 5, 3 min / 120 °C / vit. 1 ; ajoute poulet et épinards : 15 min / 100 °C / sens inverse / vit. 1.'] },
+  b33:{ t:30, e:['Thermomix : oignon 5 s / vit. 5, 3 min / 120 °C / vit. 1.','Ajoute le poulet en dés et les champignons : 12 min / 100 °C / sens inverse / vit. 1 ; ajoute la crème 1 min.','Blé : 10 min à l’eau bouillante salée.'], nf:1 },
+  b34:{ t:30, e:['Enfile le poulet en cubes et le poivron sur des piques, assaisonne (paprika, herbes).','Air fryer 14 min à 190 °C, en retournant.','Courgettes en rondelles : 10 min à l’air fryer ou à la poêle-gril.'] },
+  b35:{ t:35, e:['Poulet en morceaux roulé dans le paprika : air fryer 18 min à 190 °C.','Thermomix : 500 g d’eau, pommes de terre en cubes dans le panier, haricots verts dans le Varoma : 25 min / Varoma / vit. 1.'], nf:1 },
+  b36:{ t:30, e:['Thermomix : poulet en dés et carottes en rondelles fines avec un fond d’eau : 15 min / 100 °C / sens inverse / vit. 1.','Ajoute crème légère et estragon : 2 min / 90 °C / sens inverse / vit. 1.'] },
+  b37:{ t:25, e:['Râpe 1 cm de gingembre, émince le poulet et les légumes.','Wok très chaud : poulet 4 min, ajoute brocolis, poivron, carotte 5 min, puis sauce soja.'] },
+  b38:{ t:35, e:['Butternut en cubes à l’air fryer : 18 min à 200 °C (ou four 25 min).','Poulet assaisonné : air fryer 14 min à 190 °C.','Quinoa : 12 min dans 2 fois son volume d’eau.'], nf:1 },
+  b39:{ t:40, e:['Thermomix : oignon 5 s / vit. 5, 3 min / 120 °C / vit. 1.','Ajoute poulet, carottes, navets, courgettes en gros morceaux, pois chiches, épices couscous et 600 g d’eau : 25 min / 100 °C / sens inverse / vit. 1.','Semoule : même volume d’eau bouillante, couvre 5 min, égrène.'], nf:1 },
+  b40:{ t:30, e:['Poulet en morceaux mariné (épices tandoori + un peu de yaourt).','Air fryer 16 min à 190 °C ; chou-fleur en fleurettes au four 210 °C 25 min ou dans l’air fryer après le poulet, 15 min.'] },
+  b41:{ t:30, e:['Thermomix : oignon et curry 5 s / vit. 5, 3 min / 120 °C / vit. 1.','Ajoute la dinde en dés, les courgettes en morceaux, 100 g d’eau : 15 min / 100 °C / sens inverse / vit. 1.'] },
+  b42:{ t:30, e:['Thermomix : 1,2 L d’eau salée, 15 min / 100 °C / vit. 1 jusqu’à ébullition ; ajoute les pâtes, brocolis et dinde dans le Varoma : temps des pâtes / Varoma / sens inverse / vit. 1.','Égoutte, assaisonne (citron, poivre).'], nf:1 },
+  b43:{ t:25, e:['Dinde en lanières dorée 5 min à la poêle.','Ajoute poivrons et oignon en lanières, paprika, 8 min.','Boulgour : 12 min dans 2 fois son volume d’eau.'], nf:1 },
+  b44:{ t:25, e:['Asperges : micro-ondes 5 à 6 min avec un fond d’eau, couvertes.','Dinde en lanières à la poêle 6 min, jus et zeste de citron en fin de cuisson.'] },
+  b45:{ t:45, e:['Four 190 °C : paupiettes avec un fond d’eau et les carottes en rondelles autour, 35 min.','Purée au Thermomix : pommes de terre + eau, 20 min / 100 °C / vit. 1 ; égoutte, un peu de lait, 30 s / vit. 3.'], nf:1 },
+  b46:{ t:45, e:['Air fryer : cuisses de poulet 25 min à 190 °C.','Four 200 °C : courgettes, aubergines, tomates en dés, herbes, 30 min.','Polenta : dans 4 fois son volume d’eau bouillante salée, 5 min en remuant.'], nf:1 },
+  b47:{ t:45, e:['Four 200 °C : cuisses de poulet, pommes de terre en quartiers, 40 min.','Navets et carottes en morceaux à l’air fryer 18 min à 190 °C avec 1 c. à café de miel.'], nf:1 },
+  b48:{ t:60, e:['Sauce : poêle, oignon puis bœuf haché 5 min, ajoute coulis et tomates, 10 min.','Courgettes en fines tranches (cru).','Plat : alterne feuilles de lasagnes, sauce, courgettes ; gruyère dessus. Four 180 °C 35 min.'], nf:1 },
+  b49:{ t:50, e:['Coupe les courgettes en deux, creuse-les ; hache la chair.','Poêle : oignon, chair de courgette et bœuf haché 6 min ; farcis les courgettes.','Four 190 °C 30 min avec un peu de coulis.'] },
+  b50:{ t:50, e:['Décalotte les poivrons, épépine-les.','Mélange bœuf haché, boulgour cuit, tomates en dés, herbes ; farcis.','Four 190 °C 35 min avec un fond d’eau.'], nf:1 },
+  b51:{ t:60, e:['Blanchis 6 grandes feuilles de chou 5 min (Thermomix Varoma 15 min / vit. 1 avec 500 g d’eau).','Mélange bœuf haché, oignon haché, sel, poivre ; enroule dans les feuilles.','Four 180 °C 40 min dans un plat avec un fond de bouillon, pommes de terre autour.'], nf:1 },
+  b52:{ t:90, e:['Thermomix : oignon 5 s / vit. 5, 3 min / 120 °C / vit. 1.','Ajoute le bœuf en cubes, carottes en rondelles, bouquet garni, 400 g d’eau : 60 min / 100 °C / sens inverse / vit. mijotage.','Pommes de terre dans le panier les 30 dernières minutes.'], nf:1 },
+  b53:{ t:25, e:['Émince finement le bœuf et les oignons.','Poêle : oignons 5 min, puis bœuf 3 min, sauce soja.','Haricots verts : 8 min à l’eau bouillante.'] },
+  b54:{ t:30, e:['Patate douce en cubes à l’air fryer : 15 min à 200 °C.','Champignons émincés à la poêle 6 min, persil.','Steak : poêle très chaude, 2 à 3 min par face. Salade à côté.'], nf:1 },
+  b55:{ t:120, e:['Thermomix (ou faitout) : bœuf en morceaux, 1 L d’eau, bouquet garni, sel : 60 min / 100 °C / sens inverse / vit. mijotage.','Ajoute carottes, poireaux, navets ; pommes de terre dans le panier : 40 min / 100 °C / sens inverse / vit. mijotage.','Garde le bouillon pour une soupe.'], nf:1 },
+  b56:{ t:25, e:['Porc en médaillons doré 3 min par face.','Ajoute la moutarde et un fond d’eau, couvre 8 min.','Haricots verts : 8 min à l’eau bouillante.'] },
+  b57:{ t:40, e:['Air fryer : filet mignon assaisonné 22 min à 180 °C, avec la pomme en quartiers les 10 dernières minutes.','Purée au Thermomix : pommes de terre + eau 20 min / 100 °C / vit. 1, égoutte, lait, 30 s / vit. 3.','Haricots verts : 8 min à l’eau bouillante.'], nf:1 },
+  b58:{ t:25, e:['Porc en lanières saisi 4 min au wok.','Ajoute poivron, carotte, champignons 5 min, puis les nouilles cuites et la sauce soja, 2 min.'] },
+  b59:{ t:45, e:['Thermomix : chou émincé avec un fond d’eau : 20 min / 100 °C / sens inverse / vit. 1 ; pommes de terre dans le panier.','Côtes de porc à la poêle 4 à 5 min par face.'], nf:1 },
+  b60:{ t:25, e:['Porc en dés doré 5 min avec l’oignon.','Ajoute poivron, ananas en morceaux, un fond d’eau et un peu de sauce soja, 10 min.'] },
+  b61:{ t:70, e:['Thermomix : oignon 5 s / vit. 5, 3 min / 120 °C / vit. 1.','Ajoute le veau en cubes, tomates, champignons, 150 g d’eau, thym : 50 min / 100 °C / sens inverse / vit. mijotage.'] },
+  b62:{ t:25, e:['Courgettes en rondelles à l’air fryer : 12 min à 190 °C.','Escalopes à la poêle 2 à 3 min par face.','Quinoa : 12 min dans 2 fois son volume d’eau.'], nf:1 },
+  b63:{ t:75, e:['Thermomix : veau en cubes, carottes, 500 g d’eau, bouquet garni : 50 min / 100 °C / sens inverse / vit. mijotage.','Ajoute les champignons : 10 min / 100 °C / sens inverse / vit. mijotage.','Hors du feu, ajoute la crème légère et un jus de citron.'] },
+  b64:{ t:20, e:['Fais cuire les pâtes, rafraîchis-les à l’eau froide.','Mélange avec jambon en dés, tomates, concombre, poivron, vinaigrette légère (1 c. à café d’huile par personne).'] },
+  b65:{ t:30, e:['Thermomix : 500 g d’eau, pommes de terre dans le panier, poireaux en tronçons dans le Varoma : 25 min / Varoma / vit. 1.','Vinaigrette moutarde légère sur les poireaux tièdes, jambon et salade à côté.'], nf:1 },
+  b66:{ t:30, e:['Cabillaud badigeonné de moutarde, couvert d’herbes et d’un peu de chapelure.','Air fryer 10 min à 180 °C.','Haricots verts : 8 min à l’eau bouillante.'] },
+  b67:{ t:30, e:['Thermomix : 500 g d’eau, pommes de terre dans le panier, poireaux dans le Varoma, cabillaud sur le plateau : 25 min / Varoma / vit. 1.','Sel, poivre, citron.'], nf:1 },
+  b68:{ t:30, e:['Thermomix : curry, ail 5 s / vit. 5, 2 min / 120 °C / vit. 1 ; ajoute tomates, lait de coco : 8 min / 100 °C / vit. 1.','Ajoute épinards et cabillaud en morceaux : 6 min / 90 °C / sens inverse / vit. mijotage.'] },
+  b69:{ t:40, e:['Thermomix : 500 g d’eau, pommes de terre dans le panier, cabillaud dans le Varoma : 25 min / Varoma / vit. 1.','Égoutte, mets pommes de terre, cabillaud, lait et ail dans le bol : 20 s / vit. 4.','Plat, four 200 °C 10 min pour dorer. Salade verte à côté.'], nf:1 },
+  b70:{ t:25, e:['Thermomix : 500 g d’eau, saumon et épinards dans le Varoma : 15 min / Varoma / vit. 1.','Pâtes à part ; mélange avec aneth, citron et un peu de crème légère.'] },
+  b71:{ t:30, e:['Saumon badigeonné de sauce teriyaki : air fryer 9 min à 180 °C.','Thermomix : 500 g d’eau, riz dans le panier, brocolis dans le Varoma : 25 min / Varoma / vit. 1.'], nf:1 },
+  b72:{ t:35, e:['Four 200 °C : pommes de terre grenaille coupées en deux 20 min, ajoute asperges et saumon 12 min.','Ou asperges et pommes de terre au Thermomix (Varoma 25 min) et saumon au four.'], nf:1 },
+  b73:{ t:35, e:['Thermomix : oignon, ail 5 s / vit. 5 ; ajoute tomates et courgettes en dés, olives, herbes : 15 min / 100 °C / sens inverse / vit. 1.','Plat : colin, sauce dessus, four 200 °C 15 min.'] },
+  b74:{ t:30, e:['Thermomix : 500 g d’eau, carottes en rondelles dans le panier, colin dans le Varoma : 20 min / Varoma / vit. 1.','Carottes mixées 20 s / vit. 6 avec un peu d’eau de cuisson.'] },
+  b75:{ t:30, e:['Colin passé dans œuf battu puis chapelure : air fryer 10 min à 190 °C.','Pommes de terre en quartiers à l’air fryer 20 min à 200 °C (avant le poisson).','Haricots verts : 8 min à l’eau bouillante.'], nf:1 },
+  b76:{ t:20, e:['Courgettes en demi-rondelles à la poêle 6 min.','Ajoute crevettes et ail haché 3 min, persil, citron ; mélange aux pâtes.'] },
+  b77:{ t:30, e:['Thermomix : ail, curry 5 s / vit. 5, 2 min / 120 °C / vit. 1 ; ajoute poivrons en dés, lait de coco : 10 min / 100 °C / vit. 1.','Ajoute crevettes et épinards : 4 min / 90 °C / sens inverse / vit. mijotage.'] },
+  b78:{ t:35, e:['Grande poêle : oignon et poivrons 5 min, ajoute le riz cru 1 min.','Ajoute tomates, épices paella et 2,5 fois le volume du riz en eau, 18 min sans remuer.','Ajoute les crevettes les 5 dernières minutes.'], nf:1 },
+  b79:{ t:20, e:['Thermomix : oignon 5 s / vit. 5, 3 min / 120 °C / vit. 1 ; ajoute coulis et tomates : 10 min / 100 °C / vit. 1.','Ajoute le thon émietté 1 min / sens inverse ; mélange aux pâtes.'] },
+  b80:{ t:30, e:['Thermomix : 500 g d’eau, pommes de terre dans le panier, haricots verts et œufs dans le Varoma : 20 min / Varoma / vit. 1.','Assemble salade, tomates, haricots, pommes de terre, thon, œufs ; vinaigrette légère.'], nf:1 },
+  b81:{ t:20, e:['Riz cuit (idéalement de la veille).','Poêle : carottes en petits dés et poivron 6 min, ajoute riz et thon, sauce soja, 4 min.','Réchauffage au micro-ondes possible.'] },
+  b82:{ t:30, e:['Four 200 °C : fenouil en lamelles 15 min, ajoute la truite, citron, aneth 12 min.','Quinoa au Thermomix (panier, 500 g d’eau) : 17 min / 100 °C / vit. 4.'], nf:1 },
+  b83:{ t:25, e:['Truite côté peau à la poêle 4 min, retourne 1 min, ajoute les amandes effilées 1 min.','Haricots verts : 8 min à l’eau bouillante.'] },
+  b84:{ t:25, e:['Merlu à l’air fryer : 10 min à 180 °C.','Sauce vierge : tomates et courgette en tout petits dés, basilic, citron, 1 c. à café d’huile d’olive.','Semoule : même volume d’eau bouillante, couvre 5 min.'], nf:1 },
+  b85:{ t:30, e:['Thermomix : 500 g d’eau, pommes de terre dans le panier, brocolis et merlu dans le Varoma : 25 min / Varoma / vit. 1.','Sel, poivre, citron.'], nf:1 },
+  b86:{ t:30, e:['Poêle : oignon et poivrons 6 min, ajoute les tomates (ou concassées), cumin, paprika, 10 min.','Creuse des puits, casse les œufs, couvre 6 à 8 min.','Boulgour : 12 min dans 2 fois son volume d’eau.'], nf:1 },
+  b87:{ t:40, e:['Pommes de terre en fines rondelles au micro-ondes 6 min.','Poêle : courgette, poivron, oignon 6 min.','Plat : pommes de terre, légumes, œufs battus ; four 180 °C 20 min.'], nf:1 },
+  b88:{ t:30, e:['Thermomix : lentilles + 3 fois leur volume d’eau, œufs dans le Varoma : 20 min / Varoma / vit. 1 (ou 20 min dans une casserole, œufs 10 min à part).','Assemble salade, tomates, concombre, lentilles, œufs durs ; vinaigrette légère.'], nf:1 },
+  b89:{ t:25, e:['Tofu en cubes doré 6 min à la poêle avec la sauce soja.','Ajoute brocolis, carotte, poivron, 6 min au wok.'] },
+  b90:{ t:30, e:['Thermomix : oignon, curry 5 s / vit. 5, 3 min / 120 °C / vit. 1.','Ajoute tomates, pois chiches rincés, tofu en cubes, 100 g d’eau : 12 min / 100 °C / sens inverse / vit. 1 ; épinards les 3 dernières minutes.'] },
+};
+const RP_FEC_ETAPE = {
+  riz:'Riz : 11 min dans une grande quantité d’eau bouillante salée (ou Thermomix : panier, 1 L d’eau, 17 min / 100 °C / vit. 4).',
+  riz_complet:'Riz complet : 25 min dans l’eau bouillante salée.',
+  pates:'Pâtes : dans l’eau bouillante salée, le temps indiqué sur le paquet.',
+  pates_completes:'Pâtes complètes : dans l’eau bouillante salée, le temps indiqué sur le paquet.',
+  semoule:'Semoule : même volume d’eau bouillante salée, couvre 5 min, égrène à la fourchette.',
+  quinoa:'Quinoa : rincé, 12 min dans 2 fois son volume d’eau.',
+  boulgour:'Boulgour : 12 min dans 2 fois son volume d’eau.',
+  lentilles:'Lentilles : 20 min dans 3 fois leur volume d’eau, sale en fin de cuisson.',
+  pdt:'Pommes de terre : vapeur au Thermomix (Varoma, 500 g d’eau, 25 min / vit. 1) ou 20 min à l’eau.',
+  patate_douce:'Patate douce en cubes : air fryer 15 min à 200 °C.',
+  ble:'Blé : 10 min dans l’eau bouillante salée.',
+  pois_chiches:'Pois chiches en conserve : rince-les, réchauffe-les 2 min.',
+  polenta:'Polenta : dans 4 fois son volume d’eau bouillante salée, 5 min en remuant.',
+};
+const RP_ENTREE_ETAPE = {
+  soupe:'Entrée (soupe) : légumes en morceaux + eau à hauteur dans le Thermomix, 20 min / 100 °C / vit. 1, puis mixe 1 min / vit. 5 à 10 progressivement.',
+  crudites:'Entrée (crudités) : râpe ou émince au Thermomix 4 à 5 s / vit. 5 ; vinaigrette légère (citron, moutarde, 1 c. à café d’huile).',
+};
+
 const RP_RAYONS = ['Fruits et légumes','Boucherie','Poissonnerie','Frais','Épicerie','Divers'];
 const RP_DAYS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
@@ -3415,9 +3529,10 @@ function repasQte(l){
 }
 function repasWeekKey(offset){ return localYMD(repasMonday(offset)); }
 // Remplit les repas vides de la semaine : pas deux fois le meme plat, poisson au moins deux fois.
-function repasProposer(offset){
+function repasProposer(offset, autoWk){
   const dates = repasWeekDates(offset).map(localYMD), today = localYMD(new Date());
   repasMut(r=>{
+    if(autoWk) r.auto = Object.assign({}, r.auto || {}, { [autoWk]: 1 });
     const used = new Set(); let fish = 0;
     dates.forEach(ymd=>['midi','soir'].forEach(slot=>{ const s = (r.plan[ymd] || {})[slot]; if(s && s.plat){ used.add(s.plat); const rec = repasRecette(s.plat); if(rec && RP_PROT[rec.p] && RP_PROT[rec.p].type === 'poisson') fish++; } }));
     const all = repasRecettes();
@@ -3446,12 +3561,13 @@ function repasProposer(offset){
 function renderRepasPanel(){
   if(!state.repasOpen) return '';
   const view = state.repasView || 'semaine', off = state.repasWeek || 0;
-  const pills = `<div class="filter-pills" style="background:var(--surfaceHi); width:100%;">${[['semaine','Menu'],['frigo','Frigo'],['liste','Courses'],['recettes','Recettes'],['reglages','Régime']].map(([id,l])=>`<button data-rp="view" data-v="${id}" class="${view===id || (view==='choisir' && id==='semaine') || (view==='ajout' && id==='recettes') ? 'active' : ''}" style="flex:1;">${l}</button>`).join('')}</div>`;
+  const pills = `<div class="filter-pills" style="background:var(--surfaceHi); width:100%;">${[['semaine','Menu'],['frigo','Frigo'],['liste','Courses'],['recettes','Recettes'],['reglages','Régime']].map(([id,l])=>`<button data-rp="view" data-v="${id}" class="${view===id || ((view==='choisir' || view==='recette') && id==='semaine') || (view==='ajout' && id==='recettes') ? 'active' : ''}" style="flex:1;">${l}</button>`).join('')}</div>`;
   let body = '';
   if(view === 'semaine') body = renderRepasSemaine(off);
   else if(view === 'choisir') body = renderRepasChoisir();
   else if(view === 'liste') body = renderRepasListe(off);
   else if(view === 'frigo') body = renderRepasFrigo();
+  else if(view === 'recette') body = renderRepasRecette();
   else if(view === 'recettes') body = renderRepasRecettes();
   else if(view === 'ajout') body = renderRepasAjout();
   else body = renderRepasReglages();
@@ -3467,35 +3583,128 @@ function repasWeekNav(off){
     <button data-rp="week" data-d="1" class="btn-ghost" style="padding:8px; display:flex;" aria-label="Semaine suivante">${icon('chevronR',14)}</button>
   </div>`;
 }
+// Prochain repas a montrer en grand (ce midi avant 14 h, ce soir avant 21 h, sinon demain midi).
+function repasProchain(){
+  const now = new Date(), h = now.getHours();
+  if(h < 14) return { ymd: localYMD(now), slot:'midi', lab:'Ce midi' };
+  if(h < 21) return { ymd: localYMD(now), slot:'soir', lab:'Ce soir' };
+  const d = new Date(now); d.setDate(d.getDate() + 1);
+  return { ymd: localYMD(d), slot:'midi', lab:'Demain midi' };
+}
+// Remplit une seule fois les repas vides d'une semaine (aujourd'hui et apres) : Julie n'a rien a faire.
+function repasAutoRemplir(off){
+  const wk = repasWeekKey(off || 0), r = state.data.repas || {};
+  if(off < 0 || (r.auto || {})[wk]) return;
+  repasProposer(off || 0, wk);
+}
+// Une autre idee pour ce repas, en un geste : de saison, pas deja dans la semaine, promo d'abord.
+function repasAutreIdee(ymd, slot){
+  const s = repasSlot(ymd, slot), n = (s.n || 0) + 1;
+  const semaine = new Set();
+  const mon = new Date(ymd + 'T12:00:00'); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  for(let i = 0; i < 7; i++){ const d = new Date(mon); d.setDate(mon.getDate() + i); const y = localYMD(d); ['midi','soir'].forEach(sl=>{ const x = repasSlot(y, sl); if(x.plat) semaine.add(x.plat); }); }
+  let pool = repasRecettes().filter(r=>r.id !== s.plat && !semaine.has(r.id));
+  const saison = pool.filter(r=>!repasDeSaison(r, ymd)._swaps.length); if(saison.length >= 6) pool = saison;
+  const promo = pool.filter(r=>r.p && repasPromoPour(r.p));
+  if(promo.length && n % 3 === 1) pool = promo;
+  if(!pool.length) pool = repasRecettes().filter(r=>r.id !== s.plat);
+  const pick = pool[repasHash(ymd + slot + n) % pool.length];
+  repasMut(rr=>{ const day = rr.plan[ymd] = Object.assign({}, rr.plan[ymd] || {}); day[slot] = Object.assign({}, day[slot] || {}, { plat: pick.id, n }); delete day[slot].special; });
+}
 function renderRepasSemaine(off){
   const today = localYMD(new Date());
-  const rows = repasWeekDates(off).map((d, i)=>{
-    const ymd = localYMD(d), past = ymd < today;
+  const nx = repasProchain();
+  let hero = '';
+  if(off === 0 || (off === 1 && nx.ymd > localYMD(repasWeekDates(0)[6]))){
+    const s = repasSlot(nx.ymd, nx.slot), rec = s.plat ? repasDeSaison(repasRecette(s.plat), nx.ymd) : null;
+    const ent = s.special === 'dehors' ? null : repasEntree(nx.ymd, nx.slot), fk = s.special === 'dehors' ? null : repasFruit(nx.ymd, nx.slot);
+    hero = `<div class="card" style="padding:12px 14px; margin:0 0 12px; border-color:color-mix(in srgb, var(--gold) 55%, var(--line)); background:linear-gradient(150deg, color-mix(in srgb, var(--gold) 14%, var(--surface)) 0%, var(--surface) 70%);">
+      <div style="display:flex; gap:12px; align-items:center;">
+        <span style="flex-shrink:0; display:inline-flex;">${bearMascot(rec ? 'happy' : 'content', 48)}</span>
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:11.5px; color:var(--gold); font-weight:700; letter-spacing:.02em;">${nx.lab} · l’ours propose</div>
+          <div style="font-size:17px; font-weight:700; line-height:1.25; margin-top:2px;">${rec ? escapeHtml(rec.nom) : s.special === 'dehors' ? 'Repas à l’extérieur' : s.special === 'restes' ? 'Restes' : 'Rien de prévu'}</div>
+          ${rec ? `<div style="font-size:12px; color:var(--sage); margin-top:3px;">Julie : ${escapeHtml(repasJulie(rec))}</div>` : ''}
+          ${ent || fk ? `<div style="font-size:12px; color:var(--paperDim); margin-top:2px;">${[ent ? ent.nom : '', fk ? RP_FRUITS[fk].court : ''].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        ${rec ? `<button data-rp="recette" data-id="${rec.id}" data-ymd="${nx.ymd}" data-slot="${nx.slot}" class="btn-primary" style="flex:1; justify-content:center;">Voir la recette</button>` : `<button data-rp="pick" data-ymd="${nx.ymd}" data-slot="${nx.slot}" class="btn-primary" style="flex:1; justify-content:center;">Choisir un plat</button>`}
+        <button data-rp="autre" data-ymd="${nx.ymd}" data-slot="${nx.slot}" class="btn-ghost" style="display:flex; align-items:center; gap:6px; padding:0 14px;" aria-label="Une autre idée">${icon('repeat',14)} Autre idée</button>
+      </div>
+    </div>`;
+  }
+  const rows = repasWeekDates(off).filter(d=>off !== 0 || localYMD(d) >= today).map(d=>{
+    const ymd = localYMD(d), i = (d.getDay() + 6) % 7;
     const slotHtml = slot => {
       const s = repasSlot(ymd, slot), rec = s.plat ? repasDeSaison(repasRecette(s.plat), ymd) : null;
-      const ent = s.special === 'dehors' ? null : repasEntree(ymd, slot);
-      const label = rec ? escapeHtml(rec.nom) : s.special === 'dehors' ? 'Repas à l’extérieur' : s.special === 'restes' ? 'Restes' : '<span style="color:var(--accent);">+ Choisir un plat</span>';
-      return `<div style="display:flex; gap:8px; padding:7px 0; border-top:1px solid var(--lineSoft);">
-        <span style="width:36px; flex-shrink:0; font-size:11.5px; color:var(--paperDim); padding-top:2px;">${slot === 'midi' ? 'Midi' : 'Soir'}</span>
-        <span style="flex:1; min-width:0;">
-          <button data-rp="pick" data-ymd="${ymd}" data-slot="${slot}" style="display:block; width:100%; text-align:left; background:none; border:none; padding:0; color:var(--paper); font-size:14px; font-weight:500;">${label}</button>
-          ${ent ? `<button data-rp="entree" data-ymd="${ymd}" data-slot="${slot}" aria-label="Changer l’entrée" style="display:flex; align-items:center; gap:5px; background:none; border:none; padding:3px 0 0; color:var(--paperDim); font-size:12px; text-align:left;">Entrée : ${escapeHtml(ent.nom)}${ent.type === 'soupe' ? ' (Thermomix)' : ''} <span style="display:inline-flex; color:var(--accent);">${icon('repeat',11)}</span></button>` : ''}
-          ${s.special !== 'dehors' ? (()=>{ const fk = repasFruit(ymd, slot); return fk ? `<button data-rp="fruit" data-ymd="${ymd}" data-slot="${slot}" aria-label="Changer le fruit" style="display:flex; align-items:center; gap:5px; background:none; border:none; padding:2px 0 0; color:var(--paperDim); font-size:12px; text-align:left;">Dessert : ${escapeHtml(RP_FRUITS[fk].court)}${repasPromoPour(fk) ? ' <span style="color:var(--gold);">· promo</span>' : ''} <span style="display:inline-flex; color:var(--accent);">${icon('repeat',11)}</span></button>` : ''; })() : ''}
-          ${rec ? `<span style="display:block; font-size:12px; color:var(--sage); margin-top:2px;">Julie : ${escapeHtml(repasJulie(rec))}</span>` : ''}
-          ${rec && rec._swaps.length ? `<span style="display:block; font-size:11.5px; color:var(--gold); margin-top:1px;">De saison : ${escapeHtml(repasSwapsTxt(rec))}</span>` : ''}
-          ${rec && repasApp(rec) ? `<span style="display:block; font-size:11.5px; color:var(--paperDim); margin-top:1px;">${escapeHtml(repasApp(rec))}</span>` : ''}
-        </span>
+      const ent = s.special === 'dehors' ? null : repasEntree(ymd, slot), fk = s.special === 'dehors' ? null : repasFruit(ymd, slot);
+      const label = rec ? escapeHtml(rec.nom) : s.special === 'dehors' ? 'À l’extérieur' : s.special === 'restes' ? 'Restes' : '<span style="color:var(--accent);">+ Choisir</span>';
+      const promo = rec && rec.p && repasPromoPour(rec.p);
+      return `<div style="display:flex; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--lineSoft);">
+        <span style="width:34px; flex-shrink:0; font-size:11.5px; color:var(--paperDim);">${slot === 'midi' ? 'Midi' : 'Soir'}</span>
+        <button data-rp="${rec ? 'recette' : 'pick'}" data-id="${rec ? rec.id : ''}" data-ymd="${ymd}" data-slot="${slot}" style="flex:1; min-width:0; text-align:left; background:none; border:none; padding:2px 0; color:var(--paper);">
+          <span style="display:block; font-size:14px; font-weight:500; line-height:1.3;">${label}${promo ? ' <span style="font-size:11px; color:var(--gold); font-weight:600;">promo</span>' : ''}</span>
+          ${ent || fk ? `<span style="display:block; font-size:11.5px; color:var(--paperDim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${[ent ? ent.nom : '', fk ? RP_FRUITS[fk].court : ''].filter(Boolean).map(escapeHtml).join(' · ')}</span>` : ''}
+        </button>
+        <button data-rp="autre" data-ymd="${ymd}" data-slot="${slot}" aria-label="Autre idée" style="flex-shrink:0; width:38px; height:38px; border-radius:12px; border:1px solid var(--line); background:none; color:var(--accent); display:flex; align-items:center; justify-content:center;">${icon('repeat',15)}</button>
       </div>`;
     };
-    return `<div class="card" style="padding:9px 12px; margin:0 0 8px;${past ? ' opacity:.6;' : ''}${ymd === today ? ' border-color:var(--accent);' : ''}">
-      <div style="font-size:13px; font-weight:600; margin-bottom:2px;">${RP_DAYS[i]} ${d.getDate()}${ymd === today ? ' <span style="color:var(--accent); font-size:11.5px;">· aujourd’hui</span>' : ''}</div>
+    return `<div class="card" style="padding:8px 12px; margin:0 0 8px;${ymd === today ? ' border-color:var(--accent);' : ''}">
+      <div style="font-size:13px; font-weight:600;">${ymd === today ? 'Aujourd’hui' : `${RP_DAYS[i]} ${d.getDate()}`}</div>
       ${slotHtml('midi')}${slotHtml('soir')}
     </div>`;
   }).join('');
-  return `${repasWeekNav(off)}
-    <button data-rp="proposer" class="btn-ghost" style="width:100%; justify-content:center; margin-bottom:10px; display:flex; align-items:center; gap:6px;">${icon('spark',13)} Proposer pour les repas vides</button>
-    ${rows}
-    <div style="font-size:12px; color:var(--paperDim); text-align:center; margin:4px 0 8px; line-height:1.5;">Touche un plat pour le changer, l’entrée ou le fruit pour en proposer un autre. Les poids de Julie sont cuits.</div>`;
+  return `${hero}${repasWeekNav(off)}
+    ${rows || `<div style="font-size:13px; color:var(--paperDim); text-align:center; padding:12px;">Semaine terminée : passe à la suivante.</div>`}
+    <div style="display:flex; justify-content:center; gap:16px; margin:2px 0 10px;">
+      <button data-rp="proposer" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:8px;">Remplir les repas vides</button>
+    </div>
+    <div style="font-size:11.5px; color:var(--paperDim); text-align:center; margin:0 0 8px; line-height:1.5;">Touche un plat pour sa recette, ${'↻'} pour une autre idée.</div>`;
+}
+function repasEtapes(rec, ymd, slot){
+  const E = RP_ETAPES[rec.id] || {}, out = [];
+  const fe = RP_FEC[rec.f];
+  if(fe && !E.nf && RP_FEC_ETAPE[rec.f]) out.push(RP_FEC_ETAPE[rec.f]);
+  (E.e || []).forEach(t=>out.push(t));
+  if(!E.e && !rec.autres) out.push('Cuis la viande ou le poisson à la poêle, au four ou à l’air fryer, et les légumes à la vapeur (Thermomix Varoma) ou à la poêle.');
+  (rec.autres || []).length && out.push('Ingrédients en plus : ' + rec.autres.join(', ') + '.');
+  if((rec._swaps || []).length) out.push('Version de saison : ' + repasSwapsTxt(rec) + '.');
+  if(ymd){
+    const ent = repasSlot(ymd, slot).special === 'dehors' ? null : repasEntree(ymd, slot);
+    if(ent) out.push(RP_ENTREE_ETAPE[ent.type].replace('Entrée (', `Entrée, ${ent.nom.toLowerCase()} (`));
+  }
+  out.push('Assiette de Julie, pesée cuite : ' + repasJulie(rec) + '.');
+  return out;
+}
+function renderRepasRecette(){
+  const q = state.repasRec || {};
+  const r0 = repasRecette(q.id); if(!r0) return '';
+  const rec = repasDeSaison(r0, q.ymd || localYMD(new Date()));
+  const n = q.slot ? repasPeople(q.slot) : repasData().reglages.soir;
+  const ent = q.ymd && repasSlot(q.ymd, q.slot).special !== 'dehors' ? repasEntree(q.ymd, q.slot) : null;
+  const lignes = repasLignes(rec, n, null, 0);
+  const E = RP_ETAPES[rec.id] || {};
+  const chip = t => `<span style="padding:4px 9px; border-radius:999px; font-size:11.5px; border:1px solid var(--line); color:var(--paperDim);">${t}</span>`;
+  const d = q.ymd ? new Date(q.ymd + 'T12:00:00') : null;
+  return `<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+      <button data-rp="view" data-v="${q.from || 'semaine'}" class="btn-ghost" style="padding:8px 10px; display:flex; align-items:center; gap:4px; font-size:12.5px;">${icon('chevronL',12)} ${q.from === 'frigo' ? 'Frigo' : q.from === 'recettes' ? 'Recettes' : 'Menu'}</button>
+      ${d ? `<span style="font-size:12.5px; color:var(--paperDim);">${RP_DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} · ${q.slot}</span>` : ''}
+    </div>
+    <div style="font-size:19px; font-weight:700; line-height:1.25;">${escapeHtml(rec.nom)}</div>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 12px;">${E.t ? chip(`${E.t} min`) : ''}${String(rec.a || '').split('').filter(c=>RP_APP[c]).map(c=>chip(RP_APP[c])).join('')}${chip(`${n} pers.`)}</div>
+    <div class="card" style="padding:10px 12px; margin:0 0 12px; border-color:color-mix(in srgb, var(--sage) 50%, var(--line)); display:flex; gap:10px; align-items:center;">
+      <span style="flex-shrink:0; display:inline-flex;">${bearMascot('happy', 34)}</span>
+      <span style="font-size:13px; line-height:1.45;"><b style="color:var(--sage);">Assiette de Julie</b><br>${escapeHtml(repasJulie(rec))}${ent ? `<br><span style="color:var(--paperDim);">+ ${escapeHtml(ent.nom)}${q.ymd ? ' · ' + escapeHtml(RP_FRUITS[repasFruit(q.ymd, q.slot)].court) : ''}</span>` : ''}</span>
+    </div>
+    <div style="font-size:14px; font-weight:600; margin:0 2px 6px;">Ingrédients</div>
+    <div class="card" style="padding:6px 12px; margin:0 0 12px;">${lignes.map(l=>`<div style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid var(--lineSoft); font-size:13.5px;"><span>${escapeHtml(l.nom)}</span><span class="mono" style="color:var(--paperDim);">${repasQte(l)}</span></div>`).join('')}</div>
+    <div style="font-size:14px; font-weight:600; margin:0 2px 6px;">Préparation</div>
+    ${repasEtapes(rec, q.ymd, q.slot).map((t, i, all)=>`<div style="display:flex; gap:10px; margin:0 0 10px;"><span style="flex-shrink:0; width:24px; height:24px; border-radius:50%; background:${i === all.length - 1 ? 'var(--sage)' : 'var(--surfaceHi)'}; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:${i === all.length - 1 ? '#fff' : 'var(--paper)'};">${i + 1}</span><span style="font-size:13.5px; line-height:1.5;">${escapeHtml(t)}</span></div>`).join('')}
+    ${q.ymd ? `<div style="display:flex; gap:8px; margin:6px 0 10px;">
+      <button data-rp="autre" data-ymd="${q.ymd}" data-slot="${q.slot}" data-reste="1" class="btn-ghost" style="flex:1; justify-content:center; display:flex; align-items:center; gap:6px;">${icon('repeat',14)} Autre idée</button>
+      <button data-rp="pick" data-ymd="${q.ymd}" data-slot="${q.slot}" class="btn-ghost" style="flex:1; justify-content:center;">Choisir</button>
+    </div>` : ''}`;
 }
 function renderRepasChoisir(){
   const pk = state.repasPick || {};
@@ -3529,7 +3738,7 @@ function renderRepasListe(off){
   const restants = lignes.filter(l=>!coches[l.key] && !(repasData().frigo || []).includes(l.cle)).length;
   const env = catsForType('expense').find(c=>/course|alim|supermarch/i.test(c.label) && effectiveLimit(c.id) > 0);
   lignes.forEach(l=>{ l.promo = l.unite === 'txt' ? null : repasPromoPour(l.cle); });
-  const parMag = !!state.repasParMagasin, nbPromo = lignes.filter(l=>l.promo).length, meta = repasPromosMeta();
+  const parMag = state.repasParMagasin === undefined ? repasPromos().length > 0 : !!state.repasParMagasin, nbPromo = lignes.filter(l=>l.promo).length, meta = repasPromosMeta();
   const byRay = parMag
     ? RP_MAGASINS.map(m=>[m, lignes.filter(l=>l.promo && l.promo.magasin === m)]).concat([['Sans promo', lignes.filter(l=>!l.promo)]]).filter(([,ls])=>ls.length).map(([m, ls])=>[m, ls.sort((a,b)=>a.nom.localeCompare(b.nom, 'fr'))])
     : RP_RAYONS.map(r=>[r, lignes.filter(l=>(RP_RAYONS.includes(l.rayon) ? l.rayon : 'Divers') === r).sort((a,b)=>a.nom.localeCompare(b.nom, 'fr'))]).filter(([,ls])=>ls.length);
@@ -3560,7 +3769,7 @@ function renderRepasRecettes(){
     ${mine.length ? `<div style="font-size:12px; color:var(--paperDim); margin:0 2px 6px; font-weight:600;">Mes recettes</div>
     ${mine.map(r=>`<div class="tx-opt" style="width:100%; margin-bottom:6px; min-height:48px;"><span class="tx-opt-txt" style="flex:1; min-width:0;"><b>${escapeHtml(r.nom)}</b><span>${escapeHtml('Julie : ' + repasJulie(r))}</span></span><button data-rp="delrec" data-id="${r.id}" aria-label="Supprimer ${escapeHtml(r.nom)}" style="background:none; border:none; color:var(--coral); padding:8px; display:flex;">${icon('trash',15)}</button></div>`).join('')}` : ''}
     <div style="font-size:12px; color:var(--paperDim); margin:12px 2px 6px; font-weight:600;">Recettes de base (${RP_BASE.length})</div>
-    ${RP_BASE.map(r=>`<div style="padding:8px 2px; border-top:1px solid var(--lineSoft);"><div style="font-size:14px; font-weight:500;">${escapeHtml(r.nom)}</div><div style="font-size:12px; color:var(--paperDim);">${escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + repasJulie(r))}</div></div>`).join('')}`;
+    ${RP_BASE.map(r=>`<div data-rp="recette" data-id="${r.id}" data-from="recettes" role="button" style="padding:8px 2px; border-top:1px solid var(--lineSoft); cursor:pointer;"><div style="font-size:14px; font-weight:500;">${escapeHtml(r.nom)}</div><div style="font-size:12px; color:var(--paperDim);">${escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + repasJulie(r))}</div></div>`).join('')}`;
 }
 function renderRepasAjout(){
   const f = state.repasForm || { l:[] };
@@ -3601,7 +3810,7 @@ function renderRepasReglages(){
     <div style="font-size:12px; color:var(--paperDim); line-height:1.5; margin:4px 2px 8px;">Le reste de la famille garde des portions normales (150 g de viande ou poisson, 80 g de féculent cru). Les quantités crues de Julie sont déduites de ses poids cuits.</div>`;
 }
 function bindRepas(app){
-  app.querySelectorAll('[data-repas-open]').forEach(el=>el.addEventListener('click', ()=>{ repasChargerPromos(); const m = repasPromosMeta(); if(m && m.maj){ try{ localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} } setState({ repasOpen:true, repasView:'semaine', repasWeek:0, envListFilter:null }); }));
+  app.querySelectorAll('[data-repas-open]').forEach(el=>el.addEventListener('click', ()=>{ repasChargerPromos(); const m = repasPromosMeta(); if(m && m.maj){ try{ localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} } state.repasOpen = true; state.repasView = 'semaine'; state.repasWeek = 0; state.envListFilter = null; const ww = ((state.data.repas || {}).auto || {}); if(!ww[repasWeekKey(0)]) repasAutoRemplir(0); else rerender(); }));
   app.querySelectorAll('[data-push-activer]').forEach(el=>el.addEventListener('click', ()=>{ pushActiver().then(()=>rerender()); }));
   app.querySelectorAll('[data-rp]').forEach(el=>el.addEventListener('click', ()=>repasAction(el.dataset)));
   const se = app.querySelector('#repasSearch');
@@ -3625,9 +3834,10 @@ function repasReadForm(){
   state.repasForm = f;
   return f;
 }
+function repasGo(patch){ setState(patch); const sh = document.querySelector('.panel-sheet'); if(sh) sh.scrollTop = 0; }
 function repasAction(ds){
   const a = ds.rp;
-  if(a === 'view'){ if(ds.v === 'ajout') state.repasForm = { l:[], p:'poulet', f:'riz' }; state.repasErr = ''; return setState({ repasView: ds.v, repasQuery:'' }); }
+  if(a === 'view'){ if(ds.v === 'ajout') state.repasForm = { l:[], p:'poulet', f:'riz' }; state.repasErr = ''; return repasGo({ repasView: ds.v, repasQuery:'' }); }
   if(a === 'fruit'){
     const pool = repasFruitsSaison(ds.ymd), cur = repasFruit(ds.ymd, ds.slot);
     const next = pool[(pool.indexOf(cur) + 1) % pool.length];
@@ -3647,9 +3857,15 @@ function repasAction(ds){
   }
   if(a === 'parmag') return setState({ repasParMagasin: !!ds.v });
   if(a === 'app') return setState({ repasApp: ds.k || '' });
-  if(a === 'week') return setState({ repasWeek: (state.repasWeek || 0) + Number(ds.d) });
-  if(a === 'pick') return setState({ repasView:'choisir', repasPick:{ ymd:ds.ymd, slot:ds.slot }, repasQuery:'' });
-  if(a === 'proposer') return repasProposer(state.repasWeek || 0);
+  if(a === 'week'){ const w = (state.repasWeek || 0) + Number(ds.d); state.repasWeek = w; if(w >= 0 && !((state.data.repas || {}).auto || {})[repasWeekKey(w)]) return repasAutoRemplir(w); return rerender(); }
+  if(a === 'recette') return repasGo({ repasView:'recette', repasRec:{ id: ds.id, ymd: ds.ymd || null, slot: ds.slot || null, from: ds.from || (state.repasView === 'frigo' ? 'frigo' : state.repasView === 'recettes' ? 'recettes' : 'semaine') } });
+  if(a === 'autre'){
+    repasAutreIdee(ds.ymd, ds.slot);
+    if(ds.reste){ const s = repasSlot(ds.ymd, ds.slot); state.repasRec = Object.assign({}, state.repasRec, { id: s.plat }); rerender(); }
+    return;
+  }
+  if(a === 'pick') return repasGo({ repasView:'choisir', repasPick:{ ymd:ds.ymd, slot:ds.slot }, repasQuery:'' });
+  if(a === 'proposer') return repasProposer(state.repasWeek || 0, repasWeekKey(state.repasWeek || 0));
   if(a === 'entree'){
     const cur = repasEntree(ds.ymd, ds.slot);
     const mois = Number(ds.ymd.slice(5,7));
