@@ -3299,6 +3299,17 @@ const RP_CELLIER = [
   ['conserves','Conserves', ['thon','tomates concassées (conserve)','haricots rouges','lait de coco light','ananas','pois_chiches']],
   ['placard','Placard : féculents et autres', Object.keys(RP_FEC).filter(k=>k !== 'pois_chiches').concat(['chapelure','amandes effilées'])],
 ];
+// Section devinee pour un aliment nouveau (Julie peut la changer juste apres).
+function repasDevinerSection(mot){
+  const t = ' ' + rpNorm(mot) + ' ';
+  if(/surgel|glace|congel|poisson|crevette|moule|calamar|lieu|sole|bar |dorade|sardine/.test(t)) return 'congel';
+  if(/boeuf|poulet|dinde|porc|veau|agneau|canard|lapin|saucisse|steak|lardon|merguez|chipolata|jambon|bacon|chorizo|viande|hache|cote|escalope|roti/.test(t)) return 'viande';
+  if(/fromage|lait|yaourt|yogourt|creme|ricotta|mozzarella|beurre|oeuf|feta|chevre|comte|emmental|parmesan|camembert|skyr|faisselle/.test(t)) return 'laitages';
+  if(/sauce|ketchup|mayo|vinaigre|huile|epice|sel |poivre|herbe|bouillon|cube|moutarde|soja|curry|paprika|cumin|cannelle|muscade|thym|laurier|origan|basilic|persil sec|piment/.test(t)) return 'sauces';
+  if(/boite|conserve|bocal|mais|olive|cornichon|pois |flageolet|lentilles cuites|confit/.test(t)) return 'conserves';
+  if(/salade|tomate|pomme|poire|orange|citron|banane|fraise|raisin|melon|kiwi|ail|oignon|echalote|persil|coriandre|menthe|courgette|aubergine|poivron|carotte|chou|brocoli|epinard|haricot vert|avocat|champignon|legume|fruit/.test(t)) return 'frais';
+  return 'placard';
+}
 function repasStockNom(k){
   if(RP_PROT[k]) return RP_PROT[k].nom; if(RP_FEC[k]) return RP_FEC[k].nom; if(RP_LEG[k]) return RP_LEG[k]; if(RP_FRUITS[k]) return RP_FRUITS[k].nom;
   return k.charAt(0).toUpperCase() + k.slice(1);
@@ -3331,6 +3342,12 @@ function renderRepasFrigo(){
     <button data-rp="cellier-plan" class="btn-primary" style="width:100%; justify-content:center; margin:0 0 10px; min-height:48px;"${fr.length ? '' : ' disabled'}>${icon('spark',14)} Créer les repas avec mon cellier</button>
     <div style="display:flex; gap:8px; margin:0 0 10px;"><input id="frigoTxt" class="field-input" placeholder="Dis-le vite : 2 escalopes de dinde, riz, crème…" autocomplete="off" style="margin:0;"><button data-rp="frigo-add" class="btn-ghost" style="padding:0 12px; flex-shrink:0;">Cocher</button></div>
     ${state.repasFrigoMsg ? `<div style="font-size:12px; color:var(--gold); margin:-4px 2px 8px;">${escapeHtml(state.repasFrigoMsg)}</div>` : ''}
+    ${(state.repasARanger || []).length ? (()=>{ const w = state.repasARanger[0], cur = place[w] || ((perso.find(x=>x.k === w) || {}).s) || 'placard';
+      return `<div class="card" style="${RP_CARD} border-color:color-mix(in srgb, var(--accent) 50%, var(--line));">
+        <div style="${RP_TITRE} margin-bottom:2px;">Où ranger « ${escapeHtml(repasStockNom(w))} » ?</div>
+        <div style="${RP_AIDE} margin-bottom:8px;">Je l’ai mis dans ${escapeHtml(((RP_CELLIER.find(c=>c[0] === cur) || [,''])[1]).split(' :')[0])}. Touche une autre section pour le déplacer.</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">${RP_CELLIER.map(([i2, t2])=>`<button data-rp="ranger-nouveau" data-k="${escapeHtml(w)}" data-s="${i2}" style="padding:7px 11px; border-radius:10px; font-size:12.5px; border:1px solid ${i2 === cur ? 'var(--accent)' : 'var(--line)'}; background:${i2 === cur ? 'color-mix(in srgb, var(--accent) 26%, transparent)' : 'none'}; color:var(--paper); font-weight:${i2 === cur ? 700 : 400};">${escapeHtml(t2.split(' :')[0])}</button>`).join('')}</div>
+      </div>`; })() : ''}
     <div style="display:flex; justify-content:space-between; align-items:center; margin:0 4px 8px;"><span style="font-size:12px; color:var(--paperDim);">${ranger ? 'Touche un aliment, puis choisis sa section.' : ''}</span><button data-rp="ranger" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">${ranger ? 'Terminé' : '⇄ Ranger les aliments'}</button></div>
     ${sections}
     ${fr.length ? `<div style="display:flex; justify-content:flex-end; margin:0 2px 6px;"><button data-rp="frigo-vider" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:6px 0;">Tout décocher</button></div>` : ''}
@@ -4218,11 +4235,13 @@ function repasAction(ds){
   }
   if(a === 'frigo-add'){
     const el = document.getElementById('frigoTxt'); const { found, inconnus } = repasFrigoParse(el ? el.value : '');
-    state.repasFrigoMsg = inconnus.length ? `Ajouté dans « Placard » : ${inconnus.join(', ')}` : '';
+    state.repasFrigoMsg = '';
     if(!found.length && !inconnus.length) return rerender();
+    // Les aliments nouveaux vont dans la section devinee, et l'appli demande tout de suite ou les ranger.
+    state.repasARanger = Array.from(new Set((state.repasARanger || []).concat(inconnus)));
     return repasMut(r=>{
       r.frigo = Array.from(new Set((r.frigo || []).concat(found, inconnus)));
-      const p = r.stockPerso || []; r.stockPerso = p.concat(inconnus.filter(w=>!p.some(x=>x.k === w)).map(w=>({ k: w, s:'placard' })));
+      const p = r.stockPerso || []; r.stockPerso = p.concat(inconnus.filter(w=>!p.some(x=>x.k === w)).map(w=>({ k: w, s: repasDevinerSection(w) })));
     });
   }
   if(a === 'frigo-tog') return repasMut(r=>{
@@ -4258,6 +4277,10 @@ function repasAction(ds){
     repasMut(r=>{ const c = (r.coches || {})[wk] || {}; r.achete = Object.assign({}, r.achete || {}); r.achete[wk] = Object.assign({}, r.achete[wk] || {}, c); r.coches = Object.assign({}, r.coches || {}); delete r.coches[wk]; });
     envPadState = { category: ds.env, amount:'', note:'Courses', day:'today' };
     state.txDuplicateWarning = false; state.envPadOpen = true; return rerender();
+  }
+  if(a === 'ranger-nouveau'){
+    state.repasARanger = (state.repasARanger || []).filter(w=>w !== ds.k);
+    return repasMut(r=>{ r.stockPlace = Object.assign({}, r.stockPlace || {}, { [ds.k]: ds.s }); });
   }
   if(a === 'ranger') return setState({ repasRanger: !state.repasRanger, repasDeplacer: null });
   if(a === 'ranger-choisir') return setState({ repasDeplacer: state.repasDeplacer === ds.k ? null : ds.k });
