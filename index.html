@@ -3129,7 +3129,9 @@ function repasDeSaison(rec, ymd){
   l0.forEach(k=>{
     if(repasLegSaison(k, mois)){ if(!l.includes(k)) l.push(k); return; }
     if(k === 'tomate'){ x.push(['Tomates concassées (conserve)', 100, 'g', 'Épicerie']); swaps.push([k, 'tomates en conserve']); return; }
-    const alt = (RP_REMPLACE[k] || []).find(a=>repasLegSaison(a, mois) && !l0.includes(a) && !l.includes(a)) || (RP_REMPLACE[k] || []).find(a=>repasLegSaison(a, mois) && !l.includes(a));
+    // Plusieurs remplacants de saison possibles : on varie d'un plat a l'autre (pas des carottes partout).
+    const cands = (RP_REMPLACE[k] || []).concat(['champignons','poireau','chou_fleur','butternut','carotte']).filter((a, i, arr)=>arr.indexOf(a) === i && repasLegSaison(a, mois) && !l0.includes(a) && !l.includes(a));
+    const alt = cands.length ? cands[repasHash(String(rec.id || rec.nom) + k) % Math.min(cands.length, 3)] : (RP_REMPLACE[k] || []).find(a=>repasLegSaison(a, mois) && !l.includes(a));
     if(alt){ l.push(alt); swaps.push([k, alt]); }
     else if(!l.length && !swaps.length) l.push(k);
   });
@@ -3659,7 +3661,7 @@ function repasLignes(rec, n, entree, entreeN){
   // L'oignon parfume le plat (40 g par personne) ; les autres legumes se partagent l'assiette.
   if((rec.l || []).includes('oignon')) add(RP_LEG.oignon, 40 * n, 'g', 'Fruits et légumes', null, 'oignon');
   const legs = (rec.l || []).filter(k=>k !== 'oignon');
-  legs.forEach(k=> add(RP_LEG[k] || k, (fam * 200 + 350) / legs.length, 'g', 'Fruits et légumes', null, k));
+  legs.forEach(k=> add(RP_LEG[k] || k, (fam * 180 + 300) / legs.length, 'g', 'Fruits et légumes', null, k));   // 180 g par personne, 300 g pour Julie (a volonte)
   (rec.x || []).forEach(([nom, q, u, ray])=> add(nom, q * n, u, ray || 'Divers'));
   (rec.autres || []).forEach(t=> add(t, 0, 'txt', 'Divers', rec.nom));
   if(entree){
@@ -3684,7 +3686,7 @@ function repasListe(offset){
       const fk = repasFruit(ymd, slot), fr = RP_FRUITS[fk], frN = g.fruitTous ? n : 1;
       if(fr) lignes.push({ nom: fr.nom, qte: fr.q * frN, unite: fr.u, rayon:'Fruits et légumes', cle: fk });
       lignes.forEach(l=>{
-        const key = l.unite === 'txt' ? 'txt:' + l.nom + ':' + l.src : l.nom + '|' + l.unite;
+        const key = l.unite === 'txt' ? 'txt:' + l.nom + ':' + l.src : rpCleNorm(l.cle || l.nom) + '|' + l.unite;   // « Pommes » (fruit) et « Pomme » (recette) = une seule ligne
         const cur = tot.get(key) || Object.assign({}, l, { qte:0, key });
         cur.qte += l.qte; tot.set(key, cur);
       });
@@ -3712,14 +3714,20 @@ const RP_PRIX = {
   ble:3.5, pois_chiches:3, polenta:3,
   pomme:0.35, poire:0.45, clementine:0.25, orange:0.4, kiwi:0.3, pamplemousse:0.8, banane:0.25, abricot:0.3, peche:0.6, nectarine:0.6, melon:2.5,
   fraise:8, cerise:9, prune:4, raisin:4,
+  // ingredients d'appoint (€/kg, ou € la piece)
+  'tomates concassées (conserve)':2.5, 'haricots rouges':3, 'gruyère râpé':10, 'parmesan':20, 'mozzarella':9, 'citron':0.4, 'yaourt nature':0.25,
+  'ananas':3, 'chapelure':3, 'amandes effilées':15, 'pain complet':4, 'pomme':0.35, 'œufs':0.3,
 };
 function repasPrixLigne(l){
   if(l.unite === 'txt') return 0.5;
   let p = RP_PRIX[l.cle];
   if(p == null) p = RP_LEG[l.cle] ? 3 : null;
   let v;
-  if(p == null) v = l.unite === 'g' ? l.qte / 1000 * 6 : 0.3 * Math.max(1, l.qte / 3);   // epices, sauces : petit forfait
-  else v = l.unite === 'g' ? l.qte / 1000 * p : l.unite === '' ? l.qte * p : 0.5;
+  if(l.unite === 'cl') v = l.qte * 0.05;                                  // lait, creme, coulis, lait de coco : ~5 € le litre en moyenne
+  else if(/^c\. à/.test(l.unite)) v = l.qte * 0.1;                        // epices, sauces a la cuillere
+  else if(l.unite === 'pincée') v = 0.05;
+  else if(p == null) v = l.unite === 'g' ? l.qte / 1000 * 5 : l.qte * 0.5;   // inconnu : 5 €/kg ou 0,50 € la piece
+  else v = l.unite === 'g' ? l.qte / 1000 * p : l.qte * p;
   const pr = repasPromoPour(l.cle), m = pr && String(pr.offre || '').match(/(\d+)\s*%/);
   if(m) v *= 1 - Math.min(60, Number(m[1])) / 100;
   return v;
@@ -3754,8 +3762,8 @@ function repasChoisirPlat(plan, ymd, slot, opts){
   let fish = 0;
   for(let k = 0; k < 7; k++){ const d = new Date(mon); d.setDate(mon.getDate() + k); ['midi','soir'].forEach(sl=>{ const x = (plan[localYMD(d)] || {})[sl]; const r = x && x.plat && repasRecette(x.plat); if(r && RP_PROT[r.p] && RP_PROT[r.p].type === 'poisson') fish++; }); }
   const n = ((plan[ymd] || {})[slot] || {}).pers || repasPeople(slot), tight = !!opts.serre;
-  const stock = repasStockSet(), protSem = {};
-  for(let k = 0; k < 7; k++){ const d = new Date(mon); d.setDate(mon.getDate() + k); ['midi','soir'].forEach(sl=>{ const y = localYMD(d); if(y === ymd && sl === slot) return; const x = (plan[y] || {})[sl]; const rr = x && x.plat && repasRecette(x.plat); if(rr && rr.p) protSem[rr.p] = (protSem[rr.p] || 0) + 1; }); }
+  const stock = repasStockSet(), protSem = {}, legSem = {};
+  for(let k = 0; k < 7; k++){ const d = new Date(mon); d.setDate(mon.getDate() + k); ['midi','soir'].forEach(sl=>{ const y = localYMD(d); if(y === ymd && sl === slot) return; const x = (plan[y] || {})[sl]; const rr = x && x.plat && repasRecette(x.plat); if(rr && rr.p) protSem[rr.p] = (protSem[rr.p] || 0) + 1; if(rr) repasDeSaison(rr, y).l.forEach(v=>{ if(v !== 'oignon') legSem[v] = (legSem[v] || 0) + 1; }); }); }
   const scored = repasRecettes().filter(r=>r.id !== opts.sauf && repasOk(r)).map(r=>{
     let sc = 0;
     if(g.thermomix !== false && String(r.a || '').includes('T')) sc += 3;
@@ -3770,6 +3778,10 @@ function repasChoisirPlat(plan, ymd, slot, opts){
       (r.ingr || []).forEach(i=>{ if(i.cle && stock.has(rpCleNorm(i.cle))) sc += 0.5; });
     }
     near.forEach(({ r: o, memeJour })=>{ if(o.p && o.p === r.p) sc -= 4; else if(memeJour && RP_PROT[o.p] && RP_PROT[r.p] && RP_PROT[o.p].type === RP_PROT[r.p].type) sc -= 1.5; if(o.f && o.f === r.f) sc -= 1; });
+    // Varier les viandes : une meme viande deja deux fois dans la semaine perd des points (une fois : un peu).
+    if(r.p && protSem[r.p]) sc -= protSem[r.p] >= 2 ? 3 * (protSem[r.p] - 1) : 1;
+    // Varier les legumes dans la semaine : un legume deja servi deux fois perd des points.
+    repasDeSaison(r, ymd).l.forEach(v=>{ if(v !== 'oignon' && (legSem[v] || 0) >= 2) sc -= 1.5 * ((legSem[v] || 0) - 1); });
     const poisson = RP_PROT[r.p] && RP_PROT[r.p].type === 'poisson';
     if(poisson && fish < 2 && slot === 'soir') sc += 3;
     if(poisson && fish >= 3) sc -= 2;
@@ -3868,10 +3880,10 @@ function renderRepasBudget(off){
     const pP = env.left > 0 ? Math.min(100, panier / env.left * 100) : 100, pR = env.left > 0 ? Math.min(100 - pP, reste / env.left * 100) : 0;
     const col = env.left - cout < 0 ? 'var(--coral)' : 'var(--sage)';
     return `<div class="card" style="padding:10px 12px; margin:0 0 10px;">
-      <div style="display:flex; justify-content:space-between; align-items:baseline;"><span style="font-size:12px; color:var(--paperDim);">Dans le chariot</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(env.label)} après</span></div>
+      <div style="display:flex; justify-content:space-between; align-items:baseline;"><span style="font-size:12px; color:var(--paperDim);">Dans le chariot</span><span style="font-size:12px; color:var(--paperDim);">Il restera dans ${escapeHtml(env.label)}</span></div>
       <div style="display:flex; justify-content:space-between; align-items:baseline;"><span class="mono" style="font-size:22px; font-weight:700; color:var(--gold);">≈ ${Math.round(panier)} €</span><span class="mono" style="font-size:16px; font-weight:700; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</span></div>
       <div style="height:8px; border-radius:4px; background:var(--lineSoft); margin:7px 0 5px; overflow:hidden; display:flex;"><div style="width:${pP}%; background:var(--gold);"></div><div style="width:${pR}%; background:color-mix(in srgb, ${col} 45%, transparent);"></div></div>
-      <div style="font-size:11.5px; color:var(--paperDim);">Encore ≈ ${Math.round(reste)} € à prendre · ${Math.round(env.left)} € restaient dans ${escapeHtml(env.label)} · prix moyens estimés</div>
+      <div style="font-size:11.5px; color:var(--paperDim); line-height:1.5;">Encore ≈ ${Math.round(reste)} € à prendre. Toute la liste ≈ ${Math.round(cout)} € : il resterait <b style="color:${env.left - cout < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(env.left - cout)} €</b> sur les ${Math.round(env.left)} € de ${escapeHtml(env.label)}.<br>Estimation à prix moyens, sans ce qui est déjà au cellier.</div>
     </div>`;
   }
   const apres = env.left - cout, ok = cout <= env.cible, tropJuste = apres < 0;
@@ -3971,7 +3983,11 @@ function renderRepasRecette(){
     <a href="${repasCookidooUrl(rec)}" target="_blank" rel="noopener" class="tx-opt" style="width:100%; margin:0 0 12px; min-height:50px; text-decoration:none; color:var(--paper);"><span class="tx-opt-ic" style="background:#1fa34a; color:#fff;">${icon('repas',15)}</span><span class="tx-opt-txt" style="flex:1; min-width:0;"><b>${repasCookidooDirect(rec) ? 'Ouvrir dans Cookidoo' : 'Chercher dans Cookidoo'}</b><span>${repasCookidooDirect(rec) ? 'La recette guidée pour le Thermomix' : 'Recettes Thermomix proches de ce plat'}</span></span><span style="color:var(--accent); display:inline-flex;">${icon('chevronR',13)}</span></a>
     <div class="card" style="padding:10px 12px; margin:0 0 12px; border-color:color-mix(in srgb, var(--sage) 50%, var(--line)); display:flex; gap:10px; align-items:center;">
       <span style="flex-shrink:0; display:inline-flex;">${bearMascot('happy', 34)}</span>
-      <span style="font-size:13px; line-height:1.45;"><b style="color:var(--sage);">Assiette de Julie</b><br>${escapeHtml(repasJulie(rec))}${ent ? `<br><span style="color:var(--paperDim);">+ ${escapeHtml(ent.nom)}${q.ymd ? ' · ' + escapeHtml(RP_FRUITS[repasFruit(q.ymd, q.slot)].court) : ''}</span>` : ''}</span>
+      <span style="font-size:13px; line-height:1.45;"><b style="color:var(--sage);">Assiette de Julie</b><br>${escapeHtml(repasJulie(rec))}</span>
+    </div>
+    ${q.ymd && ent ? (()=>{ const fk = repasFruit(q.ymd, q.slot); const bt = (act, lab) => `<button data-rp="${act}" data-ymd="${q.ymd}" data-slot="${q.slot}" style="flex:1; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:9px 11px; border-radius:12px; border:1px solid var(--line); background:none; color:var(--paper); font-size:12.5px; text-align:left;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${lab}</span><span style="color:var(--accent); display:inline-flex; flex-shrink:0;">${icon('repeat',12)}</span></button>`;
+      return `<div style="display:flex; gap:8px; margin:-4px 0 12px;">${bt('entree', 'Entrée : ' + escapeHtml(ent.nom))}${fk ? bt('fruit', 'Dessert : ' + escapeHtml(RP_FRUITS[fk].court)) : ''}</div>`; })() : ''}
+    <div style="display:none;">
     </div>
     ${(()=>{ const st = repasStockSet(), aAcheter = lignes.filter(l=>!repasEnStock(l.cle, st)), nb = lignes.length - aAcheter.length;
       return `<div style="display:flex; justify-content:space-between; align-items:baseline; margin:0 2px 6px;"><span style="font-size:14px; font-weight:600;">Ingrédients</span><span style="font-size:12px; color:${nb ? 'var(--sage)' : 'var(--paperDim)'};">${nb ? `${nb} déjà au cellier · ` : ''}à acheter ≈ ${Math.round(repasCoutLignes(aAcheter))} €</span></div>
@@ -4130,6 +4146,12 @@ function repasReadForm(){
 function repasGo(patch){ setState(patch); const sh = document.querySelector('.panel-sheet'); if(sh) sh.scrollTop = 0; }
 function repasAction(ds){
   const a = ds.rp;
+  if(a === 'view' && ds.v === 'liste' && (state.repasWeek || 0) === 0 && [0, 6].includes(new Date().getDay()) && !state.repasListeWeekChoisie){
+    // Le week-end, on fait les courses de la semaine qui vient : la liste s'ouvre sur la semaine prochaine.
+    state.repasListeWeekChoisie = true; state.repasWeek = 1; state.repasView = 'liste';
+    if(!((state.data.repas || {}).auto || {})[repasWeekKey(1)]) return repasAutoRemplir(1);
+    return repasGo({});
+  }
   if(a === 'view'){ if(ds.v === 'ajout') state.repasForm = { l:[], p:'poulet', f:'riz' }; if(ds.v === 'import' && !state.repasImport) state.repasImport = { pers: repasData().reglages.soir }; state.repasErr = ''; return repasGo({ repasView: ds.v, repasQuery:'' }); }
   if(a === 'fruit'){
     const pool = repasFruitsSaison(ds.ymd), cur = repasFruit(ds.ymd, ds.slot);
