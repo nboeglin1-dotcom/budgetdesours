@@ -12,8 +12,9 @@ async function withApp(opts, fn){
   const app = await openApp(opts);
   try{ await fn(app); } finally { await app.close(); }
 }
-// Commun simple : 2 000 € au 1er décembre, une enveloppe de 300 € dont 100 € dépensés,
-// rien d'autre de prévu. Fin de décembre = 2 000 − 100 − (300 − 100) = 1 700 €.
+// Commun simple : 2 000 € fin novembre (solde réel), une enveloppe de 300 € dont 100 € dépensés en décembre,
+// rien d'autre de prévu. Fin de décembre estimée = 2 000 − 100 − (300 − 100) = 1 700 €.
+// Depuis le 12/12/2026, le 5 on vire le surplus RÉEL du mois écoulé (fin novembre − coussin).
 const decData = (ca = {}) => baseData({
   budgets: { alimentation:300 },
   goals: [{ id:'g1', name:'Voyage au Pérou', target:10000, current:1000, color:'#5FB4C4' }],
@@ -26,40 +27,41 @@ const decData = (ca = {}) => baseData({
 });
 
 test.describe('Surplus du 5', () => {
-  test('S1 Surplus = fin de mois − coussin, arrondi à la dizaine inférieure ; même chiffre dans « Le 5 », l’accueil et Objectifs', () =>
+  test('S1 Le 5 : surplus réel de fin du mois écoulé − coussin, arrondi à la dizaine inférieure ; même chiffre dans « Le 5 », l’accueil et Objectifs', () =>
     withApp({ now:'2026-12-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: decData() }, async ({ page, errors }) => {
       const r = await page.evaluate(() => ({ sp: day5Surplus(), next: nextSurplusInfo() }));
-      assert.equal(Math.round(r.sp.end), 1700);
-      assert.equal(r.sp.amount, 1200);                       // 1 700 − 500
-      assert.equal(r.next.amount, 1200);
+      assert.equal(Math.round(r.sp.end), 2000);              // solde réel fin novembre
+      assert.equal(r.sp.amount, 1500);                       // 2 000 − 500
+      assert.equal(r.next.amount, 1500);
+      assert.equal(r.next.exact, true);
       assert.equal(r.next.sub, 'à virer le 5');
-      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus · 5 déc\.\s*1\s200\s€\s*à virer/);
+      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus fin nov\.\s*1\s500\s€\s*à virer/);
       await page.$eval('[data-day5-open]', b => b.click());
-      assert.equal(await page.inputValue('#day5Amt'), '1200');
+      assert.equal(await page.inputValue('#day5Amt'), '1500');
       await page.$eval('[data-close-x-panel="day5"]', b => b.click());
       await page.$eval('[data-tab="goals"]', b => b.click());
-      assert.match(await page.evaluate(() => [...document.querySelectorAll('.obj-tile')].map(e=>e.textContent).join('|')), /Virements du 5\s*1\s200,00\s€\s*à virer le 5/);
+      assert.match(await page.evaluate(() => [...document.querySelectorAll('.obj-tile')].map(e=>e.textContent).join('|')), /Virements du 5\s*1\s500,00\s€\s*à virer le 5/);
       assert.deepEqual(errors, []);
     }));
 
-  test('S2 Arrondi : 1 739 € de fin de mois avec 500 € de coussin donne 1 230 € (jamais au-dessus)', () =>
+  test('S2 Arrondi : 2 039 € fin novembre avec 500 € de coussin donne 1 530 € (jamais au-dessus)', () =>
     withApp({ now:'2026-12-05T10:00:00+01:00', data: decData() }, async ({ page }) => {
       const amount = await page.evaluate(() => {
         mutateData(d => { d.transactions.push({ id:'x', type:'income', amount:39, category:'ajustement', accountId:'main', note:'', date:new Date(2026,10,30).toISOString() }); });
         return day5Surplus().amount;
       });
-      assert.equal(amount, 1230);
+      assert.equal(amount, 1530);
     }));
 
   test('S3 Fin de mois sous le coussin : surplus 0, la case Surplus dit de combien on est sous le coussin', () =>
     withApp({ now:'2026-12-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: decData() }, async ({ page, errors }) => {
-      await page.evaluate(() => { mutateData(d => { d.transactions.push({ id:'y', type:'expense', amount:1500, category:'logement', accountId:'main', note:'', date:new Date(2026,11,4).toISOString() }); }); });
+      await page.evaluate(() => { mutateData(d => { d.transactions.push({ id:'y', type:'expense', amount:1600, category:'logement', accountId:'main', note:'', date:new Date(2026,10,29).toISOString() }); }); });
       assert.equal(await page.evaluate(() => nextSurplusInfo().amount), 0);
-      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus · 5 déc\.\s*0\s€\s*\d[\d\s]*\s€ sous le coussin/);
+      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus fin nov\.\s*0\s€\s*100\s€ sous le coussin/);
       assert.deepEqual(errors, []);
     }));
 
-  test('S4 Surplus du mois passé (« Rien ce mois-ci ») : on attend le mois suivant ; versé : « versé le 5 »', () =>
+  test('S4 Surplus de novembre passé (« Rien ce mois-ci ») : on montre celui de fin décembre, estimé ; versé : « versé le 5 »', () =>
     withApp({ now:'2026-12-05T10:00:00+01:00', data: decData({ day5:{ '2026-12':{ update:true, transfers:true, skip:true } } }) }, async ({ page }) => {
       const r = await page.evaluate(() => {
         const a = nextSurplusInfo();
@@ -67,7 +69,7 @@ test.describe('Surplus du 5', () => {
         const b = nextSurplusInfo();
         return { a, b };
       });
-      assert.deepEqual([r.a.amount, r.a.sub], [null, 'connu début janvier']);
+      assert.deepEqual([r.a.amount, r.a.sub, r.a.exact], [1200, 'à virer le 5 janv.', false]);   // fin décembre estimée 1 700 − 500
       assert.equal(r.b.done, true);
       assert.equal(r.b.sub, 'versé le 5 janv.');
     }));

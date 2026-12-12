@@ -274,7 +274,7 @@ test.describe('Objectif de CA', () => {
       assert.equal(r.rule.amount, 1010);
       assert.deepEqual(r.rule.exceptions, {});
       assert.equal(r.jan, 1010);
-      assert.equal(await page.evaluate(() => nextSurplusInfo().sub), 'connu début janvier');
+      assert.equal(await page.evaluate(() => nextSurplusInfo().exact), false);                   // surplus de fin décembre : estimé
       await page.fill('#shineInput', '');
       await page.click('[data-save-shine]');
       assert.deepEqual(await page.evaluate(() => state.data.caTracker.shineMonths), {});

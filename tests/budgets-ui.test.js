@@ -420,7 +420,7 @@ test('B17 Enveloppes : supprimer une dépense depuis la liste (glisser), avec An
 });
 
 test('B18 Accueil avec activité : cases Prélèvement (prochaine sortie) et Pour le Pérou (fin de mois − coussin)', async () => {
-  const app = await openApp({ now:'2026-11-24T12:00:00+01:00', data: baseData({ caTracker:{ enabled:true, months:{ '2026-11':3000 } },
+  const app = await openApp({ now:'2026-11-24T12:00:00+01:00', data: baseData({ caTracker:{ enabled:true, months:{ '2026-11':3000 }, day5:{ '2026-11':{ skip:true } } },
     goals:[{ id:'p', name:'Voyage au Pérou', target:10000, current:1500, color:'#5FB4C4', accountId:'main' }],
     recurring:[{ id:'r1', type:'expense', amount:40, category:'abonnements', note:'Free internet', frequency:'monthly', accountId:'main', nextDate:D('2026-11-28'), anchorDay:28 },
                { id:'r2', type:'expense', amount:12, category:'abonnements', note:'Plus tard', frequency:'monthly', accountId:'main', nextDate:D('2026-11-29'), anchorDay:29 }],
@@ -432,7 +432,7 @@ test('B18 Accueil avec activité : cases Prélèvement (prochaine sortie) et Pou
     const amt = Math.max(0, Math.floor((end - 500) / 10) * 10);
     const fr = n => new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2}).format(n).replace(/\s/g,'\\s');
     const amt0 = await page.evaluate(a => fmt0(a), amt);
-    assert.equal((await page.textContent('.home-tile[data-home-tile="surplus"]')).replace(/\s+/g,' ').includes(`${amt0.replace(/\s+/g,' ')} à virer`), true);   // même montant que le virement du 5 (05/12/2026)
+    assert.equal((await page.textContent('.home-tile[data-home-tile="surplus"]')).replace(/\s+/g,' ').includes(`Surplus fin nov. ≈ ${amt0.replace(/\s+/g,' ')} estimé`), true);   // surplus de fin novembre, estimé, versé le 5 décembre
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
