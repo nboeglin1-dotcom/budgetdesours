@@ -2955,6 +2955,9 @@ const RP_PROT = {
   crevettes:{ nom:'Crevettes décortiquées', court:'crevettes', type:'poisson', cuit:0.9, rayon:'Poissonnerie' },
   thon:{ nom:'Thon au naturel', court:'thon', type:'poisson', cuit:1, rayon:'Épicerie' },
   oeufs:{ nom:'Œufs', court:'œufs', type:'oeufs', cuit:1, rayon:'Frais', piece:60 },
+  truite:{ nom:'Filets de truite', court:'truite', type:'poisson', cuit:0.8, rayon:'Poissonnerie' },
+  merlu:{ nom:'Filets de merlu', court:'merlu', type:'poisson', cuit:0.8, rayon:'Poissonnerie' },
+  tofu:{ nom:'Tofu nature', court:'tofu', type:'autre', cuit:1, rayon:'Frais' },
 };
 const RP_FEC = {
   riz:{ nom:'Riz', cuit:2.7, rayon:'Épicerie' },
@@ -2966,45 +2969,110 @@ const RP_FEC = {
   lentilles:{ nom:'Lentilles vertes', cuit:2.5, rayon:'Épicerie' },
   pdt:{ nom:'Pommes de terre', cuit:1, rayon:'Fruits et légumes' },
   patate_douce:{ nom:'Patates douces', cuit:1, rayon:'Fruits et légumes' },
+  pates_completes:{ nom:'Pâtes complètes', cuit:2.2, rayon:'Épicerie' },
+  ble:{ nom:'Blé (type Ebly)', cuit:2.5, rayon:'Épicerie' },
+  pois_chiches:{ nom:'Pois chiches', cuit:2.5, rayon:'Épicerie' },
+  polenta:{ nom:'Polenta', cuit:4, rayon:'Épicerie' },
 };
 const RP_LEG = {
   courgette:'Courgettes', carotte:'Carottes', haricots:'Haricots verts', brocoli:'Brocolis', poivron:'Poivrons',
   tomate:'Tomates', epinards:'Épinards', champignons:'Champignons', poireau:'Poireaux', chou_fleur:'Chou-fleur',
   aubergine:'Aubergines', oignon:'Oignons', fenouil:'Fenouil', potiron:'Potiron', concombre:'Concombre',
   betterave:'Betteraves cuites', chou_rouge:'Chou rouge', radis:'Radis', salade:'Salade verte', celeri:'Céleri-rave',
+  navet:'Navets', chou_vert:'Chou vert', asperges:'Asperges', butternut:'Butternut',
 };
 // x : autres ingredients [nom, quantite par personne, unite, rayon] (unite '' = a la piece).
 const RP_BASE = [
-  { id:'b1', nom:'Poulet curry coco, riz', p:'poulet', f:'riz', l:['courgette','poivron'], x:[['Lait de coco light',5,'cl','Épicerie'],['Curry',1,'c. à café','Épicerie']] },
-  { id:'b2', nom:'Poulet rôti, haricots verts, pommes de terre', p:'cuisse', f:'pdt', l:['haricots'], x:[] },
-  { id:'b3', nom:'Dinde à la moutarde, pâtes, champignons', p:'dinde', f:'pates', l:['champignons'], x:[['Crème légère',3,'cl','Frais'],['Moutarde',1,'c. à café','Épicerie']] },
-  { id:'b4', nom:'Bolognaise maison', p:'boeuf_hache', f:'pates', l:['tomate','carotte','oignon'], x:[['Coulis de tomate',10,'cl','Épicerie']] },
-  { id:'b5', nom:'Chili con carne', p:'boeuf_hache', f:'riz', l:['poivron','tomate','oignon'], x:[['Haricots rouges',50,'g','Épicerie'],['Épices chili',1,'c. à café','Épicerie']] },
-  { id:'b6', nom:'Steak, haricots verts, purée', p:'boeuf', f:'pdt', l:['haricots'], x:[['Lait demi-écrémé',5,'cl','Frais']] },
-  { id:'b7', nom:'Bœuf sauté aux légumes, riz', p:'boeuf', f:'riz', l:['brocoli','carotte','poivron'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
-  { id:'b8', nom:'Filet mignon, carottes, semoule', p:'porc', f:'semoule', l:['carotte','oignon'], x:[] },
-  { id:'b9', nom:'Escalope de veau, épinards, riz', p:'veau', f:'riz', l:['epinards'], x:[] },
-  { id:'b10', nom:'Gratin de pâtes au jambon et brocolis', p:'jambon', f:'pates', l:['brocoli'], x:[['Gruyère râpé',15,'g','Frais'],['Lait demi-écrémé',5,'cl','Frais']] },
-  { id:'b11', nom:'Cabillaud, brocolis, riz', p:'cabillaud', f:'riz', l:['brocoli'], x:[['Citron',0.25,'','Fruits et légumes']] },
-  { id:'b12', nom:'Saumon, poireaux fondus, quinoa', p:'saumon', f:'quinoa', l:['poireau'], x:[] },
-  { id:'b13', nom:'Colin en papillote, courgettes, pommes de terre', p:'colin', f:'pdt', l:['courgette','tomate'], x:[['Citron',0.25,'','Fruits et légumes']] },
-  { id:'b14', nom:'Crevettes sautées, légumes, riz', p:'crevettes', f:'riz', l:['poivron','courgette','oignon'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
-  { id:'b15', nom:'Salade de thon, boulgour et crudités', p:'thon', f:'boulgour', l:['tomate','concombre','poivron'], x:[] },
-  { id:'b16', nom:'Omelette aux champignons, pommes de terre', p:'oeufs', f:'pdt', l:['champignons','salade'], x:[] },
-  { id:'b17', nom:'Poulet, ratatouille, semoule', p:'poulet', f:'semoule', l:['courgette','aubergine','poivron','tomate'], x:[] },
-  { id:'b18', nom:'Dinde, chou-fleur rôti, lentilles', p:'dinde', f:'lentilles', l:['chou_fleur'], x:[] },
-  { id:'b19', nom:'Saumon, haricots verts, patate douce', p:'saumon', f:'patate_douce', l:['haricots'], x:[] },
-  { id:'b20', nom:'Cabillaud à la tomate, pâtes', p:'cabillaud', f:'pates', l:['tomate','courgette'], x:[['Coulis de tomate',8,'cl','Épicerie']] },
-  { id:'b21', nom:'Porc au caramel léger, riz, carottes', p:'porc', f:'riz', l:['carotte','oignon'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
-  { id:'b22', nom:'Boulettes de bœuf, sauce tomate, semoule', p:'boeuf_hache', f:'semoule', l:['tomate','courgette'], x:[['Coulis de tomate',10,'cl','Épicerie']] },
-  { id:'b23', nom:'Poulet citron, fenouil, quinoa', p:'poulet', f:'quinoa', l:['fenouil'], x:[['Citron',0.25,'','Fruits et légumes']] },
-  { id:'b24', nom:'Œufs cocotte aux épinards, riz complet', p:'oeufs', f:'riz_complet', l:['epinards'], x:[] },
-  { id:'b25', nom:'Colin, épinards, boulgour', p:'colin', f:'boulgour', l:['epinards'], x:[] },
-  { id:'b26', nom:'Hachis parmentier léger', p:'boeuf_hache', f:'pdt', l:['carotte','oignon'], x:[['Lait demi-écrémé',5,'cl','Frais']] },
-  { id:'b27', nom:'Fajitas de poulet (sans tortillas), riz', p:'poulet', f:'riz', l:['poivron','oignon','salade'], x:[['Épices fajitas',1,'c. à café','Épicerie']] },
-  { id:'b28', nom:'Dinde, poêlée de légumes, pâtes complètes', p:'dinde', f:'pates', l:['courgette','carotte','haricots'], x:[] },
-  { id:'b29', nom:'Saumon, brocolis, riz', p:'saumon', f:'riz', l:['brocoli'], x:[] },
-  { id:'b30', nom:'Thon, lentilles et légumes', p:'thon', f:'lentilles', l:['carotte','oignon','tomate'], x:[] },
+  { id:'b1', a:'TP', nom:'Poulet curry coco, riz', p:'poulet', f:'riz', l:['courgette','poivron'], x:[['Lait de coco light',5,'cl','Épicerie'],['Curry',1,'c. à café','Épicerie']] },
+  { id:'b2', a:'AF', nom:'Poulet rôti, haricots verts, pommes de terre', p:'cuisse', f:'pdt', l:['haricots'], x:[] },
+  { id:'b3', a:'P', nom:'Dinde à la moutarde, pâtes, champignons', p:'dinde', f:'pates', l:['champignons'], x:[['Crème légère',3,'cl','Frais'],['Moutarde',1,'c. à café','Épicerie']] },
+  { id:'b4', a:'TP', nom:'Bolognaise maison', p:'boeuf_hache', f:'pates', l:['tomate','carotte','oignon'], x:[['Coulis de tomate',10,'cl','Épicerie']] },
+  { id:'b5', a:'TP', nom:'Chili con carne', p:'boeuf_hache', f:'riz', l:['poivron','tomate','oignon'], x:[['Haricots rouges',50,'g','Épicerie'],['Épices chili',1,'c. à café','Épicerie']] },
+  { id:'b6', a:'PT', nom:'Steak, haricots verts, purée', p:'boeuf', f:'pdt', l:['haricots'], x:[['Lait demi-écrémé',5,'cl','Frais']] },
+  { id:'b7', a:'P', nom:'Bœuf sauté aux légumes, riz', p:'boeuf', f:'riz', l:['brocoli','carotte','poivron'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
+  { id:'b8', a:'FT', nom:'Filet mignon, carottes, semoule', p:'porc', f:'semoule', l:['carotte','oignon'], x:[] },
+  { id:'b9', a:'PM', nom:'Escalope de veau, épinards, riz', p:'veau', f:'riz', l:['epinards'], x:[] },
+  { id:'b10', a:'F', nom:'Gratin de pâtes au jambon et brocolis', p:'jambon', f:'pates', l:['brocoli'], x:[['Gruyère râpé',15,'g','Frais'],['Lait demi-écrémé',5,'cl','Frais']] },
+  { id:'b11', a:'TM', nom:'Cabillaud, brocolis, riz', p:'cabillaud', f:'riz', l:['brocoli'], x:[['Citron',0.25,'','Fruits et légumes']] },
+  { id:'b12', a:'PT', nom:'Saumon, poireaux fondus, quinoa', p:'saumon', f:'quinoa', l:['poireau'], x:[] },
+  { id:'b13', a:'F', nom:'Colin en papillote, courgettes, pommes de terre', p:'colin', f:'pdt', l:['courgette','tomate'], x:[['Citron',0.25,'','Fruits et légumes']] },
+  { id:'b14', a:'P', nom:'Crevettes sautées, légumes, riz', p:'crevettes', f:'riz', l:['poivron','courgette','oignon'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
+  { id:'b15', a:'M', nom:'Salade de thon, boulgour et crudités', p:'thon', f:'boulgour', l:['tomate','concombre','poivron'], x:[] },
+  { id:'b16', a:'PA', nom:'Omelette aux champignons, pommes de terre', p:'oeufs', f:'pdt', l:['champignons','salade'], x:[] },
+  { id:'b17', a:'TA', nom:'Poulet, ratatouille, semoule', p:'poulet', f:'semoule', l:['courgette','aubergine','poivron','tomate'], x:[] },
+  { id:'b18', a:'FP', nom:'Dinde, chou-fleur rôti, lentilles', p:'dinde', f:'lentilles', l:['chou_fleur'], x:[] },
+  { id:'b19', a:'AF', nom:'Saumon, haricots verts, patate douce', p:'saumon', f:'patate_douce', l:['haricots'], x:[] },
+  { id:'b20', a:'TP', nom:'Cabillaud à la tomate, pâtes', p:'cabillaud', f:'pates', l:['tomate','courgette'], x:[['Coulis de tomate',8,'cl','Épicerie']] },
+  { id:'b21', a:'P', nom:'Porc au caramel léger, riz, carottes', p:'porc', f:'riz', l:['carotte','oignon'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
+  { id:'b22', a:'TA', nom:'Boulettes de bœuf, sauce tomate, semoule', p:'boeuf_hache', f:'semoule', l:['tomate','courgette'], x:[['Coulis de tomate',10,'cl','Épicerie']] },
+  { id:'b23', a:'AP', nom:'Poulet citron, fenouil, quinoa', p:'poulet', f:'quinoa', l:['fenouil'], x:[['Citron',0.25,'','Fruits et légumes']] },
+  { id:'b24', a:'FM', nom:'Œufs cocotte aux épinards, riz complet', p:'oeufs', f:'riz_complet', l:['epinards'], x:[] },
+  { id:'b25', a:'TP', nom:'Colin, épinards, boulgour', p:'colin', f:'boulgour', l:['epinards'], x:[] },
+  { id:'b26', a:'TF', nom:'Hachis parmentier léger', p:'boeuf_hache', f:'pdt', l:['carotte','oignon'], x:[['Lait demi-écrémé',5,'cl','Frais']] },
+  { id:'b27', a:'AP', nom:'Fajitas de poulet (sans tortillas), riz', p:'poulet', f:'riz', l:['poivron','oignon','salade'], x:[['Épices fajitas',1,'c. à café','Épicerie']] },
+  { id:'b28', a:'P', nom:'Dinde, poêlée de légumes, pâtes complètes', p:'dinde', f:'pates', l:['courgette','carotte','haricots'], x:[] },
+  { id:'b29', a:'TM', nom:'Saumon, brocolis, riz', p:'saumon', f:'riz', l:['brocoli'], x:[] },
+  { id:'b30', a:'T', nom:'Thon, lentilles et légumes', p:'thon', f:'lentilles', l:['carotte','oignon','tomate'], x:[] },
+  { id:'b31', a:'TP', nom:'Poulet basquaise, riz', p:'poulet', f:'riz', l:['poivron','tomate','oignon'], x:[] },
+  { id:'b32', a:'TP', nom:'Poulet tikka, riz basmati', p:'poulet', f:'riz', l:['epinards','oignon'], x:[['Yaourt nature',0.5,'','Frais'],['Épices tikka',1,'c. à café','Épicerie']] },
+  { id:'b33', a:'TP', nom:'Poulet aux champignons, blé', p:'poulet', f:'ble', l:['champignons','oignon'], x:[['Crème légère',3,'cl','Frais']] },
+  { id:'b34', a:'A', nom:'Brochettes de poulet, courgettes grillées, boulgour', p:'poulet', f:'boulgour', l:['courgette','poivron'], x:[] },
+  { id:'b35', a:'AT', nom:'Poulet au paprika, haricots verts, pommes de terre', p:'poulet', f:'pdt', l:['haricots'], x:[['Paprika',1,'c. à café','Épicerie']] },
+  { id:'b36', a:'TP', nom:'Poulet à l’estragon, carottes, pâtes', p:'poulet', f:'pates', l:['carotte'], x:[['Crème légère',3,'cl','Frais']] },
+  { id:'b37', a:'P', nom:'Wok de poulet au gingembre, riz', p:'poulet', f:'riz', l:['brocoli','poivron','carotte'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
+  { id:'b38', a:'AF', nom:'Poulet, butternut rôtie, quinoa', p:'poulet', f:'quinoa', l:['butternut'], x:[] },
+  { id:'b39', a:'T', nom:'Couscous de poulet', p:'poulet', f:'semoule', l:['carotte','courgette','navet'], x:[['Pois chiches',40,'g','Épicerie'],['Épices couscous',1,'c. à café','Épicerie']] },
+  { id:'b40', a:'AF', nom:'Poulet tandoori, chou-fleur, riz', p:'poulet', f:'riz', l:['chou_fleur'], x:[['Épices tandoori',1,'c. à café','Épicerie']] },
+  { id:'b41', a:'TP', nom:'Dinde au curry, riz', p:'dinde', f:'riz', l:['courgette','oignon'], x:[['Curry',1,'c. à café','Épicerie']] },
+  { id:'b42', a:'TM', nom:'Dinde, brocolis, pâtes complètes', p:'dinde', f:'pates_completes', l:['brocoli'], x:[] },
+  { id:'b43', a:'P', nom:'Émincé de dinde aux poivrons, boulgour', p:'dinde', f:'boulgour', l:['poivron','oignon'], x:[] },
+  { id:'b44', a:'PM', nom:'Dinde au citron, asperges, riz', p:'dinde', f:'riz', l:['asperges'], x:[['Citron',0.25,'','Fruits et légumes']] },
+  { id:'b45', a:'TF', nom:'Paupiettes de dinde, carottes, purée', p:'dinde', f:'pdt', l:['carotte'], x:[] },
+  { id:'b46', a:'FA', nom:'Cuisses de poulet au four, ratatouille, polenta', p:'cuisse', f:'polenta', l:['courgette','aubergine','tomate'], x:[] },
+  { id:'b47', a:'FA', nom:'Poulet rôti, navets glacés, pommes de terre', p:'cuisse', f:'pdt', l:['navet','carotte'], x:[] },
+  { id:'b48', a:'F', nom:'Lasagnes légères', p:'boeuf_hache', f:'pates', l:['courgette','tomate','oignon'], x:[['Coulis de tomate',10,'cl','Épicerie'],['Gruyère râpé',15,'g','Frais']] },
+  { id:'b49', a:'F', nom:'Courgettes farcies, riz', p:'boeuf_hache', f:'riz', l:['courgette','oignon'], x:[['Coulis de tomate',5,'cl','Épicerie']] },
+  { id:'b50', a:'F', nom:'Poivrons farcis, boulgour', p:'boeuf_hache', f:'boulgour', l:['poivron','tomate'], x:[] },
+  { id:'b51', a:'TF', nom:'Chou farci léger, pommes de terre', p:'boeuf_hache', f:'pdt', l:['chou_vert','oignon'], x:[] },
+  { id:'b52', a:'T', nom:'Bœuf aux carottes, pommes de terre', p:'boeuf', f:'pdt', l:['carotte','oignon'], x:[] },
+  { id:'b53', a:'P', nom:'Bœuf aux oignons, riz', p:'boeuf', f:'riz', l:['oignon','haricots'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
+  { id:'b54', a:'PA', nom:'Steak, poêlée de champignons, patate douce', p:'boeuf', f:'patate_douce', l:['champignons','salade'], x:[] },
+  { id:'b55', a:'T', nom:'Pot-au-feu léger', p:'boeuf', f:'pdt', l:['carotte','poireau','navet'], x:[] },
+  { id:'b56', a:'P', nom:'Porc à la moutarde, haricots verts, riz', p:'porc', f:'riz', l:['haricots'], x:[['Moutarde',1,'c. à café','Épicerie']] },
+  { id:'b57', a:'TA', nom:'Filet mignon aux pommes, purée', p:'porc', f:'pdt', l:['oignon','haricots'], x:[['Pomme',0.5,'','Fruits et légumes']] },
+  { id:'b58', a:'P', nom:'Sauté de porc aux légumes, nouilles', p:'porc', f:'pates', l:['poivron','carotte','champignons'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
+  { id:'b59', a:'TP', nom:'Côtes de porc, chou braisé, pommes de terre', p:'porc', f:'pdt', l:['chou_vert'], x:[] },
+  { id:'b60', a:'P', nom:'Porc à l’ananas, riz', p:'porc', f:'riz', l:['poivron','oignon'], x:[['Ananas',60,'g','Fruits et légumes']] },
+  { id:'b61', a:'T', nom:'Veau marengo, pâtes', p:'veau', f:'pates', l:['tomate','champignons','oignon'], x:[] },
+  { id:'b62', a:'PA', nom:'Escalope de veau, courgettes, quinoa', p:'veau', f:'quinoa', l:['courgette'], x:[] },
+  { id:'b63', a:'T', nom:'Blanquette de veau légère, riz', p:'veau', f:'riz', l:['carotte','champignons'], x:[['Crème légère',3,'cl','Frais']] },
+  { id:'b64', a:'P', nom:'Salade de pâtes au jambon', p:'jambon', f:'pates', l:['tomate','concombre','poivron'], x:[] },
+  { id:'b65', a:'TM', nom:'Jambon, poireaux vinaigrette, pommes de terre', p:'jambon', f:'pdt', l:['poireau','salade'], x:[] },
+  { id:'b66', a:'AF', nom:'Cabillaud en croûte d’herbes, haricots verts, riz', p:'cabillaud', f:'riz', l:['haricots'], x:[] },
+  { id:'b67', a:'TM', nom:'Cabillaud, poireaux, pommes de terre vapeur', p:'cabillaud', f:'pdt', l:['poireau'], x:[] },
+  { id:'b68', a:'T', nom:'Curry de cabillaud, riz', p:'cabillaud', f:'riz', l:['epinards','tomate'], x:[['Lait de coco light',5,'cl','Épicerie'],['Curry',1,'c. à café','Épicerie']] },
+  { id:'b69', a:'TF', nom:'Brandade légère de cabillaud', p:'cabillaud', f:'pdt', l:['salade'], x:[['Lait demi-écrémé',5,'cl','Frais']] },
+  { id:'b70', a:'TP', nom:'Saumon à l’aneth, épinards, pâtes', p:'saumon', f:'pates', l:['epinards'], x:[] },
+  { id:'b71', a:'AT', nom:'Saumon teriyaki, brocolis, riz', p:'saumon', f:'riz', l:['brocoli'], x:[['Sauce teriyaki',1,'c. à soupe','Épicerie']] },
+  { id:'b72', a:'FT', nom:'Saumon, asperges, pommes de terre', p:'saumon', f:'pdt', l:['asperges'], x:[] },
+  { id:'b73', a:'TF', nom:'Colin à la provençale, semoule', p:'colin', f:'semoule', l:['tomate','courgette','oignon'], x:[] },
+  { id:'b74', a:'TM', nom:'Colin, purée de carottes, riz', p:'colin', f:'riz', l:['carotte'], x:[] },
+  { id:'b75', a:'A', nom:'Colin pané au four, haricots verts, pommes de terre', p:'colin', f:'pdt', l:['haricots'], x:[['Chapelure',10,'g','Épicerie']] },
+  { id:'b76', a:'P', nom:'Crevettes à l’ail, courgettes, pâtes', p:'crevettes', f:'pates', l:['courgette'], x:[] },
+  { id:'b77', a:'TP', nom:'Curry de crevettes coco, riz', p:'crevettes', f:'riz', l:['poivron','epinards'], x:[['Lait de coco light',5,'cl','Épicerie']] },
+  { id:'b78', a:'P', nom:'Paella légère aux crevettes', p:'crevettes', f:'riz', l:['poivron','tomate','oignon'], x:[['Safran ou épices paella',1,'pincée','Épicerie']] },
+  { id:'b79', a:'TP', nom:'Pâtes au thon et à la tomate', p:'thon', f:'pates', l:['tomate','oignon'], x:[['Coulis de tomate',8,'cl','Épicerie']] },
+  { id:'b80', a:'T', nom:'Salade niçoise, pommes de terre', p:'thon', f:'pdt', l:['tomate','haricots','salade'], x:[['Œufs',0.5,'','Frais']] },
+  { id:'b81', a:'PM', nom:'Riz sauté au thon et légumes', p:'thon', f:'riz', l:['carotte','poivron'], x:[] },
+  { id:'b82', a:'FT', nom:'Truite, fenouil, quinoa', p:'truite', f:'quinoa', l:['fenouil'], x:[['Citron',0.25,'','Fruits et légumes']] },
+  { id:'b83', a:'P', nom:'Truite aux amandes légère, haricots verts, riz', p:'truite', f:'riz', l:['haricots'], x:[['Amandes effilées',5,'g','Épicerie']] },
+  { id:'b84', a:'AP', nom:'Merlu, sauce vierge, semoule', p:'merlu', f:'semoule', l:['tomate','courgette'], x:[] },
+  { id:'b85', a:'TM', nom:'Merlu, brocolis, pommes de terre', p:'merlu', f:'pdt', l:['brocoli'], x:[] },
+  { id:'b86', a:'P', nom:'Shakshuka, boulgour', p:'oeufs', f:'boulgour', l:['tomate','poivron','oignon'], x:[] },
+  { id:'b87', a:'F', nom:'Frittata de légumes, pommes de terre', p:'oeufs', f:'pdt', l:['courgette','poivron','oignon'], x:[] },
+  { id:'b88', a:'T', nom:'Œufs durs, salade composée, lentilles', p:'oeufs', f:'lentilles', l:['salade','tomate','concombre'], x:[] },
+  { id:'b89', a:'P', nom:'Tofu sauté aux légumes, riz', p:'tofu', f:'riz', l:['brocoli','carotte','poivron'], x:[['Sauce soja',1,'c. à soupe','Épicerie']] },
+  { id:'b90', a:'T', nom:'Curry de pois chiches et tofu, riz', p:'tofu', f:'pois_chiches', l:['epinards','tomate','oignon'], x:[['Curry',1,'c. à café','Épicerie']] },
 ];
 // Entrees : soupes et crudites (quantites par personne).
 const RP_ENTREES = [
@@ -3022,6 +3090,9 @@ const RP_ENTREES = [
   { id:'e12', nom:'Radis et salade verte', type:'crudites', l:[['radis',80],['salade',40]] },
   { id:'e13', nom:'Céleri râpé au yaourt', type:'crudites', l:[['celeri',150]], x:[['Yaourt nature',0.5,'','Frais']] },
 ];
+// Appareils de la cuisine : T Thermomix, A air fryer, F four, P plaque a induction, M micro-ondes.
+const RP_APP = { T:'Thermomix', A:'Air fryer', F:'Four', P:'Plaque', M:'Micro-ondes' };
+function repasApp(rec){ return String(rec.a || '').split('').filter(c=>RP_APP[c]).map(c=>RP_APP[c]).join(' · '); }
 const RP_RAYONS = ['Fruits et légumes','Boucherie','Poissonnerie','Frais','Épicerie','Divers'];
 const RP_DAYS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 
@@ -3187,8 +3258,9 @@ function renderRepasSemaine(off){
         <span style="width:36px; flex-shrink:0; font-size:11.5px; color:var(--paperDim); padding-top:2px;">${slot === 'midi' ? 'Midi' : 'Soir'}</span>
         <span style="flex:1; min-width:0;">
           <button data-rp="pick" data-ymd="${ymd}" data-slot="${slot}" style="display:block; width:100%; text-align:left; background:none; border:none; padding:0; color:var(--paper); font-size:14px; font-weight:500;">${label}</button>
-          ${ent ? `<button data-rp="entree" data-ymd="${ymd}" data-slot="${slot}" aria-label="Changer l’entrée" style="display:flex; align-items:center; gap:5px; background:none; border:none; padding:3px 0 0; color:var(--paperDim); font-size:12px; text-align:left;">Entrée : ${escapeHtml(ent.nom)} <span style="display:inline-flex; color:var(--accent);">${icon('repeat',11)}</span></button>` : ''}
+          ${ent ? `<button data-rp="entree" data-ymd="${ymd}" data-slot="${slot}" aria-label="Changer l’entrée" style="display:flex; align-items:center; gap:5px; background:none; border:none; padding:3px 0 0; color:var(--paperDim); font-size:12px; text-align:left;">Entrée : ${escapeHtml(ent.nom)}${ent.type === 'soupe' ? ' (Thermomix)' : ''} <span style="display:inline-flex; color:var(--accent);">${icon('repeat',11)}</span></button>` : ''}
           ${rec ? `<span style="display:block; font-size:12px; color:var(--sage); margin-top:2px;">Julie : ${escapeHtml(repasJulie(rec))}</span>` : ''}
+          ${rec && repasApp(rec) ? `<span style="display:block; font-size:11.5px; color:var(--paperDim); margin-top:1px;">${escapeHtml(repasApp(rec))}</span>` : ''}
         </span>
       </div>`;
     };
@@ -3209,20 +3281,22 @@ function renderRepasChoisir(){
   const q = (state.repasQuery || '').toLowerCase();
   const groups = [['volaille','Volaille'],['viande','Viande'],['poisson','Poisson'],['oeufs','Œufs'],['autre','Autres']];
   const typeOf = r => RP_PROT[r.p] ? RP_PROT[r.p].type : (r.pType || 'autre');
-  const list = repasRecettes().filter(r=>!q || r.nom.toLowerCase().includes(q));
+  const app = state.repasApp || '';
+  const list = repasRecettes().filter(r=>(!q || r.nom.toLowerCase().includes(q)) && (!app || String(r.a || '').includes(app)));
   const opt = (attrs, on, title, sub) => `<button ${attrs} class="tx-opt${on ? ' on' : ''}" style="width:100%; margin-bottom:6px; min-height:48px;"><span class="tx-opt-txt" style="flex:1; min-width:0;"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span>${on ? `<span style="color:var(--accent); display:inline-flex;">${icon('check',14)}</span>` : ''}</button>`;
   return `<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
       <button data-rp="view" data-v="semaine" class="btn-ghost" style="padding:8px 10px; display:flex; align-items:center; gap:4px; font-size:12.5px;">${icon('chevronL',12)} Menu</button>
       <span style="font-size:13.5px; font-weight:600;">${RP_DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} · ${pk.slot === 'midi' ? 'midi' : 'soir'}</span>
     </div>
     <input id="repasSearch" class="field-input" placeholder="Chercher un plat" value="${escapeHtml(state.repasQuery || '')}" autocomplete="off" style="margin-bottom:10px;">
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">${[['','Tous']].concat(Object.entries(RP_APP)).map(([k,l])=>`<button data-rp="app" data-k="${k}" style="padding:6px 11px; border-radius:999px; font-size:12.5px; border:1px solid ${app===k ? 'var(--accent)' : 'var(--line)'}; background:${app===k ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'none'}; color:var(--paper);">${l}</button>`).join('')}</div>
     <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; margin-bottom:8px;">
       <button data-rp="set" data-special="restes" class="tx-opt${s.special === 'restes' ? ' on' : ''}" style="min-height:44px; justify-content:center;">Restes</button>
       <button data-rp="set" data-special="dehors" class="tx-opt${s.special === 'dehors' ? ' on' : ''}" style="min-height:44px; justify-content:center;">À l’extérieur</button>
     </div>
     ${(s.plat || s.special) ? `<button data-rp="set" data-clear="1" class="btn-ghost" style="width:100%; justify-content:center; margin-bottom:12px; color:var(--coral);">Vider ce repas</button>` : ''}
     ${groups.map(([t, label])=>{ const g = list.filter(r=>typeOf(r) === t); if(!g.length) return '';
-      return `<div style="font-size:12px; color:var(--paperDim); margin:10px 2px 6px; font-weight:600;">${label}</div>${g.map(r=>opt(`data-rp="set" data-plat="${r.id}"`, s.plat === r.id, escapeHtml(r.nom), escapeHtml('Julie : ' + repasJulie(r)))).join('')}`; }).join('')}
+      return `<div style="font-size:12px; color:var(--paperDim); margin:10px 2px 6px; font-weight:600;">${label}</div>${g.map(r=>opt(`data-rp="set" data-plat="${r.id}"`, s.plat === r.id, escapeHtml(r.nom), escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + 'Julie : ' + repasJulie(r)))).join('')}`; }).join('')}
     ${list.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucun plat trouvé. Tu peux l’ajouter dans Recettes.</div>`}`;
 }
 function renderRepasListe(off){
@@ -3252,7 +3326,7 @@ function renderRepasRecettes(){
     ${mine.length ? `<div style="font-size:12px; color:var(--paperDim); margin:0 2px 6px; font-weight:600;">Mes recettes</div>
     ${mine.map(r=>`<div class="tx-opt" style="width:100%; margin-bottom:6px; min-height:48px;"><span class="tx-opt-txt" style="flex:1; min-width:0;"><b>${escapeHtml(r.nom)}</b><span>${escapeHtml('Julie : ' + repasJulie(r))}</span></span><button data-rp="delrec" data-id="${r.id}" aria-label="Supprimer ${escapeHtml(r.nom)}" style="background:none; border:none; color:var(--coral); padding:8px; display:flex;">${icon('trash',15)}</button></div>`).join('')}` : ''}
     <div style="font-size:12px; color:var(--paperDim); margin:12px 2px 6px; font-weight:600;">Recettes de base (${RP_BASE.length})</div>
-    ${RP_BASE.map(r=>`<div style="padding:8px 2px; border-top:1px solid var(--lineSoft);"><div style="font-size:14px; font-weight:500;">${escapeHtml(r.nom)}</div><div style="font-size:12px; color:var(--paperDim);">${escapeHtml(repasJulie(r))}</div></div>`).join('')}`;
+    ${RP_BASE.map(r=>`<div style="padding:8px 2px; border-top:1px solid var(--lineSoft);"><div style="font-size:14px; font-weight:500;">${escapeHtml(r.nom)}</div><div style="font-size:12px; color:var(--paperDim);">${escapeHtml((repasApp(r) ? repasApp(r) + ' — ' : '') + repasJulie(r))}</div></div>`).join('')}`;
 }
 function renderRepasAjout(){
   const f = state.repasForm || { l:[] };
@@ -3266,6 +3340,8 @@ function renderRepasAjout(){
     <div id="rpFecLibreWrap" style="${f.f === '_libre' ? '' : 'display:none;'}"><input id="rpFecLibre" class="field-input" placeholder="Blé" value="${escapeHtml(f.fLibre || '')}"></div>
     ${lab('Légumes (à volonté pour Julie)')}
     <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:13px;">${Object.keys(RP_LEG).map(k=>{ const on = (f.l||[]).includes(k); return `<button data-rp="leg" data-k="${k}" style="padding:7px 11px; border-radius:999px; font-size:12.5px; border:1px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'color-mix(in srgb, var(--sage) 22%, transparent)' : 'none'}; color:var(--paper);">${escapeHtml(RP_LEG[k])}</button>`; }).join('')}</div>
+    ${lab('Appareils')}
+    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:13px;">${Object.entries(RP_APP).map(([k,l])=>{ const on = String(f.a || '').includes(k); return `<button data-rp="appf" data-k="${k}" style="padding:7px 11px; border-radius:999px; font-size:12.5px; border:1px solid ${on ? 'var(--accent)' : 'var(--line)'}; background:${on ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'none'}; color:var(--paper);">${l}</button>`; }).join('')}</div>
     ${lab('Autres ingrédients, un par ligne (ajoutés tels quels à la liste)')}<textarea id="rpAutres" class="field-input" rows="3" placeholder="Crème légère 20 cl&#10;Herbes de Provence">${escapeHtml(f.autres || '')}</textarea>
     <div id="rpErr" style="font-size:12.5px; color:var(--coral); margin:-6px 2px 10px;">${escapeHtml(state.repasErr || '')}</div>
     <button data-rp="saverec" class="btn-primary" style="width:100%; justify-content:center;">Enregistrer la recette</button>`;
@@ -3316,6 +3392,7 @@ function repasReadForm(){
 function repasAction(ds){
   const a = ds.rp;
   if(a === 'view'){ if(ds.v === 'ajout') state.repasForm = { l:[], p:'poulet', f:'riz' }; state.repasErr = ''; return setState({ repasView: ds.v, repasQuery:'' }); }
+  if(a === 'app') return setState({ repasApp: ds.k || '' });
   if(a === 'week') return setState({ repasWeek: (state.repasWeek || 0) + Number(ds.d) });
   if(a === 'pick') return setState({ repasView:'choisir', repasPick:{ ymd:ds.ymd, slot:ds.slot }, repasQuery:'' });
   if(a === 'proposer') return repasProposer(state.repasWeek || 0);
@@ -3344,13 +3421,14 @@ function repasAction(ds){
     return repasMut(r=>{ const c = r.coches[wk] = Object.assign({}, r.coches[wk] || {}); if(c[ds.k]) delete c[ds.k]; else c[ds.k] = 1; });
   }
   if(a === 'uncheck'){ const wk = repasWeekKey(state.repasWeek || 0); return repasMut(r=>{ delete r.coches[wk]; }); }
+  if(a === 'appf'){ const f = repasReadForm(); const cur = String(f.a || ''); f.a = cur.includes(ds.k) ? cur.replace(ds.k, '') : cur + ds.k; return rerender(); }
   if(a === 'leg'){ const f = repasReadForm(); f.l = f.l.includes(ds.k) ? f.l.filter(x=>x !== ds.k) : f.l.concat(ds.k); return rerender(); }
   if(a === 'saverec'){
     const f = repasReadForm();
     const nom = (f.nom || '').trim();
     if(!nom){ state.repasErr = 'Donne un nom au plat.'; return rerender(); }
     if(f.p === '_libre' && !(f.pLibre || '').trim()){ state.repasErr = 'Indique la protéine.'; return rerender(); }
-    const rec = { id:'u' + Date.now().toString(36), nom, l: f.l || [], x: [], autres: (f.autres || '').split('\n').map(s=>s.trim()).filter(Boolean) };
+    const rec = { id:'u' + Date.now().toString(36), nom, a: f.a || '', l: f.l || [], x: [], autres: (f.autres || '').split('\n').map(s=>s.trim()).filter(Boolean) };
     if(f.p === '_libre'){ rec.pLibre = f.pLibre.trim().toLowerCase(); rec.pType = f.pType; } else rec.p = f.p;
     if(f.f === '_libre'){ if((f.fLibre || '').trim()) rec.fLibre = f.fLibre.trim().toLowerCase(); } else if(f.f) rec.f = f.f;
     state.repasView = 'recettes'; state.repasForm = null; state.repasErr = '';
