@@ -3365,6 +3365,31 @@ function repasBientotFini(){
   (r.frigo || []).forEach(k=>{ const e = q[rpCleNorm(k)]; if(!e || e.q == null) return; const seuil = e.u === 'g' ? (RP_PROT[k] ? 200 : 150) : 1; if(e.q <= seuil && !out.includes(k)) out.push(k); });
   return out;
 }
+// « Mes quantites » : un seul aliment a la fois, celui qu'on vient de toucher (en-tete fixe du Cellier).
+function renderRepasQteCarte(){
+  const k = state.repasQteEdit; if(!k || state.repasView !== 'frigo' || state.repasRanger) return '';
+  const r = repasData(), n = rpCleNorm(k);
+  if(!repasEnStock(k)) return '';
+  const e = (r.qte || {})[n] || { q: repasQteDefaut(k), u: repasUniteStock(k).u };
+  const bas = repasBientotFini().includes(k), wk = repasWeekKey(0), dansListe = ((r.extras || {})[wk] || []).some(x=>rpCleNorm(x.cle) === n);
+  const b = 'width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:none; color:var(--paper); font-size:19px; flex-shrink:0;';
+  const peutChanger = !!repasUniteStock(k).pw;
+  return `<div class="card" style="padding:12px 14px; margin:10px 0 0; border-color:color-mix(in srgb, var(--accent) 50%, var(--line));">
+    <div style="display:flex; align-items:baseline; justify-content:space-between; gap:8px;"><span style="font-size:12px; color:var(--paperDim);">Mes quantités</span><button data-rp="stock-ok" aria-label="Fermer" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:0;">OK</button></div>
+    <div style="display:flex; align-items:center; gap:10px; margin-top:4px;">
+      <span style="flex:1; min-width:0;"><span style="display:block; font-size:15px; font-weight:700;">${escapeHtml(repasStockNom(k))}</span>${bas ? `<span style="display:block; font-size:11.5px; color:var(--gold);">bientôt fini${dansListe ? ' · ajouté aux courses' : ''}</span>` : ''}</span>
+      <button data-rp="qte" data-k="${escapeHtml(k)}" data-d="-1" style="${b}">−</button>
+      <span class="mono" style="min-width:62px; text-align:center; font-size:17px; font-weight:700; color:${bas ? 'var(--gold)' : 'var(--paper)'};">${repasQteTxt(e.q, e.u)}</span>
+      <button data-rp="qte" data-k="${escapeHtml(k)}" data-d="1" style="${b}">+</button>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; margin-top:8px; flex-wrap:wrap;">
+      ${peutChanger ? `<button data-rp="qte-unite" data-k="${escapeHtml(k)}" style="padding:6px 10px; border-radius:10px; border:1px solid var(--line); background:none; color:var(--paperDim); font-size:12px;">${e.u === 'g' ? 'en grammes' : 'à la pièce'} ⇄</button>` : `<span style="font-size:12px; color:var(--paperDim);">${e.u === 'g' ? 'en grammes' : 'à la pièce'}</span>`}
+      ${bas && !dansListe ? `<button data-rp="extra-add" data-k="${escapeHtml(k)}" style="padding:6px 10px; border-radius:10px; border:1px solid color-mix(in srgb, var(--gold) 50%, var(--line)); background:color-mix(in srgb, var(--gold) 14%, transparent); color:var(--paper); font-size:12px;">+ courses</button>` : ''}
+      <span style="flex:1;"></span>
+      <button data-rp="stock-retirer" data-k="${escapeHtml(k)}" style="background:none; border:none; color:var(--coral); font-size:12.5px; padding:6px 0;">Plus rien</button>
+    </div>
+  </div>`;
+}
 function repasStockNom(k){
   if(RP_PROT[k]) return RP_PROT[k].nom; if(RP_FEC[k]) return RP_FEC[k].nom; if(RP_LEG[k]) return RP_LEG[k]; if(RP_FRUITS[k]) return RP_FRUITS[k].nom;
   return k.charAt(0).toUpperCase() + k.slice(1);
@@ -3402,7 +3427,6 @@ function renderRepasFrigo(){
     return `<div class="card" style="${RP_CARD}">
       <button data-rp="cellier-sec" data-k="${id}" style="display:flex; width:100%; align-items:center; justify-content:space-between; background:none; border:none; padding:0; min-height:28px; color:var(--paper);"><span style="${RP_TITRE}">${titre}</span><span style="font-size:12px; color:${n ? 'var(--sage)' : 'var(--paperDim)'};">${n ? `${n} coché${n>1?'s':''}` : 'rien'} ${open ? '▾' : '▸'}</span></button>
       ${open ? `<div style="display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 10px;">${ks.map(k=>ranger ? `<button data-rp="ranger-choisir" data-k="${escapeHtml(k)}" style="padding:7px 11px; border-radius:999px; font-size:12.5px; border:1px dashed ${dep === k ? 'var(--accent)' : 'var(--line)'}; background:${dep === k ? 'color-mix(in srgb, var(--accent) 22%, transparent)' : 'none'}; color:var(--paper);">${escapeHtml(repasStockNom(k))} ⇄</button>` : chip(k)).join('')}</div>
-      ${!ranger && edit && ks.includes(edit) ? editeur(edit) : ''}
       ${ranger && dep && ks.includes(dep) ? `<div style="padding:0 0 10px;"><div style="${RP_AIDE} margin-bottom:6px;">Ranger « ${escapeHtml(repasStockNom(dep))} » dans :</div><div style="display:flex; flex-wrap:wrap; gap:6px;">${RP_CELLIER.filter(([i2])=>i2 !== id).map(([i2, t2])=>`<button data-rp="ranger-vers" data-k="${escapeHtml(dep)}" data-s="${i2}" style="padding:7px 11px; border-radius:10px; font-size:12.5px; border:1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--paper);">${escapeHtml(t2.split(' :')[0])}</button>`).join('')}</div></div>` : ''}
       ${ranger ? '' : `<div style="display:flex; gap:6px;"><input id="stockAdd_${id}" class="field-input" placeholder="Ajouter un aliment" autocomplete="off" style="margin:0; height:36px;"><button data-rp="stock-add" data-k="${id}" class="btn-ghost" style="flex-shrink:0; padding:0 12px;">${icon('plus',13)}</button></div>`}` : ''}
     </div>`;
@@ -3419,20 +3443,6 @@ function renderRepasFrigo(){
         <div style="${RP_AIDE} margin-bottom:8px;">Je l’ai mis dans ${escapeHtml(((RP_CELLIER.find(c=>c[0] === cur) || [,''])[1]).split(' :')[0])}. Touche une autre section pour le déplacer.</div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">${RP_CELLIER.map(([i2, t2])=>`<button data-rp="ranger-nouveau" data-k="${escapeHtml(w)}" data-s="${i2}" style="padding:7px 11px; border-radius:10px; font-size:12.5px; border:1px solid ${i2 === cur ? 'var(--accent)' : 'var(--line)'}; background:${i2 === cur ? 'color-mix(in srgb, var(--accent) 26%, transparent)' : 'none'}; color:var(--paper); font-weight:${i2 === cur ? 700 : 400};">${escapeHtml(t2.split(' :')[0])}</button>`).join('')}</div>
       </div>`; })() : ''}
-    ${(()=>{ const quant = (r.frigo || []).filter(k=>{ const e = qmap[rpCleNorm(k)]; return e && e.q != null; }); if(!quant.length || ranger) return '';
-      const fin = repasBientotFini(), wk = repasWeekKey(0), extras = ((r.extras || {})[wk] || []).map(x=>rpCleNorm(x.cle));
-      const b = 'width:32px; height:32px; border-radius:50%; border:1px solid var(--line); background:none; color:var(--paper); font-size:17px; flex-shrink:0;';
-      return `<div class="card" style="${RP_CARD}">
-        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;"><span style="${RP_TITRE}">Mes quantités</span><span style="font-size:11.5px; color:var(--paperDim);">à corriger quand tu veux</span></div>
-        ${quant.map((k, i)=>{ const e = qmap[rpCleNorm(k)], bas = fin.includes(k), dansListe = extras.includes(rpCleNorm(k));
-          return `<div style="display:flex; align-items:center; gap:8px; padding:7px 0;${i ? ' border-top:1px solid var(--lineSoft);' : ''}">
-            <span style="flex:1; min-width:0; font-size:13.5px;">${escapeHtml(repasStockNom(k))}${bas ? `<span style="display:block; font-size:11px; color:var(--gold);">bientôt fini${dansListe ? ' · ajouté aux courses' : ''}</span>` : ''}</span>
-            ${bas && !dansListe ? `<button data-rp="extra-add" data-k="${escapeHtml(k)}" style="flex-shrink:0; padding:5px 9px; border-radius:10px; border:1px solid color-mix(in srgb, var(--gold) 50%, var(--line)); background:color-mix(in srgb, var(--gold) 14%, transparent); color:var(--paper); font-size:11.5px;">+ courses</button>` : ''}
-            <button data-rp="qte" data-k="${escapeHtml(k)}" data-d="-1" style="${b}">−</button>
-            <span class="mono" style="min-width:58px; text-align:center; font-size:13.5px; font-weight:700; color:${bas ? 'var(--gold)' : 'var(--paper)'};">${repasQteTxt(e.q, e.u)}</span>
-            <button data-rp="qte" data-k="${escapeHtml(k)}" data-d="1" style="${b}">+</button>
-          </div>`; }).join('')}
-      </div>`; })()}
     <div style="display:flex; justify-content:space-between; align-items:center; margin:0 4px 8px;">${ranger ? `<span style="font-size:12px; color:var(--paperDim);">Touche un aliment, puis choisis sa section.</span>` : `<span style="display:flex; gap:14px;"><button data-rp="frigo-tout" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">Tout cocher</button><button data-rp="frigo-vider" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">Tout décocher</button></span>`}<button data-rp="ranger" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">${ranger ? 'Terminé' : '⇄ Ranger les aliments'}</button></div>
     ${sections}
     ${plats.length ? `<div style="text-align:center; margin:22px 0 14px;">
@@ -3963,7 +3973,7 @@ function renderRepasPanel(){
   else if(view === 'ajout') body = renderRepasAjout();
   else body = renderRepasReglages();
   // En-tete fixe : onglets, puis pour Menu et Courses la semaine et la carte budget (ne defilent pas).
-  const fixe = (view === 'semaine' || view === 'liste') ? `<div style="margin-top:10px;">${repasWeekNav(off)}${renderRepasBudget(off)}</div>` : '';
+  const fixe = (view === 'semaine' || view === 'liste') ? `<div style="margin-top:10px;">${repasWeekNav(off)}${renderRepasBudget(off)}</div>` : view === 'frigo' ? renderRepasQteCarte() : '';
   setPanel('repas', 'Repas', pills + fixe, body);
   return '';
 }
