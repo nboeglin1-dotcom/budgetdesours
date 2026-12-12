@@ -3671,12 +3671,12 @@ function renderRepasSemaine(off){
 }
 function repasEtapes(rec, ymd, slot){
   const E = RP_ETAPES[rec.id] || {}, out = [];
+  if((rec._swaps || []).length) out.push('Version de saison : ' + repasSwapsTxt(rec) + ' (remplace-les dans les étapes).');
   const fe = RP_FEC[rec.f];
   if(fe && !E.nf && RP_FEC_ETAPE[rec.f]) out.push(RP_FEC_ETAPE[rec.f]);
   (E.e || []).forEach(t=>out.push(t));
   if(!E.e && !rec.autres) out.push('Cuis la viande ou le poisson à la poêle, au four ou à l’air fryer, et les légumes à la vapeur (Thermomix Varoma) ou à la poêle.');
   (rec.autres || []).length && out.push('Ingrédients en plus : ' + rec.autres.join(', ') + '.');
-  if((rec._swaps || []).length) out.push('Version de saison : ' + repasSwapsTxt(rec) + '.');
   if(ymd){
     const ent = repasSlot(ymd, slot).special === 'dehors' ? null : repasEntree(ymd, slot);
     if(ent) out.push(RP_ENTREE_ETAPE[ent.type].replace('Entrée (', `Entrée, ${ent.nom.toLowerCase()} (`));
