@@ -3913,15 +3913,15 @@ function renderRepasBudget(off){
         <div style="font-size:12px; color:var(--paperDim);">courses de la semaine</div>
       </div>
       <div style="text-align:right; flex-shrink:0; max-width:120px;">
-        <div class="mono" style="font-size:17px; font-weight:700; line-height:1.1;">${Math.round(env.left)} €</div>
-        <div style="font-size:12px; color:var(--paperDim);">restent en ${escapeHtml(env.label)}</div>
+        <div class="mono" style="font-size:17px; font-weight:700; line-height:1.1; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</div>
+        <div style="font-size:12px; color:var(--paperDim);">resteront en ${escapeHtml(env.label)}</div>
       </div>
     </div>
     <div style="position:relative; height:10px; border-radius:5px; background:var(--lineSoft); margin:12px 0 4px; overflow:visible;">
       <div style="position:absolute; inset:0; border-radius:5px; overflow:hidden; display:flex;"><div style="width:${part * 100}%; background:${col};"></div><div style="flex:1; background:color-mix(in srgb, var(--sage) 22%, transparent);"></div></div>
       ${off === 0 && pctCible > 2 && pctCible < 98 ? `<div title="Rythme du mois" style="position:absolute; left:${pctCible}%; top:-3px; width:2px; height:16px; background:var(--paper); border-radius:1px; opacity:.75;"></div>` : ''}
     </div>
-    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--paperDim);"><span>cette semaine</span>${off === 0 && pctCible > 2 && pctCible < 98 ? `<span>│ rythme du mois ≈ ${Math.round(env.cible)} €</span>` : ''}<span>après : ${Math.round(apres)} €</span></div>
+    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--paperDim);"><span>cette semaine</span>${off === 0 && pctCible > 2 && pctCible < 98 ? `<span>│ rythme du mois ≈ ${Math.round(env.cible)} €</span>` : ''}<span>sur ${Math.round(env.left)} €</span></div>
   </div>`;
 }
 function renderRepasSemaine(off){
@@ -3932,23 +3932,29 @@ function renderRepasSemaine(off){
       const s = repasSlot(ymd, slot), rec = s.plat ? repasDeSaison(repasRecette(s.plat), ymd) : null;
       const label = rec ? escapeHtml(rec.nom) : s.special === 'dehors' ? 'À l’extérieur' : s.special === 'restes' ? 'Restes' : 'Rien de prévu';
       const cle = ymd + slot, ouvert = !!(state.repasIngOuvert || {})[cle];
-      const btn = (act, txt, on) => `<button data-rp="${act}" data-id="${rec ? rec.id : ''}" data-ymd="${ymd}" data-slot="${slot}" style="flex:1; min-height:38px; border-radius:12px; border:1px solid ${on ? 'var(--accent)' : 'var(--line)'}; background:${on ? 'color-mix(in srgb, var(--accent) 16%, transparent)' : 'none'}; color:var(--paper); font-size:13px; font-weight:600; display:flex; align-items:center; justify-content:center; gap:6px;">${txt}</button>`;
+      // Boutons aux couleurs de l'appli : or pour les ingredients (comme les enveloppes), violet pour la recette.
+      const btn = (act, txt, on, ton) => { const c = ton === 'gold' ? 'var(--gold)' : 'var(--accent)';
+        return `<button data-rp="${act}" data-id="${rec ? rec.id : ''}" data-ymd="${ymd}" data-slot="${slot}" style="flex:1; min-height:38px; border-radius:12px; border:1px solid color-mix(in srgb, ${c} ${on ? 70 : 40}%, var(--line)); background:color-mix(in srgb, ${c} ${on ? 26 : 12}%, transparent); color:var(--paper); font-size:13px; font-weight:400; display:flex; align-items:center; justify-content:center; gap:6px;"><span style="display:inline-flex; color:${c};">${txt.slice(0, txt.indexOf('</svg>') + 6)}</span>${txt.slice(txt.indexOf('</svg>') + 6)}</button>`; };
       let liste = '';
       if(rec && ouvert){
         const st = repasStockSet(), ls = repasLignes(rec, repasPers(ymd, slot), null, 0);
-        liste = `<div style="margin:8px 0 2px;">${ls.map(l=>{ const on = repasEnStock(l.cle, st); return `<button data-rp="frigo-tog" data-k="${escapeHtml(l.cle)}" style="display:flex; align-items:center; gap:10px; width:100%; min-height:38px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:3px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left; font-size:13.5px;">
+        liste = `<div style="margin:6px 0 0;">${ls.map(l=>{ const on = repasEnStock(l.cle, st); return `<button data-rp="frigo-tog" data-k="${escapeHtml(l.cle)}" style="display:flex; align-items:center; gap:10px; width:100%; min-height:38px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:3px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left; font-size:13.5px;">
           <span style="width:20px; height:20px; border-radius:6px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'var(--sage)' : 'none'}; color:#fff;">${on ? icon('check',12) : ''}</span>
           <span style="flex:1; min-width:0;${on ? ' text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}</span><span class="mono" style="color:var(--paperDim); flex-shrink:0; font-size:12.5px;">${repasQte(l)}</span></button>`; }).join('')}
           <div style="font-size:11.5px; color:var(--paperDim); padding-top:6px; border-top:1px solid var(--lineSoft);">Coché = déjà à la maison, retiré des courses.</div></div>`;
       }
-      return `<div style="padding:8px 0; border-top:1px solid var(--lineSoft);">
-        <div style="display:flex; align-items:baseline; gap:8px;">
-          <span style="width:34px; flex-shrink:0; font-size:11.5px; color:var(--paperDim);">${slot === 'midi' ? 'Midi' : 'Soir'}</span>
-          <span style="flex:1; min-width:0; font-size:14px; font-weight:500; line-height:1.3;">${label}${s.pers ? ` <span style="font-size:11px; color:var(--accent); font-weight:600;">${s.pers} pers.</span>` : ''}</span>
+      const n = repasPers(ymd, slot);
+      return `<div style="padding:10px 0; border-top:1px solid var(--lineSoft);"><div style="display:flex; gap:8px;">
+        <span style="width:34px; flex-shrink:0; align-self:center; font-size:12px; color:var(--paperDim);">${slot === 'midi' ? 'Midi' : 'Soir'}</span>
+        <div style="flex:1; min-width:0;">
+          <div style="display:flex; align-items:flex-start; gap:8px;">
+            <span style="flex:1; min-width:0; font-size:14.5px; font-weight:700; line-height:1.3;">${label}</span>
+            ${s.special === 'dehors' ? '' : `<span style="flex-shrink:0; font-size:13px; font-weight:700; color:var(--accent); padding-top:1px;">${n} pers.</span>`}
+          </div>
+          ${rec ? `<div style="display:flex; gap:8px; margin-top:8px;">${btn('ing', `${icon('check',13)} Ingrédients`, ouvert, 'gold')}${btn('recette', `${icon('repas',13)} Recette`, false, 'accent')}</div>`
+            : `<div style="display:flex; gap:8px; margin-top:8px;">${btn('pick', `${icon('plus',13)} Choisir un plat`, false, 'accent')}</div>`}
         </div>
-        ${rec ? `<div style="display:flex; gap:8px; margin:8px 0 0 42px;">${btn('ing', (ouvert ? '▾ ' : '') + 'Ingrédients', ouvert)}${btn('recette', 'Recette', false)}</div>${liste ? `<div style="margin-left:42px;">${liste}</div>` : ''}`
-          : `<div style="display:flex; gap:8px; margin:8px 0 0 42px;">${btn('pick', 'Choisir un plat', false)}</div>`}
-      </div>`;
+      </div>${liste ? `<div style="margin-left:42px;">${liste}</div>` : ''}</div>`;
     };
     return `<div class="card" style="${RP_CARD}${ymd === today ? ' border-color:var(--accent);' : ''}">
       <div style="${RP_TITRE} margin-bottom:4px;">${ymd === today ? 'Aujourd’hui' : `${RP_DAYS[i]} ${d.getDate()}`}</div>
