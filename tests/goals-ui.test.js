@@ -136,7 +136,7 @@ test('G6 Liste « Le 5 » sur l’accueil : virements du mois, surplus au-dessus
     await page.click('[data-day5-open]');
     const card = await page.textContent('.panel-day5');
     assert.match(card, /Le 5 décembre/);
-    assert.match(card, /CA final de novembre/);
+    assert.match(card, /Relevé du commun de novembre, CA final/);
     const plan = await page.evaluate(() => shineTransferPlan(2026, 11));
     const fr = n => new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, '\\s');
     assert.match(card, new RegExp(`Vers le LCL commun${fr(plan.commun)}\\s€`));
@@ -361,3 +361,20 @@ test('G18 Saisies manquantes : « Mettre l’appli à jour » refusé sans le so
   } finally { await app.close(); }
 });
 async function page_click_day5(page){ await page.click('[data-day5-open]'); }
+
+test('G6b Le 5 avec sauvegarde automatique : 4e étape « Fichier du mois », cochée dès que le fichier est exporté ce mois-ci', async () => {
+  const app = await openApp({ now:'2026-12-05T10:00:00+01:00', data: baseData({ lastExportDate:'2026-11-20T09:00:00.000Z',
+    caTracker:{ months:{ '2026-11':5000 }, shineMonths:{ '2026-12':{ amount:3000, after:true, date:'2026-12-05' } } },
+    goals:[{ id:'g1', name:'Voyage au Pérou', target:10000, current:1515, color:'#6FA287', accountId:'main', deadline:'2027-08-31T00:00:00.000Z' }] }) });
+  const { page, errors } = app;
+  try{
+    await page.route('https://fake.supabase.co/**', r => r.abort());
+    await page.evaluate(() => { localStorage.setItem('solde-sync-config', JSON.stringify({ url:'https://fake.supabase.co', foyer:'f', session:{ access_token:'x' }, key:'k', role:'principal', lastOk:new Date().toISOString() })); setState({ day5Open:true }); });
+    assert.match(await page.textContent('.day5-card'), /Fichier du mois/);
+    assert.equal(await page.evaluate(() => exportReminderMsg()), null);             // pas de second bandeau
+    assert.match(await page.textContent('body'), /0 sur 4/);
+    await page.evaluate(() => { mutateData(d => { d.lastExportDate = new Date().toISOString(); }); });
+    assert.match(await page.textContent('body'), /1 sur 4/);                        // fichier coché
+    assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
