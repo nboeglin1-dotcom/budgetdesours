@@ -1380,7 +1380,8 @@ function syncStartLoop(){
   _syncPullTimer = setInterval(()=>{ if(document.visibilityState === 'visible') syncNow(); }, 30000);
 }
 if(typeof document !== 'undefined'){
-  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible') syncNow(); });
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible'){ syncNow(); try{ repasChargerPromos(); }catch(e){} } });
+  setTimeout(()=>{ try{ repasChargerPromos(); }catch(e){} }, 1500);
   window.addEventListener('online', ()=>syncNow());
 }
 function saveData(d){
@@ -3144,6 +3145,12 @@ function repasPromos(){
   return ((_rpPromos && _rpPromos.promos) || []).filter(p=>p && p.cle && (!p.fin || p.fin >= today) && (!p.debut || p.debut <= today) && RP_MAGASINS.includes(p.magasin));
 }
 function repasPromosMeta(){ return _rpPromos || null; }
+// Releve pas encore vu par ce telephone (pastille sur le bouton Repas jusqu'a l'ouverture).
+function repasPromosNonVues(){
+  const m = repasPromosMeta(); if(!m || !m.maj) return 0;
+  let vu = null; try{ vu = localStorage.getItem('solde-promos-vu'); }catch(e){}
+  return vu === m.maj ? 0 : repasPromos().length;
+}
 function repasChargerPromos(){
   if(_rpPromosLoading || typeof fetch !== 'function') return;
   _rpPromosLoading = true;
@@ -3152,7 +3159,13 @@ function repasChargerPromos(){
     if(!j || !Array.isArray(j.promos)) return;
     const changed = JSON.stringify(j) !== JSON.stringify(_rpPromos);
     _rpPromos = j; try{ localStorage.setItem('solde-promos', JSON.stringify(j)); }catch(e){}
-    if(changed && state.repasOpen) rerender();
+    // Telephone de Julie : une seule alerte par releve (le mercredi), a l'ouverture de l'appli.
+    const n = repasPromos().length;
+    if(isSimple() && n && j.maj && !state.repasOpen){
+      let dit = null; try{ dit = localStorage.getItem('solde-promos-alerte'); }catch(e){}
+      if(dit !== j.maj){ try{ localStorage.setItem('solde-promos-alerte', j.maj); }catch(e){} showToast(`Nouvelles promos : ${n} pour tes repas, touche Repas`); return; }
+    }
+    if(changed) rerender();
   }).catch(()=>{ _rpPromosLoading = false; });
 }
 function repasPromoPour(cle){
@@ -3480,7 +3493,7 @@ function renderRepasReglages(){
     <div style="font-size:12px; color:var(--paperDim); line-height:1.5; margin:4px 2px 8px;">Le reste de la famille garde des portions normales (150 g de viande ou poisson, 80 g de féculent cru). Les quantités crues de Julie sont déduites de ses poids cuits.</div>`;
 }
 function bindRepas(app){
-  app.querySelectorAll('[data-repas-open]').forEach(el=>el.addEventListener('click', ()=>{ repasChargerPromos(); setState({ repasOpen:true, repasView:'semaine', repasWeek:0, envListFilter:null }); }));
+  app.querySelectorAll('[data-repas-open]').forEach(el=>el.addEventListener('click', ()=>{ repasChargerPromos(); const m = repasPromosMeta(); if(m && m.maj){ try{ localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} } setState({ repasOpen:true, repasView:'semaine', repasWeek:0, envListFilter:null }); }));
   app.querySelectorAll('[data-rp]').forEach(el=>el.addEventListener('click', ()=>repasAction(el.dataset)));
   const se = app.querySelector('#repasSearch');
   if(se) se.addEventListener('input', ()=>{ state.repasQuery = se.value; rerender(); });
@@ -3627,7 +3640,7 @@ function renderHeader(){
           </div>
         </div>
         <div style="display:flex; gap:8px;">
-          ${isSimple() ? `<button data-repas-open="1" class="btn-ghost" style="padding:7px 11px; display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600;" aria-label="Repas de la semaine">${icon('repas',16)} Repas</button>` : ''}
+          ${isSimple() ? (()=>{ const np = repasPromosNonVues(); return `<button data-repas-open="1" class="btn-ghost" style="padding:7px 11px; display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; position:relative;${np ? ' border-color:var(--gold);' : ''}" aria-label="Repas de la semaine${np ? `, ${np} nouvelles promos` : ''}">${icon('repas',16)} Repas${np ? `<span style="position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--gold); color:#1a1a1a; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center;">${np}</span>` : ''}</button>`; })() : ''}
           ${isSimple() ? `<button data-open-backup="settings" class="btn-ghost" style="padding:9px; display:flex; position:relative;" aria-label="Synchronisation">${icon('repeat',16)}</button>` : `<button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>`}
           <button data-open-security="1" class="btn-ghost" style="padding:9px; display:flex;" aria-label="Sécurité">${icon('lock',16)}</button>
         </div>
