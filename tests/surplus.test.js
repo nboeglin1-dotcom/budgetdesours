@@ -33,7 +33,7 @@ test.describe('Surplus du 5', () => {
       assert.equal(r.sp.amount, 1200);                       // 1 700 − 500
       assert.equal(r.next.amount, 1200);
       assert.equal(r.next.sub, 'à virer le 5');
-      assert.match(await page.textContent('[data-home-tile="goals"]'), /1\s200,00\s€\s*à virer le 5/);
+      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus\s*1\s200\s€\s*à virer le 5/);
       await page.$eval('[data-day5-open]', b => b.click());
       assert.equal(await page.inputValue('#day5Amt'), '1200');
       await page.$eval('[data-close-x-panel="day5"]', b => b.click());
@@ -51,11 +51,11 @@ test.describe('Surplus du 5', () => {
       assert.equal(amount, 1230);
     }));
 
-  test('S3 Fin de mois sous le coussin : surplus 0 ; rien à virer, la case montre l’avancée du Pérou', () =>
+  test('S3 Fin de mois sous le coussin : surplus 0, la case Surplus dit de combien on est sous le coussin', () =>
     withApp({ now:'2026-12-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: decData() }, async ({ page, errors }) => {
       await page.evaluate(() => { mutateData(d => { d.transactions.push({ id:'y', type:'expense', amount:1500, category:'logement', accountId:'main', note:'', date:new Date(2026,11,4).toISOString() }); }); });
       assert.equal(await page.evaluate(() => nextSurplusInfo().amount), 0);
-      assert.match(await page.textContent('[data-home-tile="goals"]'), /Pérou\s*1\s000\s€\s*sur 10\s000\s€/);
+      assert.match(await page.textContent('[data-home-tile="surplus"]'), /Surplus\s*0\s€\s*\d[\d\s]*\s€ sous le coussin/);
       assert.deepEqual(errors, []);
     }));
 
@@ -101,5 +101,20 @@ test.describe('Saisies manquantes', () => {
   test('S7 Sans activité suivie (budget d’un enfant) : jamais de saisie Shine demandée', () =>
     withApp({ now:'2027-01-10T10:00:00+01:00', data: baseData({ transactions:[ tx({ type:'income', amount:50, category:'salaire', date:D('2027-01-02') }) ] }) }, async ({ page }) => {
       assert.deepEqual(await page.evaluate(() => dataGaps().ca), []);
+    }));
+
+  test('S8 Case Surplus : un appui ouvre le détail ; choisir « Le laisser sur le commun » passe l’étape du 5, choisir un objectif le reprend dans « Le 5 »', () =>
+    withApp({ now:'2026-12-05T10:00:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: decData() }, async ({ page, errors }) => {
+      await page.evaluate(() => document.querySelector('[data-surplus-open]').click());
+      assert.match(await page.textContent('body'), /Où va le surplus/);
+      await page.evaluate(() => document.querySelector('[data-surplus-dest="commun"]').click());
+      assert.equal(await page.evaluate(() => state.data.caTracker.surplusGoal), 'commun');
+      await page.evaluate(() => setState({ surplusOpen:false, day5Open:true }));
+      assert.match(await page.textContent('.day5-card'), /Surplus laissé sur le commun/);
+      await page.evaluate(() => setState({ day5Open:false, surplusOpen:true }));
+      await page.evaluate(() => document.querySelector('[data-surplus-dest="g1"]').click());
+      await page.evaluate(() => setState({ surplusOpen:false, day5Open:true }));
+      assert.match(await page.textContent('.day5-card'), /Surplus vers Voyage au Pérou/);
+      assert.deepEqual(errors, []);
     }));
 });

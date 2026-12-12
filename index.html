@@ -1937,7 +1937,7 @@ function nextSurplusInfo(now = new Date()){
   const key = caMonthKey(y, m);
   const st = (ct.day5||{})[key] || {};
   const paidOk = k => { const r = (ct.surplusPaid||{})[k]; return r && (!r.txId || state.data.transactions.some(t=>t.id===r.txId)) ? r : null; };
-  if(!paidOk(key) && !st.skip) return { amount: day5Surplus().amount, sub: 'à virer le 5', cushion };
+  if(!paidOk(key) && !st.skip && surplusDest() !== 'commun') return { amount: day5Surplus().amount, sub: 'à virer le 5', cushion };
   const ny = m === 11 ? y + 1 : y, nm = (m + 1) % 12;
   const plan = shineTransferPlan(ny, nm);
   const short = MONTHS[nm].toLowerCase().slice(0, 4).replace(/\.$/, '');
@@ -1945,6 +1945,56 @@ function nextSurplusInfo(now = new Date()){
   if(!plan || !plan.hasCa || shineIsSimulation(ny, nm)) return { amount: null, sub: `connu début ${MONTHS[nm].toLowerCase()}`, cushion };
   const end = displayedEndOfMonth(computeForecast(), ny, nm);
   return { amount: Math.max(0, Math.floor((end - cushion) / 10) * 10), sub: `à virer le 5 ${short}.`, cushion };
+}
+// Surplus « en direct » (case de l'accueil) : le surplus du prochain 5, connu ou estime. Estime : fin du mois des
+// virements (previsions) − coussin, en remplacant le virement Shine habituel par la simulation s'il y en a une.
+function liveSurplus(now = new Date()){
+  const si = nextSurplusInfo(now);
+  if(si.amount !== null){
+    let sub = si.sub, gap = 0;
+    if(!si.done && si.amount < 10){
+      const sp = si.sub === 'à virer le 5' ? day5Surplus() : null;
+      gap = sp ? Math.max(0, sp.cushion - sp.end) : 0;
+      sub = gap >= 1 ? `${fmt0(gap)} sous le coussin` : 'rien à virer le 5';
+    }
+    return { amount: si.amount, exact: true, sub, done: !!si.done, cushion: si.cushion, gap };
+  }
+  const y = now.getFullYear(), m = now.getMonth();
+  const ny = m === 11 ? y + 1 : y, nm = (m + 1) % 12;
+  let end = displayedEndOfMonth(computeForecast(), ny, nm);
+  const rule = shineRecurringRule(), plan = shineTransferPlan(ny, nm);
+  if(rule && plan && plan.hasCa) end -= (Number(rule.amount) || 0) - plan.commun;
+  const est = end - si.cushion;
+  const short = MONTHS[nm].toLowerCase().slice(0, 4).replace(/\.$/, '');
+  return { amount: Math.max(0, Math.floor(est / 10) * 10), exact: false, end, cushion: si.cushion, gap: est < 0 ? -est : 0,
+    sub: est >= 10 ? `estimé · le 5 ${short}.` : `${fmt0(Math.max(0, -est))} sous le coussin`, ny, nm };
+}
+// Destination choisie pour le surplus : un objectif, ou « commun » (le laisser sur le compte). Par defaut : le Pérou.
+function surplusDest(){
+  const ct = state.data.caTracker || {};
+  if(ct.surplusGoal === 'commun') return 'commun';
+  const open = (state.data.goals||[]).filter(g=>!(g.target>0 && g.current>=g.target));
+  return open.find(g=>g.id===ct.surplusGoal) || open.find(g=>/p[ée]rou/i.test(g.name||'')) || open[0] || 'commun';
+}
+function renderSurplusPanel(){
+  if(!state.surplusOpen) return '';
+  const ls = liveSurplus(); const dest = surplusDest();
+  const goals = (state.data.goals||[]).filter(g=>!(g.target>0 && g.current>=g.target));
+  const opt = (id, label, sub) => { const on = (dest === 'commun' ? 'commun' : dest.id) === id; return `<button data-surplus-dest="${id}" class="tx-opt${on ? ' on' : ''}" style="width:100%; margin-bottom:8px; min-height:50px; text-align:left;">
+      <span style="display:flex; flex-direction:column; gap:2px;"><span style="font-weight:600;">${label}</span>${sub ? `<span style="font-size:11.5px; color:var(--paperDim);">${sub}</span>` : ''}</span></button>`; };
+  const when = ls.exact ? ls.sub : `le 5 ${MONTHS[ls.nm].toLowerCase()}`;
+  setPanel('surplus', 'Surplus', '', `
+    <div style="text-align:center; margin:2px 0 14px;">
+      <div class="mono" style="font-size:30px; font-weight:700; color:${ls.amount >= 10 ? 'var(--sage)' : 'var(--paper)'};">${ls.exact ? '' : '≈ '}${fmt0(ls.amount)}</div>
+      <div style="font-size:12.5px; color:var(--paperDim); margin-top:4px; line-height:1.5;">${ls.exact ? `Ce qui dépasse le coussin de ${fmt0(ls.cushion)} · ${escapeHtml(ls.sub)}`
+        : ls.amount >= 10 ? `Fin de ${MONTHS[ls.nm].toLowerCase()} estimée ${fmt0(ls.end)} − coussin ${fmt0(ls.cushion)}. Il bouge avec chaque dépense, et devient sûr quand Skoot a versé.`
+        : `Fin de ${MONTHS[ls.nm].toLowerCase()} estimée ${fmt0(ls.end)} : ${fmt0(ls.gap)} sous le coussin de ${fmt0(ls.cushion)}. Rien à verser pour l'instant.`}</div>
+    </div>
+    <div class="field-label" style="margin-bottom:8px;">Où va le surplus ${escapeHtml(when)} ?</div>
+    ${goals.map(g=>opt(g.id, escapeHtml(g.name), `${fmt0(Number(g.current)||0)} sur ${fmt0(Number(g.target)||0)}`)).join('')}
+    ${opt('commun', 'Le laisser sur le commun', 'Rien n’est versé ce mois-là')}
+    <div style="font-size:11.5px; color:var(--paperDim); margin-top:4px; line-height:1.5;">Le versement se fait le 5, dans « Le 5 » : ton choix y est repris.</div>`);
+  return '';
 }
 // Saisies manquantes qui faussent les chiffres (fin de mois, virements du 5) : a partir du 4 (ou des que
 // Skoot a paye), le CA du mois precedent et le solde Shine du mois ; et un releve non importe depuis 40 jours.
@@ -1979,7 +2029,8 @@ function renderDay5(now = new Date()){
   const st = (ct.day5||{})[key] || {};
   const paidRaw = (ct.surplusPaid||{})[key];
   const paid = paidRaw && (!paidRaw.txId || state.data.transactions.some(t=>t.id===paidRaw.txId)) ? paidRaw : null;
-  const s3 = !!paid || !!st.skip;
+  const leaveOnCommun = surplusDest() === 'commun';
+  const s3 = !!paid || !!st.skip || leaveOnCommun;
   // Sauvegarde automatique : le fichier du mois fait partie du rendez-vous du 5 (une seule session par mois).
   const withFile = autoSafe();
   const le = state.data.lastExportDate ? new Date(state.data.lastExportDate) : null;
@@ -1987,8 +2038,9 @@ function renderDay5(now = new Date()){
   if(st.update && st.transfers && s3 && (!withFile || fileDone)){ state.day5Open = false; return ''; }
   const plan = shineTransferPlan(y, m);
   const prevM = (m + 11) % 12;
-  const goals = (state.data.goals||[]).filter(g=>!(g.target>0 && g.current>=g.target));
-  const goal = [...goals].sort((a,b)=>((goalForecast(a)?.gap ?? 1e9) - (goalForecast(b)?.gap ?? 1e9)))[0];
+  // Destination du surplus : celle choisie depuis la case Surplus de l'accueil (par defaut le Pérou).
+  const dest = surplusDest();
+  const goal = dest === 'commun' ? null : dest;
   const sp = day5Surplus();
   const check = (step, on) => `<button data-day5-check="${step}" aria-label="${on ? 'Décocher' : 'Cocher'}" style="width:24px; height:24px; border-radius:50%; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'var(--sage)' : 'none'}; color:var(--bg);">${on ? icon('check',13) : ''}</button>`;
   const row = (n, on, title, body) => `<div style="display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--line);${on ? ' opacity:.55;' : ''}">
@@ -2006,7 +2058,7 @@ function renderDay5(now = new Date()){
         ${plan.bitstack > 0 ? t('Vers Bitstack', plan.bitstack, 'var(--gold)') : ''}
         ${t('Vers le LCL commun', plan.commun, 'var(--sage)')}
       </div>` : `<div style="font-size:12px; color:var(--coral); margin-top:3px;">Saisis d'abord le solde Shine (étape 1).</div>`)}
-    ${row(paid ? check('surplus', true) : st.skip ? check('skip', true) : `<span style="width:24px; height:24px; border-radius:50%; flex-shrink:0; display:inline-flex; border:1.5px solid var(--line);"></span>`, s3, `Surplus vers ${goal ? escapeHtml(goal.name) : 'un objectif'}`, goal ? `
+    ${row(paid ? check('surplus', true) : (st.skip || leaveOnCommun) ? check('skip', true) : `<span style="width:24px; height:24px; border-radius:50%; flex-shrink:0; display:inline-flex; border:1.5px solid var(--line);"></span>`, s3, leaveOnCommun ? 'Surplus laissé sur le commun' : `Surplus vers ${goal ? escapeHtml(goal.name) : 'un objectif'}`, goal ? `
       <div style="font-size:12px; color:var(--paperDim); margin-top:3px; line-height:1.45;">Fin de mois estimée ${fmt0(sp.end)}, coussin ${fmt0(sp.cushion)}. Une fois le virement Shine arrivé, vire ce montant vers le Codevi puis :</div>
       <div style="display:flex; gap:8px; margin-top:8px;">
         <input id="day5Amt" class="field-input mono" type="text" inputmode="decimal" value="${sp.amount}" aria-label="Montant à verser en €" style="width:84px; flex-shrink:0; padding:8px 10px; font-size:13px; text-align:right;">
@@ -2864,6 +2916,7 @@ function closePanel(key){
   else if(key==='day5') setState({ day5Open:false });
   else if(key==='review') setState({ reviewOpen:false });
   else if(key==='challenge') setState({ challengeOpen:false });
+  else if(key==='surplus') setState({ surplusOpen:false });
   else if(key==='txmore') setState({ txMoreOpen:false });
   else if(key==='trend') setState({ txTrendOpen:false });
   else if(key==='obj'){ ['caPanel','shinePlan','goalsDetail'].forEach(k=>setUiPref(k, false)); rerender(); }
@@ -2882,7 +2935,7 @@ function renderApp(){
       ${state.tab==='goals' ? renderGoals() : ''}`}
     </div>
     ${renderTabbar()}
-    ${renderChallengePanel()}${_panelSheet}
+    ${renderChallengePanel()}${renderSurplusPanel()}${_panelSheet}
     ${state.modal==='addTx' ? renderAddTxModal() : ''}
     ${state.modal==='addGoal' ? renderAddGoalModal() : ''}
     ${state.manageCatOpen ? renderManageCategoriesModal() : ''}
@@ -4093,15 +4146,11 @@ function renderDashboard(){
               return `
             ${tile('upcoming','Prélèvement','var(--coral)', next ? `−${fmt2(next.amount)}` : '—', 'var(--paper)', next ? `${escapeHtml(next.note || catInfo(next.category).label)} · ${new Date(next.date).toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : 'rien de prévu')}
             ${(()=>{
-              // Rien a virer pour l'instant (la plupart du mois) : la case montre ou en est le Pérou, sans effort mensuel
-              // calcule (le vrai plan du voyage sera fixe au bilan du 30/12/2026). Autour du 5 : le montant a virer.
-              if(perouAmt < 10 && perou && Number(perou.target) > 0){
-                const cur = Number(perou.current) || 0, tg = Number(perou.target);
-                const dl = perou.deadline ? new Date(perou.deadline) : null;
-                const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
-                return tile('goals', 'Pérou', 'var(--teal)', fmt0(cur), 'var(--paper)', cur >= tg ? 'objectif atteint' : `sur ${fmt0(tg)}${when ? ` · ${when}` : ''}`);
-              }
-              return tile('goals', perou ? 'Pour le Pérou' : 'Surplus', 'var(--teal)', perouAmt >= 10 ? fmt2(perouAmt) : '—', perouAmt >= 10 ? 'var(--sage)' : 'var(--paper)', si.amount === null || si.done || perouAmt >= 10 ? si.sub : `sous ${fmt0(cushion)} de coussin`); })()}`; })() : `
+              // Surplus en direct : connu ou estimé ; un appui ouvre le détail et le choix de sa destination.
+              const ls = liveSurplus(); const dest = surplusDest();
+              const val = ls.amount >= 10 ? `${ls.exact ? '' : '≈ '}${fmt0(ls.amount)}` : '0 €';
+              const sub = ls.done ? ls.sub : ls.amount >= 10 ? `${ls.sub}${dest !== 'commun' && dest.name ? ` · ${escapeHtml(dest.name.replace(/^voyage (au |en )?/i, ''))}` : ''}` : ls.sub;
+              return `<button data-surplus-open="1" style="all:unset; display:block; min-width:0; cursor:pointer;">${tile('surplus', 'Surplus', 'var(--teal)', val, ls.amount >= 10 ? 'var(--sage)' : 'var(--paper)', sub)}</button>`; })()}`; })() : `
             ${tile('upcoming',`D’ici le ${new Date(state.viewY, state.viewM + 1, 0).getDate()}`,'var(--gold)', mf.upCount ? `${mf.upNet>=0?'+':'−'}${fmt2(Math.abs(mf.upNet))}` : '—', 'var(--paper)', `enveloppes comprises`)}
             ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}`}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
@@ -6458,6 +6507,8 @@ function bindEvents(){
     mutateData(d=>{ const cur = d.caTracker.day5[key] || {}; d.caTracker.day5 = { ...d.caTracker.day5, [key]: { ...cur, [step]: !cur[step] } }; });
   }));
   app.querySelectorAll('[data-challenge-open]').forEach(el=>el.addEventListener('click', ()=>setState({ challengeOpen:true })));
+  app.querySelectorAll('[data-surplus-open]').forEach(el=>el.addEventListener('click', ()=>setState({ surplusOpen:true })));
+  app.querySelectorAll('[data-surplus-dest]').forEach(el=>el.addEventListener('click', ()=>{ const v = el.dataset.surplusDest; mutateData(d=>{ d.caTracker.surplusGoal = v; }); }));
   app.querySelectorAll('[data-challenge-toggle]').forEach(el=>el.addEventListener('click', ()=>{
     const o = JSON.parse(el.dataset.challengeToggle); Object.keys(o).forEach(k=>{ if(o[k] === undefined || o[k] === null) delete o[k]; });
     const y = state.viewY, m = state.viewM, key = monthKeyOf(y, m);
