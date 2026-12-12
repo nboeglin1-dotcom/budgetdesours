@@ -3351,7 +3351,15 @@ function renderRepasFrigo(){
     <div style="display:flex; justify-content:space-between; align-items:center; margin:0 4px 8px;"><span style="font-size:12px; color:var(--paperDim);">${ranger ? 'Touche un aliment, puis choisis sa section.' : ''}</span><button data-rp="ranger" style="background:none; border:none; color:var(--accent); font-size:12.5px; font-weight:600; padding:6px 0;">${ranger ? 'Terminé' : '⇄ Ranger les aliments'}</button></div>
     ${sections}
     ${fr.length ? `<div style="display:flex; justify-content:flex-end; margin:0 2px 6px;"><button data-rp="frigo-vider" style="background:none; border:none; color:var(--accent); font-size:12.5px; padding:6px 0;">Tout décocher</button></div>` : ''}
-    ${plats.length ? `<div style="${RP_LABEL}">Idées avec ce que tu as</div>
+    ${plats.length ? `<div style="text-align:center; margin:22px 0 14px;">
+      <div style="display:flex; align-items:center; gap:10px; justify-content:center;">
+        <span style="flex:1; height:1px; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold) 60%, transparent));"></span>
+        <span style="display:inline-flex;">${bearMascot('happy', 40)}</span>
+        <span style="flex:1; height:1px; background:linear-gradient(90deg, color-mix(in srgb, var(--gold) 60%, transparent), transparent);"></span>
+      </div>
+      <div class="ledger" style="font-size:21px; font-weight:700; margin-top:6px; color:var(--paper);">Idées avec ce que tu as</div>
+      <div style="font-size:12.5px; color:var(--gold); margin-top:3px;">${Math.min(8, plats.length)} plat${plats.length > 1 ? 's' : ''} possible${plats.length > 1 ? 's' : ''} · Thermomix d’abord</div>
+    </div>
     ${plats.slice(0, 8).map(({ r, ai, manque })=>`<div class="card" style="${RP_CARD}">
       <button data-rp="recette" data-id="${r.id}" data-from="frigo" style="background:none; border:none; padding:0; text-align:left; color:var(--paper); font-size:14px; font-weight:600;">${escapeHtml(r.nom)} <span style="color:var(--accent); font-size:12px; font-weight:500;">Recette ›</span></button>
       <div style="font-size:12px; color:var(--sage); margin-top:3px;">Tu as : ${escapeHtml(ai.map(repasFrigoNom).join(', '))}</div>
