@@ -4336,8 +4336,10 @@ function renderRepasChoisir(){
 }
 // Encadre « Bientot fini au cellier » en haut des Courses : ajout a la liste en un geste.
 function renderRepasBientotFini(off){
-  const r = repasData(), fin = repasBientotFini(); if(!fin.length) return '';
-  const wk = repasWeekKey(off), extras = ((r.extras || {})[wk] || []).map(x=>rpCleNorm(x.cle)), q = r.qte || {};
+  const r = repasData(), wk = repasWeekKey(off), extras = ((r.extras || {})[wk] || []).map(x=>rpCleNorm(x.cle)), q = r.qte || {};
+  // Un aliment ajoute a la liste ou deja dans la liste de la semaine quitte l'encadre.
+  const dansListe = new Set(repasListe(off).map(l=>rpCleNorm(l.cle)));
+  const fin = repasBientotFini().filter(k=>!extras.includes(rpCleNorm(k)) && !dansListe.has(rpCleNorm(k))); if(!fin.length) return '';
   return `<div class="card" style="${RP_CARD} border-color:color-mix(in srgb, var(--gold) 55%, var(--line)); background:color-mix(in srgb, var(--gold) 9%, var(--surfaceHi));">
     <div style="display:flex; align-items:center; gap:10px; margin-bottom:4px;"><span style="display:inline-flex; flex-shrink:0;">${bearMascot('neutral', 28)}</span><span style="${RP_TITRE}">Bientôt fini au cellier</span></div>
     ${fin.map((k, i)=>{ const e = q[rpCleNorm(k)] || {}, deja = extras.includes(rpCleNorm(k));
