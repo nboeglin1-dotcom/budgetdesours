@@ -3455,7 +3455,6 @@ function renderRepasFrigo(){
   const plats = repasFrigoPlats(), libres = repasCreneauxLibres(4);
   return `<div style="${RP_AIDE} margin:0 4px 10px;">Coche ce que tu as : je crée les repas de la semaine à partir de ton cellier (Thermomix d’abord) et la liste de courses ne garde que ce qu’il faut racheter.</div>
     <button data-rp="cellier-plan" class="btn-primary" style="width:100%; justify-content:center; margin:0 0 10px; min-height:48px;"${fr.length ? '' : ' disabled'}>${icon('spark',14)} Créer les repas avec mon cellier</button>
-    <div style="display:flex; gap:8px; margin:0 0 10px;"><input id="frigoTxt" class="field-input" placeholder="Ajouter un ingrédient" autocomplete="off" style="margin:0;"><button data-rp="frigo-add" class="btn-ghost" style="padding:0 12px; flex-shrink:0;">Ajouter</button></div>
     ${state.repasFrigoMsg ? `<div style="font-size:12px; color:var(--gold); margin:-4px 2px 8px;">${escapeHtml(state.repasFrigoMsg)}</div>` : ''}
     ${(state.repasARanger || []).length ? (()=>{ const w = state.repasARanger[0], cur = place[w] || ((perso.find(x=>x.k === w) || {}).s) || 'placard';
       return `<div class="card" style="${RP_CARD} border-color:color-mix(in srgb, var(--accent) 50%, var(--line));">
