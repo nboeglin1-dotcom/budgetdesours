@@ -3395,7 +3395,7 @@ function renderRepasQteCarte(){
       <button data-rp="qte" data-k="${escapeHtml(k)}" data-d="1" style="${b}">+</button>
     </div>
     <div style="display:flex; align-items:center; gap:8px; margin-top:8px; flex-wrap:wrap;">
-      ${peutChanger ? `<button data-rp="qte-unite" data-k="${escapeHtml(k)}" style="padding:6px 10px; border-radius:10px; border:1px solid var(--line); background:none; color:var(--paperDim); font-size:12px;">${e.u === 'g' ? 'en grammes' : 'à la pièce'} ⇄</button>` : `<span style="font-size:12px; color:var(--paperDim);">${e.u === 'g' ? 'en grammes' : 'à la pièce'}</span>`}
+      <span style="display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden;"><button data-rp="qte-unite" data-k="${escapeHtml(k)}" data-u="g" style="padding:6px 12px; border:none; background:${e.u === 'g' ? 'var(--accent)' : 'none'}; color:${e.u === 'g' ? '#fff' : 'var(--paperDim)'}; font-size:12.5px; font-weight:600;">Grammes</button><button data-rp="qte-unite" data-k="${escapeHtml(k)}" data-u="pièce" style="padding:6px 12px; border:none; background:${e.u === 'pièce' ? 'var(--accent)' : 'none'}; color:${e.u === 'pièce' ? '#fff' : 'var(--paperDim)'}; font-size:12.5px; font-weight:600;">Pièces</button></span>
       ${bas && !dansListe ? `<button data-rp="extra-add" data-k="${escapeHtml(k)}" style="padding:6px 10px; border-radius:10px; border:1px solid color-mix(in srgb, var(--gold) 50%, var(--line)); background:color-mix(in srgb, var(--gold) 14%, transparent); color:var(--paper); font-size:12px;">+ courses</button>` : ''}
       <span style="flex:1;"></span>
       <button data-rp="stock-retirer" data-k="${escapeHtml(k)}" style="background:none; border:none; color:var(--coral); font-size:12.5px; padding:6px 0;">Plus rien</button>
@@ -4485,7 +4485,7 @@ function renderRepasAjout(){
 function renderRepasReglages(){
   const g = repasData().reglages;
   const num = (id, v, lab, sub) => `<div style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--lineSoft);"><span style="flex:1; min-width:0;"><span style="display:block; font-size:14px; font-weight:500;">${lab}</span>${sub ? `<span style="display:block; font-size:12px; color:var(--paperDim);">${sub}</span>` : ''}</span><input data-rp-num="${id}" type="number" inputmode="numeric" min="0" step="1" value="${v}" class="field-input" style="width:84px; margin:0; text-align:right; padding:8px 10px;"></div>`;
-  return `${renderPushCard()}${renderRepasExclus()}<div class="card" style="${RP_CARD}">
+  return `${renderRepasExclus()}<div class="card" style="${RP_CARD}">
       <div style="${RP_TITRE} margin-bottom:2px;">Assiette de Julie, midi et soir</div>
       <div style="font-size:12px; color:var(--paperDim); margin-bottom:4px;">Poids cuits, en grammes.</div>
       ${num('prot', g.prot, 'Viande, volaille, œufs', 'œufs : comptés en nombre')}
@@ -4668,8 +4668,11 @@ function repasAction(ds){
       if(e.q <= 0){ delete q[n]; r.frigo = (r.frigo || []).filter(x=>rpCleNorm(x) !== n); state.repasQteEdit = null; } });
   }
   if(a === 'qte-unite'){
-    const k = ds.k, n = rpCleNorm(k), pw = repasUniteStock(k).pw;
+    const k = ds.k, n = rpCleNorm(k);
     return repasMut(r=>{ const q = Object.assign({}, r.qte || {}), e = Object.assign({ q: repasQteDefaut(k), u: repasUniteStock(k).u }, q[n] || {});
+      if(ds.u && ds.u === e.u) return;
+      // Poids d'une piece : connu pour l'aliment, sinon 100 g par defaut (garde pour que les conversions restent coherentes).
+      const pw = e.pw || repasUniteStock(k).pw || (RP_PROT[k] ? 150 : 100); e.pw = pw;
       if(e.u === 'pièce'){ e.q = Math.round(e.q * pw / 50) * 50; e.u = 'g'; } else { e.q = Math.max(1, Math.round(e.q / pw)); e.u = 'pièce'; }
       q[n] = e; r.qte = q; });
   }
@@ -5015,7 +5018,6 @@ function renderBackupModal(){
           <div class="modal-head" style="margin-bottom:4px;"><div class="modal-title ledger">Réglages</div><button data-close-x-backup="1" aria-label="Fermer">${icon('x',18)}</button></div>
         </div>
         <div style="margin-top:-12px;">${renderSyncSection()}</div>
-        ${syncOn() ? `<div style="margin-top:14px;">${renderPushCard()}</div>` : ''}
         ${backupSectionHeader('bulb', 'Apparence')}
         <div class="field-label" style="margin-bottom:10px;">Thème</div>
         <div style="display:flex; gap:10px; margin-bottom:8px;">${themes}</div>
