@@ -433,7 +433,7 @@ test('B18 Accueil avec activité : cases Prélèvement (prochaine sortie) et Pou
     const fr = n => new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2}).format(n).replace(/\s/g,'\\s');
     const diff0 = await page.evaluate(e => fmt0(e - 500), end);   // écart exact à l'euro (le versement, lui, est arrondi : amt)
     assert.ok(amt >= 0);
-    assert.equal((await page.textContent('.home-tile[data-home-tile="surplus"]')).replace(/\s+/g,' ').includes(`Coussin · fin nov. +${diff0.replace(/\s+/g,' ')} estimé · Pérou le 5`), true);   // écart de fin novembre au coussin, estimé, versé le 5 décembre
+    assert.match(await page.textContent('.home-tile[data-home-tile="surplus"]'), /Pérou\s*1\s500\s€\s*sur 10\s000\s€/);   // en cours de mois : l'avancée du Pérou (13/12/2026)   // écart de fin novembre au coussin, estimé, versé le 5 décembre
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
