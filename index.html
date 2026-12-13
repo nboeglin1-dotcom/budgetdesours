@@ -4003,10 +4003,16 @@ function repasFenetreNav(){
 function repasWeekNav(off){
   const ds = repasWeekDates(off);
   const f = d => d.toLocaleDateString('fr-FR', { day:'numeric', month:'short' });
-  return `<div style="display:flex; align-items:center; justify-content:space-between; margin:0 0 8px;">
-    <button data-rp="week" data-d="-1" class="btn-ghost" style="padding:6px 8px; display:flex;" aria-label="Semaine précédente">${icon('chevronL',14)}</button>
-    <span style="font-size:13.5px; font-weight:600;">${off === 0 ? 'Cette semaine' : off === 1 ? 'Semaine prochaine' : 'Semaine'} · ${f(ds[0])} – ${f(ds[6])}</span>
-    <button data-rp="week" data-d="1" class="btn-ghost" style="padding:6px 8px; display:flex;" aria-label="Semaine suivante">${icon('chevronR',14)}</button>
+  const titre = off === 0 ? 'Cette semaine' : off === 1 ? 'Semaine prochaine' : off === -1 ? 'Semaine dernière' : 'Semaine';
+  const fl = (d, lab, ic) => `<button data-rp="week" data-d="${d}" aria-label="${lab}" style="flex-shrink:0; width:44px; height:44px; border-radius:14px; border:1px solid var(--line); background:var(--surfaceHi); color:var(--paper); display:flex; align-items:center; justify-content:center;">${icon(ic,20)}</button>`;
+  return `<div style="display:flex; align-items:center; gap:8px; margin:0 0 8px;">
+    ${fl(-1, 'Semaine précédente', 'chevronL')}
+    <div style="flex:1; min-width:0; text-align:center; line-height:1.2;">
+      <div style="font-size:16px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${titre}</div>
+      <div style="font-size:12.5px; color:var(--paperDim);">${f(ds[0])} – ${f(ds[6])}</div>
+    </div>
+    ${off !== 0 ? `<button data-rp="week-auj" style="flex-shrink:0; height:44px; padding:0 10px; border-radius:14px; border:1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); background:color-mix(in srgb, var(--accent) 16%, transparent); color:var(--paper); font-size:12.5px; font-weight:600;">Aujourd’hui</button>` : ''}
+    ${fl(1, 'Semaine suivante', 'chevronR')}
   </div>`;
 }
 // Prochain repas a montrer en grand (ce midi avant 14 h, ce soir avant 21 h, sinon demain midi).
@@ -4697,6 +4703,7 @@ function repasAction(ds){
   if(a === 'rec-pers'){ state.repasRecPers = Math.max(1, Math.min(20, (state.repasRecPers || repasData().reglages.soir) + Number(ds.d))); return rerender(); }
   if(a === 'parmag') return setState({ repasParMagasin: !!ds.v });
   if(a === 'app') return setState({ repasApp: ds.k || '' });
+  if(a === 'week-auj') return repasGo({ repasWeek: 0, repasView: 'semaine' });
   if(a === 'week'){ const w = (state.repasWeek || 0) + Number(ds.d); state.repasWeek = w; if(w >= 0 && !((state.data.repas || {}).auto || {})[repasWeekKey(w)]) return repasAutoRemplir(w); return rerender(); }
   if(a === 'recette') return repasGo({ repasView:'recette', repasRec:{ id: ds.id, ymd: ds.ymd || null, slot: ds.slot || null, from: ds.from || (state.repasView === 'frigo' ? 'frigo' : state.repasView === 'recettes' ? 'recettes' : 'semaine') } });
   if(a === 'autre'){
