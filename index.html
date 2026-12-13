@@ -3453,7 +3453,7 @@ function renderRepasFrigo(){
   }).join('');
   window._rpCellierVisibles = RP_CELLIER.flatMap(([id, , keys])=>keys.concat(perso.filter(x=>x.s === id).map(x=>x.k))).filter(k=>!masque.includes(k)).filter(k=>!RP_SAISON[k] || repasLegSaison(k, mois)).filter(k=>!RP_FRUITS[k] || RP_FRUITS[k].mois.includes(mois));
   const plats = repasFrigoPlats(), libres = repasCreneauxLibres(4);
-  return `<div style="${RP_AIDE} margin:0 4px 10px;">Coche ce que tu as : je crée les repas de la semaine à partir de ton cellier (Thermomix d’abord) et la liste de courses ne garde que ce qu’il faut racheter.</div>
+  return `<div style="${RP_AIDE} margin:0 4px 10px;">Coche ce que tu as, avec les quantités : les menus et les courses en tiennent compte.</div>
     <button data-rp="cellier-plan" class="btn-primary" style="width:100%; justify-content:center; margin:0 0 10px; min-height:48px;"${fr.length ? '' : ' disabled'}>${icon('spark',14)} Créer les repas avec mon cellier</button>
     ${state.repasFrigoMsg ? `<div style="font-size:12px; color:var(--gold); margin:-4px 2px 8px;">${escapeHtml(state.repasFrigoMsg)}</div>` : ''}
     ${(state.repasARanger || []).length ? (()=>{ const w = state.repasARanger[0], cur = place[w] || ((perso.find(x=>x.k === w) || {}).s) || 'placard';
@@ -4019,7 +4019,7 @@ function renderRepasPanel(){
 // Courses : la periode couverte, d'aujourd'hui a dans 6 jours (pas de fleches : c'est toujours a partir d'aujourd'hui).
 function repasFenetreNav(){
   const ds = repasWeekDates('g'), f = d => d.toLocaleDateString('fr-FR', { weekday:'short', day:'numeric', month:'short' });
-  return `<div style="display:flex; align-items:center; justify-content:center; min-height:38px; margin:0 0 10px;"><span style="font-size:13.5px; font-weight:600;">D’aujourd’hui au ${f(ds[6])}</span></div>`;
+  return `<div style="display:flex; align-items:center; justify-content:center; min-height:44px; margin:0 0 8px; text-align:center; line-height:1.2;"><div><div style="font-size:16px; font-weight:700;">Les 7 prochains jours</div><div style="font-size:12.5px; color:var(--paperDim);">${f(ds[0])} – ${f(ds[6])}</div></div></div>`;
 }
 function repasWeekNav(off){
   const ds = repasWeekDates(off);
@@ -4190,7 +4190,7 @@ function renderRepasBudget(off){
       <div style="display:flex; justify-content:space-between; align-items:baseline;"><span style="font-size:12px; color:var(--paperDim);">Dans le chariot</span><span style="font-size:12px; color:var(--paperDim);">Il restera dans ${escapeHtml(env.label)}</span></div>
       <div style="display:flex; justify-content:space-between; align-items:baseline;"><span class="mono" style="font-size:20px; font-weight:700; color:var(--gold);">≈ ${Math.round(panier)} €</span><span class="mono" style="font-size:20px; font-weight:700; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</span></div>
       <div style="height:8px; border-radius:4px; background:var(--lineSoft); margin:7px 0 5px; overflow:hidden; display:flex;"><div style="width:${pP}%; background:var(--gold);"></div><div style="width:${pR}%; background:color-mix(in srgb, ${col} 45%, transparent);"></div></div>
-      <div style="font-size:11.5px; color:var(--paperDim); line-height:1.5;">Encore ≈ ${Math.round(reste)} € à prendre. Toute la liste ≈ ${Math.round(cout)} € : il resterait <b style="color:${env.left - cout < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(env.left - cout)} €</b> sur les ${Math.round(env.left)} € de ${escapeHtml(env.label)}.<br>Estimation à prix moyens, sans ce qui est déjà au cellier.</div>
+      <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--paperDim);"><span>${reste >= 0.5 ? `encore ≈ ${Math.round(reste)} € à prendre` : 'tout est dans le chariot'}</span><span>liste ≈ ${Math.round(cout)} € · prix moyens</span></div>
     </div>`;
   }
   const apres = env.left - cout, ok = cout <= env.cible, tropJuste = apres < 0;
