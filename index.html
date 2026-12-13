@@ -3839,7 +3839,7 @@ function repasListe(offset){
   // Articles ajoutes a la main (ex. « bientot fini » au cellier) pour cette semaine.
   repasExtras(offset).forEach(x=>{
     const key = rpCleNorm(x.cle) + '|' + x.unite, cur = tot.get(key);
-    if(cur) cur.qte += x.qte; else tot.set(key, Object.assign({}, x, { key }));
+    if(cur){ cur.qte += x.qte; cur.ajout = (cur.ajout || 0) + x.qte; } else tot.set(key, Object.assign({}, x, { key, ajout: x.qte, seulAjout: true }));
   });
   return [...tot.values()];
 }
@@ -4142,7 +4142,7 @@ function repasSourcesCout(off){
       const c = repasCoutLignes(repasAAcheter(repasLignesRepas(ymd, slot).filter(pas), st));
       if(c >= 0.5) out.push({ lab: (ymd === today ? 'auj.' : RP_DAYS[(d.getDay() + 6) % 7].slice(0, 3) + '.') + ' ' + slot, c }); }); });
   const ex = repasExtras(off).filter(pas), ce = repasCoutLignes(repasAAcheter(ex, st));
-  if(ce >= 0.5) out.push({ lab: 'ajoutés à la main', c: ce });
+  if(ce >= 0.5) out.push({ lab: 'ajouts « bientôt fini »', c: ce });
   return out;
 }
 function renderRepasBudget(off){
@@ -4421,11 +4421,12 @@ function renderRepasListe(off){
     </div>
     ${byRay.map(([ray, ls])=>`<div class="card" style="${RP_CARD}">
       <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;"><span style="${RP_TITRE}">${ray}</span><span style="font-size:12px; color:var(--paperDim);">${ls.length}</span></div>
-      ${ls.map(l=>{ const auFrigo = l.aj.aLaMaison; const on = !!coches[l.key] || auFrigo; return `<button data-rp="check" data-k="${escapeHtml(l.key)}" style="display:flex; align-items:center; gap:10px; width:100%; min-height:40px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:4px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left;">
+      ${ls.map(l=>{ const auFrigo = l.aj.aLaMaison; const on = !!coches[l.key] || auFrigo; return `<div style="display:flex; align-items:center; gap:6px; border-top:1px solid var(--lineSoft);"><button data-rp="check" data-k="${escapeHtml(l.key)}" style="display:flex; align-items:center; gap:10px; flex:1; min-width:0; min-height:40px; background:none; border:none; padding:4px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left;">
         <span style="width:20px; height:20px; border-radius:6px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'var(--sage)' : 'none'}; color:#fff;">${on ? icon('check',12) : ''}</span>
-        <span style="flex:1; min-width:0; font-size:14px;"><span style="${on ? 'text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}</span>${l.unite === 'txt' ? ` <span style="font-size:11.5px; color:var(--paperDim);">· ${escapeHtml(l.src)}</span>` : ''}${l.promo && !on ? `<span style="display:block; font-size:11.5px; color:var(--gold); text-decoration:none;">${escapeHtml(repasPromoTxt(l.promo))}</span>` : ''}${auFrigo ? `<span style="display:block; font-size:11.5px; color:var(--sage);">déjà à la maison</span>` : l.aj.partiel ? `<span style="display:block; font-size:11.5px; color:var(--sage);">tu en as ${repasQte(Object.assign({}, l, { qte: l.aj.dispo }))} au cellier</span>` : ''}</span>
+        <span style="flex:1; min-width:0; font-size:14px;"><span style="${on ? 'text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}</span>${l.unite === 'txt' ? ` <span style="font-size:11.5px; color:var(--paperDim);">· ${escapeHtml(l.src)}</span>` : ''}${l.promo && !on ? `<span style="display:block; font-size:11.5px; color:var(--gold); text-decoration:none;">${escapeHtml(repasPromoTxt(l.promo))}</span>` : ''}${auFrigo ? `<span style="display:block; font-size:11.5px; color:var(--sage);">déjà à la maison</span>` : l.aj.partiel ? `<span style="display:block; font-size:11.5px; color:var(--sage);">tu en as ${repasQte(Object.assign({}, l, { qte: l.aj.dispo }))} au cellier</span>` : ''}
+        ${l.ajout && !auFrigo ? `<span style="display:block; font-size:11.5px; color:var(--accent);">${l.seulAjout ? 'ajouté à la main' : 'dont ' + repasQte(Object.assign({}, l, { qte: l.ajout })) + ' ajouté à la main'}</span>` : ''}</span>
         <span class="mono" style="font-size:13px; color:var(--paperDim); flex-shrink:0;">${repasQte(l.aj.partiel ? Object.assign({}, l, { qte: l.aj.manque }) : l)}</span>
-      </button>`; }).join('')}
+      </button>${l.ajout ? `<button data-rp="extra-del" data-k="${escapeHtml(l.key)}" aria-label="Retirer l’ajout" style="flex-shrink:0; width:32px; height:32px; border-radius:50%; border:1px solid var(--line); background:none; color:var(--paperDim); font-size:15px; line-height:1;">×</button>` : ''}</div>`; }).join('')}
     </div>`).join('')}
     ${meta && meta.maj ? `<div style="font-size:11.5px; color:var(--paperDim); margin:0 2px 6px;">Promos relevées le ${escapeHtml(String(meta.maj).slice(8,10) + '/' + String(meta.maj).slice(5,7))} dans les catalogues ${RP_MAGASINS.join(', ')}. Vérifie en magasin : les prix peuvent varier.</div>` : ''}
     <div style="font-size:12px; color:var(--paperDim); line-height:1.5; margin:4px 2px 12px;">Coche ce que tu as déjà au placard ou dans le chariot. Viande, poisson et féculents en poids cru ; légumes larges pour Julie.</div>
@@ -4606,6 +4607,11 @@ function repasAction(ds){
     });
     envPadState = { category: ds.env, amount:'', note:'Courses', day:'today' };
     state.txDuplicateWarning = false; state.envPadOpen = true; return rerender();
+  }
+  if(a === 'extra-del'){
+    // Retirer un article ajoute a la main (toutes les semaines ou il a ete ajoute).
+    showToast('Retiré de la liste');
+    return repasMut(r=>{ const ex = Object.assign({}, r.extras || {}); Object.keys(ex).forEach(k=>{ ex[k] = (ex[k] || []).filter(x=>rpCleNorm(x.cle) + '|' + x.unite !== ds.k); }); r.extras = ex; });
   }
   if(a === 'extra-add'){
     const k = ds.k, us = repasUniteStock(k), wk = repasWeekKey(ds.off === 'g' ? 'g' : ds.off != null ? Number(ds.off) : 0);
