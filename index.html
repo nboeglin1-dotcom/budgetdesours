@@ -4072,12 +4072,12 @@ function repasProchain(){
 // Repas passes pas encore confirmes (hier et aujourd'hui) : Julie dit « Fait » ou « Pas fait ».
 function repasAConfirmer(){
   const r = repasData(), now = new Date(), today = localYMD(now), h = now.getHours(), deja = r.mange || {}, out = [];
-  for(let k = -1; k <= 0; k++){
+  // Les repas des 7 derniers jours sans reponse : ils attendent que Julie dise Fait ou Pas fait (rien n'est retire tout seul).
+  for(let k = -7; k <= -1; k++){
     const d = new Date(now); d.setDate(now.getDate() + k); const y = localYMD(d);
     ['midi','soir'].forEach(sl=>{
-      const passe = y < today || (sl === 'midi' ? h >= 15 : h >= 22);
       const x = repasSlot(y, sl);
-      if(passe && x.plat && !deja[y + sl] && repasRecette(x.plat)) out.push({ ymd: y, slot: sl, rec: repasRecette(x.plat), hier: y < today });
+      if(x.plat && !deja[y + sl] && repasRecette(x.plat)) out.push({ ymd: y, slot: sl, rec: repasRecette(x.plat), hier: k === -1, d });
     });
   }
   return out;
@@ -4089,7 +4089,12 @@ function repasConsommer(seul){
   const hier = new Date(now); hier.setDate(now.getDate() - 1); const yHier = localYMD(hier);
   const st = repasStockSet();
   if(seul && seul.rien){ repasMut(rr=>{ rr.mange = Object.assign({}, rr.mange || {}, { [seul.ymd + seul.slot]: 2 }); }); return null; }
-  if(!st.size && !seul) return null;
+  if(!seul){
+    // Rien n'est retire tout seul : c'est Julie qui dit Fait ou Pas fait. La premiere fois seulement, les vieux repas
+    // (d'avant cette fonction) sont notes comme passes, pour ne pas lui reposer la question.
+    if(!(state.data.repas || {}).mange){ const tous = {}; for(let k = -14; k <= -2; k++){ const d = new Date(now); d.setDate(now.getDate() + k); const y = localYMD(d); tous[y + 'midi'] = 1; tous[y + 'soir'] = 1; } repasMut(rr=>{ rr.mange = tous; }); }
+    return null;
+  }
   const a = [], marque = {}, conso = [];
   for(let k = -7; k <= 0; k++){
     const d = new Date(now); d.setDate(now.getDate() + k); const y = localYMD(d);
@@ -4265,12 +4270,12 @@ function renderRepasRappel(){
 }
 // Economies : ce que l'enveloppe Alimentation n'a pas depense, ce mois-ci et les mois passes.
 function renderRepasConfirmer(){
-  const L = repasAConfirmer(); if(!L.length || !repasStockSet().size) return '';
+  const L = repasAConfirmer(); if(!L.length) return '';
   return `<div class="card" style="${RP_CARD}">
     <div style="${RP_TITRE} margin-bottom:2px;">C’était fait ?</div>
-    <div style="${RP_AIDE} margin-bottom:6px;">« Fait » retire du cellier ce que le plat a utilisé. Sans réponse, c’est compté comme fait après un jour.</div>
-    ${L.map(({ ymd, slot, rec, hier }, i)=>`<div style="display:flex; align-items:center; gap:8px; padding:8px 0;${i ? ' border-top:1px solid var(--lineSoft);' : ''}">
-      <span style="flex:1; min-width:0;"><span style="display:block; font-size:11.5px; color:var(--paperDim);">${hier ? 'Hier' : 'Aujourd’hui'} ${slot}</span><span style="display:block; font-size:13.5px; font-weight:600;">${escapeHtml(rec.nom.split(',')[0])}</span></span>
+    <div style="${RP_AIDE} margin-bottom:6px;">« Fait » retire du cellier ce que le plat a utilisé, « Pas fait » ne retire rien. Le repas reste ici jusqu’à ta réponse.</div>
+    ${L.map(({ ymd, slot, rec, hier, d }, i)=>`<div style="display:flex; align-items:center; gap:8px; padding:8px 0;${i ? ' border-top:1px solid var(--lineSoft);' : ''}">
+      <span style="flex:1; min-width:0;"><span style="display:block; font-size:11.5px; color:var(--paperDim);">${hier ? 'Hier' : d.toLocaleDateString('fr-FR', { weekday:'long', day:'numeric' })} ${slot}</span><span style="display:block; font-size:13.5px; font-weight:600;">${escapeHtml(rec.nom.split(',')[0])}</span></span>
       <button data-rp="repas-fait" data-ymd="${ymd}" data-slot="${slot}" style="flex-shrink:0; padding:7px 11px; border-radius:10px; border:1px solid color-mix(in srgb, var(--sage) 50%, var(--line)); background:color-mix(in srgb, var(--sage) 16%, transparent); color:var(--paper); font-size:12.5px;">Fait</button>
       <button data-rp="repas-pasfait" data-ymd="${ymd}" data-slot="${slot}" style="flex-shrink:0; padding:7px 11px; border-radius:10px; border:1px solid var(--line); background:none; color:var(--paperDim); font-size:12.5px;">Pas fait</button>
     </div>`).join('')}
