@@ -4161,7 +4161,7 @@ function renderRepasBudget(off){
     const col = env.left - cout < 0 ? 'var(--coral)' : 'var(--sage)';
     return `<div class="card" style="padding:12px 14px; margin:0;">
       <div style="display:flex; justify-content:space-between; align-items:baseline;"><span style="font-size:12px; color:var(--paperDim);">Dans le chariot</span><span style="font-size:12px; color:var(--paperDim);">Il restera dans ${escapeHtml(env.label)}</span></div>
-      <div style="display:flex; justify-content:space-between; align-items:baseline;"><span class="mono" style="font-size:22px; font-weight:700; color:var(--gold);">≈ ${Math.round(panier)} €</span><span class="mono" style="font-size:16px; font-weight:700; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</span></div>
+      <div style="display:flex; justify-content:space-between; align-items:baseline;"><span class="mono" style="font-size:20px; font-weight:700; color:var(--gold);">≈ ${Math.round(panier)} €</span><span class="mono" style="font-size:20px; font-weight:700; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</span></div>
       <div style="height:8px; border-radius:4px; background:var(--lineSoft); margin:7px 0 5px; overflow:hidden; display:flex;"><div style="width:${pP}%; background:var(--gold);"></div><div style="width:${pR}%; background:color-mix(in srgb, ${col} 45%, transparent);"></div></div>
       <div style="font-size:11.5px; color:var(--paperDim); line-height:1.5;">Encore ≈ ${Math.round(reste)} € à prendre. Toute la liste ≈ ${Math.round(cout)} € : il resterait <b style="color:${env.left - cout < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(env.left - cout)} €</b> sur les ${Math.round(env.left)} € de ${escapeHtml(env.label)}.<br>Estimation à prix moyens, sans ce qui est déjà au cellier.</div>
     </div>`;
@@ -4181,12 +4181,12 @@ function renderRepasBudget(off){
     <div style="display:flex; align-items:center; gap:12px;">
       <span style="flex-shrink:0; display:inline-flex;">${anneau}</span>
       <div style="flex:1; min-width:0;">
-        <div class="mono" style="font-size:22px; font-weight:700; color:${col}; line-height:1.1;">≈ ${Math.round(cout)} €</div>
-        <div style="font-size:12px; color:var(--paperDim);">courses de la semaine</div>
+        <div class="mono" style="font-size:20px; font-weight:700; color:${col}; line-height:1.15;">≈ ${Math.round(cout)} €</div>
+        <div style="font-size:12px; color:var(--paperDim); line-height:1.3;">courses de la semaine</div>
       </div>
-      <div style="text-align:right; flex-shrink:0; max-width:120px;">
-        <div class="mono" style="font-size:17px; font-weight:700; line-height:1.1; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</div>
-        <div style="font-size:12px; color:var(--paperDim);">resteront en ${escapeHtml(env.label)}${nomMois}</div>
+      <div style="text-align:right; flex-shrink:0; max-width:130px;">
+        <div class="mono" style="font-size:20px; font-weight:700; line-height:1.15; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</div>
+        <div style="font-size:12px; color:var(--paperDim); line-height:1.3;">resteront${nomMois ? '' : ' en ' + escapeHtml(env.label)}${nomMois}</div>
       </div>
     </div>
     <div style="position:relative; height:10px; border-radius:5px; background:var(--lineSoft); margin:8px 0 4px; overflow:visible;">
@@ -4195,8 +4195,6 @@ function renderRepasBudget(off){
     </div>
     <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--paperDim);"><span>cette semaine</span>${pctCible > 2 && pctCible < 98 ? `<span>│ rythme ≈ ${Math.round(env.cible)} €</span>` : ''}<span>sur ${Math.round(env.left)} €</span></div>
     ${D.avant ? `<div style="font-size:11px; color:var(--paperDim); margin-top:4px;">≈ ${Math.round(D.avant)} € de courses des semaines d’avant déjà déduits.</div>` : ''}
-    ${(()=>{ const src = repasSourcesCout(off); if(!src.length || cout < 1) return '';
-      return `<button data-rp="view" data-v="liste" style="display:block; width:100%; margin-top:6px; padding:5px 0 0; border:none; border-top:1px solid var(--lineSoft); background:none; text-align:left; font-size:11.5px; color:var(--paperDim); line-height:1.5;">À acheter pour : ${src.slice(0, 4).map(x=>`<b style="color:var(--paper); font-weight:600;">${escapeHtml(x.lab)}</b> ≈ ${Math.max(1, Math.round(x.c))} €`).join(' · ')}${src.length > 4 ? ' …' : ''} <span style="color:var(--accent);">› voir</span></button>`; })()}
   </div>`;
 }
 // Rappel du soir : ce qu'il faut sortir du congelateur pour les repas de demain (aliments ranges au congelateur et coches).
