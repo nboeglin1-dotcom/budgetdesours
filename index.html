@@ -4000,7 +4000,6 @@ function repasProchain(){
 // Repas passes pas encore confirmes (hier et aujourd'hui) : Julie dit « Fait » ou « Pas fait ».
 function repasAConfirmer(){
   const r = repasData(), now = new Date(), today = localYMD(now), h = now.getHours(), deja = r.mange || {}, out = [];
-  if(!r.mange) return out;
   for(let k = -1; k <= 0; k++){
     const d = new Date(now); d.setDate(now.getDate() + k); const y = localYMD(d);
     ['midi','soir'].forEach(sl=>{
@@ -4036,9 +4035,9 @@ function repasConsommer(seul){
       });
     });
   }
-  if(!(state.data.repas || {}).mange){
+  if(!(state.data.repas || {}).mange && !seul){
     // Premiere fois : on note les repas deja passes (jusqu'a hier) sans rien retirer.
-    const tous = {}; for(let k = -7; k <= 0; k++){ const d = new Date(now); d.setDate(now.getDate() + k); const y = localYMD(d); ['midi','soir'].forEach(sl=>{ if(y < today || (sl === 'midi' && h >= 15)) tous[y + sl] = 1; }); }
+    const tous = {}; for(let k = -7; k <= 0; k++){ const d = new Date(now); d.setDate(now.getDate() + k); const y = localYMD(d); ['midi','soir'].forEach(sl=>{ if(y < yHier) tous[y + sl] = 1; }); }
     repasMut(rr=>{ rr.mange = tous; }); return null;
   }
   if(!Object.keys(marque).length) return null;
@@ -4294,6 +4293,9 @@ function renderRepasRecette(){
       <span style="flex-shrink:0; display:inline-flex;">${bearMascot('happy', 34)}</span>
       <span style="font-size:13px; line-height:1.45;"><b style="color:var(--sage);">Assiette de Julie</b><br>${escapeHtml(repasJulie(rec))}</span>
     </div>
+    ${q.ymd && q.slot && q.ymd <= localYMD(new Date()) && repasSlot(q.ymd, q.slot).plat === r0.id ? ((repasData().mange || {})[q.ymd + q.slot]
+      ? `<div style="text-align:center; font-size:12.5px; color:var(--sage); margin:-4px 0 12px;">✓ Repas fait, le cellier est à jour</div>`
+      : `<div style="display:flex; gap:8px; margin:-4px 0 12px;"><button data-rp="repas-fait" data-ymd="${q.ymd}" data-slot="${q.slot}" style="flex:2; min-height:42px; border-radius:12px; border:1px solid color-mix(in srgb, var(--sage) 50%, var(--line)); background:color-mix(in srgb, var(--sage) 16%, transparent); color:var(--paper); font-size:13.5px; font-weight:600;">✓ C’est fait</button><button data-rp="repas-pasfait" data-ymd="${q.ymd}" data-slot="${q.slot}" style="flex:1; min-height:42px; border-radius:12px; border:1px solid var(--line); background:none; color:var(--paperDim); font-size:13px;">Pas fait</button></div>`) : ''}
     ${q.ymd && ent ? (()=>{ const fk = repasFruit(q.ymd, q.slot); const bt = (act, lab) => `<button data-rp="${act}" data-ymd="${q.ymd}" data-slot="${q.slot}" style="flex:1; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:9px 11px; border-radius:12px; border:1px solid var(--line); background:none; color:var(--paper); font-size:12.5px; text-align:left;"><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${lab}</span><span style="color:var(--accent); display:inline-flex; flex-shrink:0;">${icon('repeat',12)}</span></button>`;
       return `<div style="display:flex; gap:8px; margin:-4px 0 12px;">${bt('entree', 'Entrée : ' + escapeHtml(ent.nom))}${fk ? bt('fruit', 'Dessert : ' + escapeHtml(RP_FRUITS[fk].court)) : ''}</div>`; })() : ''}
     <div style="display:none;">
