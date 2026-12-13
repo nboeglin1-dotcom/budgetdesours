@@ -4229,9 +4229,7 @@ function renderRepasSemaine(off){
       let liste = '';
       if(rec && ouvert){
         const st = repasStockSet(), ls = repasLignesRepas(ymd, slot, rec).filter(l=>l.unite !== 'txt');
-        liste = `<div style="margin:6px 0 0;">${ls.map(l=>{ const on = repasEnStock(l.cle, st); return `<button data-rp="frigo-tog" data-k="${escapeHtml(l.cle)}" style="display:flex; align-items:center; gap:10px; width:100%; min-height:38px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:3px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left; font-size:13.5px;">
-          <span style="width:20px; height:20px; border-radius:6px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'var(--sage)' : 'none'}; color:#fff;">${on ? icon('check',12) : ''}</span>
-          <span style="flex:1; min-width:0;${on ? ' text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}</span><span class="mono" style="color:var(--paperDim); flex-shrink:0; font-size:12.5px;">${repasQte(l)}</span></button>`; }).join('')}
+        liste = `<div style="margin:6px 0 0;">${ls.map(l=>repasIngrBouton(l, st, false)).join('')}
           <div style="font-size:11.5px; color:var(--paperDim); padding-top:6px; border-top:1px solid var(--lineSoft);">Coché = déjà à la maison, retiré des courses.</div></div>`;
       }
       const n = repasPers(ymd, slot);
@@ -4277,6 +4275,18 @@ function repasEtapes(rec, ymd, slot){
   out.push('Assiette de Julie, pesée cuite : ' + repasJulie(rec) + '.');
   return out;
 }
+// Un ingredient a cocher (menu et fiche recette) : vert = assez au cellier, or = il y en a mais pas assez, vide = a acheter.
+// Toucher un ingredient « pas assez » complete la quantite du cellier ; toucher un vert le retire.
+function repasIngrBouton(l, st, grand){
+  const a = repasAjuste(l, st), on = a.aLaMaison, part = !on && a.partiel;
+  const manqueTxt = part ? repasQte(Object.assign({}, l, { qte: a.manque })) : '';
+  const box = on ? 'border:1.5px solid var(--sage); background:var(--sage);' : part ? 'border:1.5px solid var(--gold); background:color-mix(in srgb, var(--gold) 25%, transparent);' : 'border:1.5px solid var(--line); background:none;';
+  const sous = on ? '<span style="display:block; font-size:11px; color:var(--sage);">au cellier</span>' : part ? `<span style="display:block; font-size:11px; color:var(--gold);">pas assez au cellier : il manque ${manqueTxt}</span>` : '';
+  return `<button data-rp="frigo-tog" data-k="${escapeHtml(l.cle)}"${part ? ` data-partiel="1" data-q="${l.qte}" data-u="${l.unite}"` : ''} style="display:flex; align-items:center; gap:10px; width:100%; min-height:${grand ? 42 : 38}px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:${grand ? 4 : 3}px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left; font-size:13.5px;">
+    <span style="width:20px; height:20px; border-radius:6px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; ${box} color:#fff;">${on ? icon('check',12) : part ? '<span style="width:9px; height:2px; border-radius:1px; background:var(--gold);"></span>' : ''}</span>
+    <span style="flex:1; min-width:0;"><span style="${on ? 'text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}</span>${sous}</span>
+    <span class="mono" style="color:var(--paperDim); flex-shrink:0;${grand ? '' : ' font-size:12.5px;'}">${repasQte(l)}</span></button>`;
+}
 function renderRepasRecette(){
   const q = state.repasRec || {};
   const r0 = repasRecette(q.id); if(!r0) return '';
@@ -4312,10 +4322,7 @@ function renderRepasRecette(){
     ${(()=>{ const st = repasStockSet(), aAcheter = lignes.filter(l=>!repasEnStock(l.cle, st)), nb = lignes.length - aAcheter.length;
       return `<div style="display:flex; justify-content:space-between; align-items:baseline; margin:0 2px 6px;"><span style="font-size:14px; font-weight:600;">Ingrédients</span><span style="font-size:12px; color:${nb ? 'var(--sage)' : 'var(--paperDim)'};">${nb ? `${nb} déjà au cellier · ` : ''}à acheter ≈ ${Math.round(repasCoutLignes(aAcheter))} €</span></div>
     <div style="font-size:11.5px; color:var(--paperDim); margin:0 2px 6px;">Coche ce que tu as déjà : la liste de courses s’adapte.</div>
-    <div class="card" style="padding:4px 12px; margin:0 0 12px;">${lignes.map(l=>{ const on = repasEnStock(l.cle, st); return `<button data-rp="frigo-tog" data-k="${escapeHtml(l.cle)}" style="display:flex; align-items:center; gap:10px; width:100%; min-height:42px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:4px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left; font-size:13.5px;">
-        <span style="width:20px; height:20px; border-radius:6px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'var(--sage)' : 'none'}; color:#fff;">${on ? icon('check',12) : ''}</span>
-        <span style="flex:1; min-width:0;"><span style="${on ? 'text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}</span>${on ? '<span style="display:block; font-size:11px; color:var(--sage);">au cellier</span>' : ''}</span>
-        <span class="mono" style="color:var(--paperDim); flex-shrink:0;">${repasQte(l)}</span></button>`; }).join('')}</div>`; })()}
+    <div class="card" style="padding:4px 12px; margin:0 0 12px;">${lignes.map(l=>repasIngrBouton(l, st, true)).join('')}</div>`; })()}
     <div style="font-size:14px; font-weight:600; margin:0 2px 6px;">Préparation</div>
     ${repasEtapes(rec, q.ymd, q.slot).map((t, i, all)=>`<div style="display:flex; gap:10px; margin:0 0 10px;"><span style="flex-shrink:0; width:24px; height:24px; border-radius:50%; background:${i === all.length - 1 ? 'var(--sage)' : 'var(--surfaceHi)'}; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:${i === all.length - 1 ? '#fff' : 'var(--paper)'};">${i + 1}</span><span style="font-size:13.5px; line-height:1.5;">${escapeHtml(t)}</span></div>`).join('')}
     ${q.ymd ? `<div style="display:flex; gap:8px; margin:6px 0 10px;">
@@ -4505,6 +4512,17 @@ function repasAction(ds){
       r.frigo = Array.from(new Set((r.frigo || []).concat(found, inconnus)));
       const p = r.stockPerso || []; r.stockPerso = p.concat(inconnus.filter(w=>!p.some(x=>x.k === w)).map(w=>({ k: w, s: repasDevinerSection(w) })));
     });
+  }
+  if(a === 'frigo-tog' && ds.partiel){
+    // Pas assez au cellier : on complete la quantite pour couvrir le repas.
+    const info = repasStockInfo(ds.k), need = Number(ds.q) || 0, n = rpCleNorm(ds.k);
+    showToast('Cellier complété pour ce repas');
+    return repasMut(r=>{ const q = Object.assign({}, r.qte || {}), k = q[n] ? n : (Object.keys(q).find(z=>z.length >= 4 && (n.includes(z) || z.includes(n))) || n), e = Object.assign({}, q[k] || {});
+      if(info && info.u === 'g' && ds.u === 'g') e.q = Math.ceil(need);
+      else if(info && info.u === 'pièce' && ds.u === '') e.q = Math.ceil(need);
+      else if(info && info.u === 'pièce' && ds.u === 'g' && info.pw) e.q = Math.ceil(need / info.pw);
+      else { delete q[k]; r.qte = q; return; }
+      q[k] = e; r.qte = q; });
   }
   if(a === 'frigo-tog') return repasMut(r=>{
     const f = r.frigo || [];
