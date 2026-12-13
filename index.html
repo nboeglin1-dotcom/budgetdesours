@@ -3725,7 +3725,9 @@ function repasMonday(offset){
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * (offset || 0));
   return d;
 }
+// Courses : « g » = fenetre glissante, d'aujourd'hui aux 6 jours suivants (on fait les courses pour 7 jours).
 function repasWeekDates(offset){
+  if(offset === 'g'){ const t = new Date(); t.setHours(12,0,0,0); return [0,1,2,3,4,5,6].map(i=>{ const d = new Date(t); d.setDate(t.getDate() + i); return d; }); }
   const mon = repasMonday(offset);
   return [0,1,2,3,4,5,6].map(i=>{ const d = new Date(mon); d.setDate(mon.getDate() + i); return d; });
 }
@@ -3797,6 +3799,13 @@ function repasLignes(rec, n, entree, entreeN){
   return L;
 }
 // Tout ce qu'un repas fait acheter : le plat, l'entree et le fruit du dessert (la meme chose que la liste de courses).
+// Articles ajoutes a la main : ceux des Courses (« g ») comptent aussi pour cette semaine et la suivante.
+function repasExtras(off){
+  const ex = repasData().extras || {}, ks = off === 'g' ? ['g', repasWeekKey(0), repasWeekKey(1)] : off === 0 ? [repasWeekKey(0), 'g'] : [repasWeekKey(off)];
+  const out = [], vu = new Set();
+  ks.forEach(k=>(ex[k] || []).forEach(x=>{ const c = rpCleNorm(x.cle) + '|' + x.unite; if(!vu.has(c)){ vu.add(c); out.push(x); } }));
+  return out;
+}
 function repasLignesRepas(ymd, slot, rec){
   const g = repasData().reglages, s = repasSlot(ymd, slot);
   if(s.special === 'dehors') return [];
@@ -3828,7 +3837,7 @@ function repasListe(offset){
     });
   });
   // Articles ajoutes a la main (ex. « bientot fini » au cellier) pour cette semaine.
-  ((repasData().extras || {})[repasWeekKey(offset)] || []).forEach(x=>{
+  repasExtras(offset).forEach(x=>{
     const key = rpCleNorm(x.cle) + '|' + x.unite, cur = tot.get(key);
     if(cur) cur.qte += x.qte; else tot.set(key, Object.assign({}, x, { key }));
   });
@@ -3844,7 +3853,7 @@ function repasQte(l){
   const q = /^c\. à/.test(l.unite) ? Math.max(0.5, Math.round(l.qte * 2) / 2) : Math.round(l.qte * 10) / 10;
   return `${q.toLocaleString('fr-FR')} ${l.unite}`;
 }
-function repasWeekKey(offset){ return localYMD(repasMonday(offset)); }
+function repasWeekKey(offset){ return offset === 'g' ? 'g' : localYMD(repasMonday(offset)); }
 // Remplit les repas vides de la semaine : pas deux fois le meme plat, poisson au moins deux fois.
 // Prix moyens indicatifs (€/kg, ou € la piece pour u:'') pour estimer la liste et suivre l'enveloppe Courses.
 const RP_PRIX = {
@@ -3974,7 +3983,7 @@ function renderRepasPanel(){
   let body = '';
   if(view === 'semaine') body = renderRepasSemaine(off);
   else if(view === 'choisir') body = renderRepasChoisir();
-  else if(view === 'liste') body = renderRepasListe(off);
+  else if(view === 'liste') body = renderRepasListe('g');
   else if(view === 'frigo') body = renderRepasFrigo();
   else if(view === 'recette') body = renderRepasRecette();
   else if(view === 'import') body = renderRepasImport();
@@ -3982,9 +3991,14 @@ function renderRepasPanel(){
   else if(view === 'ajout') body = renderRepasAjout();
   else body = renderRepasReglages();
   // En-tete fixe : onglets, puis pour Menu et Courses la semaine et la carte budget (ne defilent pas).
-  const fixe = (view === 'semaine' || view === 'liste') ? `<div style="margin-top:10px;">${repasWeekNav(off)}${renderRepasBudget(off)}</div>` : view === 'frigo' ? renderRepasQteCarte() : '';
+  const fixe = view === 'semaine' ? `<div style="margin-top:10px;">${repasWeekNav(off)}${renderRepasBudget(off)}</div>` : view === 'liste' ? `<div style="margin-top:10px;">${repasFenetreNav()}${renderRepasBudget('g')}</div>` : view === 'frigo' ? renderRepasQteCarte() : '';
   setPanel('repas', 'Repas', pills + fixe, body);
   return '';
+}
+// Courses : la periode couverte, d'aujourd'hui a dans 6 jours (pas de fleches : c'est toujours a partir d'aujourd'hui).
+function repasFenetreNav(){
+  const ds = repasWeekDates('g'), f = d => d.toLocaleDateString('fr-FR', { weekday:'short', day:'numeric', month:'short' });
+  return `<div style="display:flex; align-items:center; justify-content:center; min-height:38px; margin:0 0 10px;"><span style="font-size:13.5px; font-weight:600;">D’aujourd’hui au ${f(ds[6])}</span></div>`;
 }
 function repasWeekNav(off){
   const ds = repasWeekDates(off);
@@ -4103,6 +4117,7 @@ function repasCoutSemaine(off){
 // La semaine compte pour le mois de son jeudi.
 function repasDispo(off){
   const env = repasEnveloppe(); if(!env) return null;
+  if(off === 'g') off = 0;
   const now = new Date(), moisDe = k => { const d = repasMonday(k); d.setDate(d.getDate() + 3); return d.getFullYear() * 12 + d.getMonth(); };
   const mCur = now.getFullYear() * 12 + now.getMonth(), m = moisDe(off);
   if(off <= 0 || m < mCur) return { base: env.left, avant: 0, dispo: env.left, mois: m, futur: false };
@@ -4126,7 +4141,7 @@ function repasSourcesCout(off){
     ['midi','soir'].forEach(slot=>{ const s = repasSlot(ymd, slot); if(!s.plat && !s.special) return;
       const c = repasCoutLignes(repasAAcheter(repasLignesRepas(ymd, slot).filter(pas), st));
       if(c >= 0.5) out.push({ lab: (ymd === today ? 'auj.' : RP_DAYS[(d.getDay() + 6) % 7].slice(0, 3) + '.') + ' ' + slot, c }); }); });
-  const ex = ((r.extras || {})[wk] || []).filter(pas), ce = repasCoutLignes(repasAAcheter(ex, st));
+  const ex = repasExtras(off).filter(pas), ce = repasCoutLignes(repasAAcheter(ex, st));
   if(ce >= 0.5) out.push({ lab: 'ajoutés à la main', c: ce });
   return out;
 }
@@ -4372,7 +4387,7 @@ function renderRepasChoisir(){
 }
 // Encadre « Bientot fini au cellier » en haut des Courses : ajout a la liste en un geste.
 function renderRepasBientotFini(off){
-  const r = repasData(), wk = repasWeekKey(off), extras = ((r.extras || {})[wk] || []).map(x=>rpCleNorm(x.cle)), q = r.qte || {};
+  const r = repasData(), wk = repasWeekKey(off), extras = repasExtras(off).map(x=>rpCleNorm(x.cle)), q = r.qte || {};
   // Un aliment ajoute a la liste ou deja dans la liste de la semaine quitte l'encadre.
   const dansListe = new Set(repasListe(off).map(l=>rpCleNorm(l.cle)));
   const fin = repasBientotFini().filter(k=>!extras.includes(rpCleNorm(k)) && !dansListe.has(rpCleNorm(k))); if(!fin.length) return '';
@@ -4504,11 +4519,12 @@ function repasReadForm(){
 function repasGo(patch){ setState(patch); const sh = document.querySelector('.panel-sheet'); if(sh) sh.scrollTop = 0; }
 function repasAction(ds){
   const a = ds.rp;
-  if(a === 'view' && ds.v === 'liste' && (state.repasWeek || 0) === 0 && [0, 6].includes(new Date().getDay()) && !state.repasListeWeekChoisie){
-    // Le week-end, on fait les courses de la semaine qui vient : la liste s'ouvre sur la semaine prochaine.
-    state.repasListeWeekChoisie = true; state.repasWeek = 1; state.repasView = 'liste';
-    if(!((state.data.repas || {}).auto || {})[repasWeekKey(1)]) return repasAutoRemplir(1);
-    return repasGo({});
+  if(a === 'view' && ds.v === 'liste'){
+    // Les courses couvrent aujourd'hui et les 6 jours suivants : les menus de cette semaine et de la suivante doivent etre prets.
+    state.repasView = 'liste'; const au = (state.data.repas || {}).auto || {};
+    if(!au[repasWeekKey(0)]) repasAutoRemplir(0);
+    if(!((state.data.repas || {}).auto || {})[repasWeekKey(1)]) repasAutoRemplir(1);
+    return repasGo({ repasView:'liste', repasQuery:'' });
   }
   if(a === 'view'){ if(ds.v === 'ajout') state.repasForm = { l:[], p:'poulet', f:'riz' }; if(ds.v === 'import' && !state.repasImport) state.repasImport = { pers: repasData().reglages.soir }; state.repasErr = ''; return repasGo({ repasView: ds.v, repasQuery:'' }); }
   if(a === 'fruit'){
@@ -4570,12 +4586,12 @@ function repasAction(ds){
   }
   if(a === 'exclu-del') return repasMut(r=>{ r.exclusLibres = (r.exclusLibres || []).filter(w=>w !== ds.k); });
   if(a === 'achat'){
-    const wk = repasWeekKey(state.repasWeek || 0);
+    const offA = state.repasView === 'liste' ? 'g' : (state.repasWeek || 0), wk = repasWeekKey(offA);
     // Ce qui est achete entre au cellier (viandes, poissons, frais, placard...).
     const _st0 = repasStockSet();
-    const achats = repasListe(state.repasWeek || 0).filter(l=>((repasData().coches || {})[wk] || {})[l.key] && l.unite !== 'txt').map(l=>{ const aj = repasAjuste(l, _st0); return Object.assign({}, l, { qte: aj.partiel ? aj.manque : l.qte }); });
+    const achats = repasListe(offA).filter(l=>((repasData().coches || {})[wk] || {})[l.key] && l.unite !== 'txt').map(l=>{ const aj = repasAjuste(l, _st0); return Object.assign({}, l, { qte: aj.partiel ? aj.manque : l.qte }); });
     const cles = achats.map(l=>l.cle);
-    repasMut(r=>{ const c = (r.coches || {})[wk] || {}; r.achete = Object.assign({}, r.achete || {}); r.achete[wk] = Object.assign({}, r.achete[wk] || {}, c); r.coches = Object.assign({}, r.coches || {}); delete r.coches[wk];
+    repasMut(r=>{ const c = (r.coches || {})[wk] || {}; r.achete = Object.assign({}, r.achete || {}); if(wk !== 'g') r.achete[wk] = Object.assign({}, r.achete[wk] || {}, c); r.coches = Object.assign({}, r.coches || {}); delete r.coches[wk];
       const f = r.frigo || [], st = new Set(f.map(rpCleNorm)); r.frigo = f.concat(cles.filter(k=>!st.has(rpCleNorm(k))));
       // Les quantites achetees s'ajoutent a ce qu'on avait.
       const q = Object.assign({}, r.qte || {});
@@ -4585,13 +4601,14 @@ function repasAction(ds){
         else if(l.unite === '') add = e.u === 'pièce' ? Math.ceil(l.qte) : (us.pw ? l.qte * us.pw : null);
         if(add != null){ e.q = Math.round(((e.q || 0) + add) * 2) / 2; q[n] = e; } });
       r.qte = q;
-      if(r.extras && r.extras[wk]){ const ach = Object.keys(r.achete[wk] || {}); r.extras = Object.assign({}, r.extras); r.extras[wk] = r.extras[wk].filter(x=>!ach.includes(rpCleNorm(x.cle) + '|' + x.unite)); }
+      // Ce qui est achete entre au cellier : la fenetre glissante n'a pas besoin de le marquer « achete ».
+      if(r.extras){ const ach = Object.keys(c); r.extras = Object.assign({}, r.extras); (wk === 'g' ? ['g', repasWeekKey(0), repasWeekKey(1)] : [wk]).forEach(k=>{ if(r.extras[k]) r.extras[k] = r.extras[k].filter(x=>!ach.includes(rpCleNorm(x.cle) + '|' + x.unite)); }); }
     });
     envPadState = { category: ds.env, amount:'', note:'Courses', day:'today' };
     state.txDuplicateWarning = false; state.envPadOpen = true; return rerender();
   }
   if(a === 'extra-add'){
-    const k = ds.k, us = repasUniteStock(k), wk = repasWeekKey(ds.off != null ? Number(ds.off) : 0);
+    const k = ds.k, us = repasUniteStock(k), wk = repasWeekKey(ds.off === 'g' ? 'g' : ds.off != null ? Number(ds.off) : 0);
     const rayon = RP_PROT[k] ? RP_PROT[k].rayon : RP_FEC[k] ? RP_FEC[k].rayon : (RP_LEG[k] || RP_FRUITS[k]) ? 'Fruits et légumes' : 'Épicerie';
     const ligne = { nom: repasStockNom(k), cle: k, rayon, unite: us.u === 'g' ? 'g' : '', qte: us.u === 'g' ? 500 : (RP_PIECE[k] && us.pw && RP_PROT[k] ? 4 : 1) };
     if(ligne.unite === '' && RP_PROT[k] && us.pw){ ligne.unite = 'g'; ligne.qte = 4 * us.pw; }
@@ -4692,10 +4709,10 @@ function repasAction(ds){
     });
   }
   if(a === 'check'){
-    const wk = repasWeekKey(state.repasWeek || 0);
+    const wk = repasWeekKey(state.repasView === 'liste' ? 'g' : (state.repasWeek || 0));
     return repasMut(r=>{ const c = r.coches[wk] = Object.assign({}, r.coches[wk] || {}); if(c[ds.k]) delete c[ds.k]; else c[ds.k] = 1; });
   }
-  if(a === 'uncheck'){ const wk = repasWeekKey(state.repasWeek || 0); return repasMut(r=>{ delete r.coches[wk]; }); }
+  if(a === 'uncheck'){ const wk = repasWeekKey(state.repasView === 'liste' ? 'g' : (state.repasWeek || 0)); return repasMut(r=>{ delete r.coches[wk]; }); }
   if(a === 'appf'){ const f = repasReadForm(); const cur = String(f.a || ''); f.a = cur.includes(ds.k) ? cur.replace(ds.k, '') : cur + ds.k; return rerender(); }
   if(a === 'leg'){ const f = repasReadForm(); f.l = f.l.includes(ds.k) ? f.l.filter(x=>x !== ds.k) : f.l.concat(ds.k); return rerender(); }
   if(a === 'saverec'){
