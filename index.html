@@ -4118,6 +4118,18 @@ function repasDispo(off){
   const dispo = Math.max(0, base - avant);
   return { base, avant, dispo, mois: m, futur, cible: dispo * Math.min(1, jSem / jMois) };
 }
+// D'ou viennent les courses qui restent : chaque repas a venir, et les articles ajoutes a la main.
+function repasSourcesCout(off){
+  const r = repasData(), wk = repasWeekKey(off), ach = r.achete[wk] || {}, st = repasStockSet(), today = localYMD(new Date()), out = [];
+  const pas = l => !ach[rpCleNorm(l.cle || l.nom) + '|' + l.unite];
+  repasWeekDates(off).forEach(d=>{ const ymd = localYMD(d); if(ymd < today) return;
+    ['midi','soir'].forEach(slot=>{ const s = repasSlot(ymd, slot); if(!s.plat && !s.special) return;
+      const c = repasCoutLignes(repasAAcheter(repasLignesRepas(ymd, slot).filter(pas), st));
+      if(c >= 0.5) out.push({ lab: (ymd === today ? 'auj.' : RP_DAYS[(d.getDay() + 6) % 7].slice(0, 3) + '.') + ' ' + slot, c }); }); });
+  const ex = ((r.extras || {})[wk] || []).filter(pas), ce = repasCoutLignes(repasAAcheter(ex, st));
+  if(ce >= 0.5) out.push({ lab: 'ajoutés à la main', c: ce });
+  return out;
+}
 function renderRepasBudget(off){
   const env0 = repasEnveloppe(); if(!env0) return '';
   const D = repasDispo(off);
@@ -4168,6 +4180,8 @@ function renderRepasBudget(off){
     </div>
     <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--paperDim);"><span>cette semaine</span>${pctCible > 2 && pctCible < 98 ? `<span>│ rythme ≈ ${Math.round(env.cible)} €</span>` : ''}<span>sur ${Math.round(env.left)} €</span></div>
     ${D.avant ? `<div style="font-size:11px; color:var(--paperDim); margin-top:4px;">≈ ${Math.round(D.avant)} € de courses des semaines d’avant déjà déduits.</div>` : ''}
+    ${(()=>{ const src = repasSourcesCout(off); if(!src.length || cout < 1) return '';
+      return `<button data-rp="view" data-v="liste" style="display:block; width:100%; margin-top:8px; padding:7px 0 0; border:none; border-top:1px solid var(--lineSoft); background:none; text-align:left; font-size:11.5px; color:var(--paperDim); line-height:1.5;">À acheter pour : ${src.slice(0, 4).map(x=>`<b style="color:var(--paper); font-weight:600;">${escapeHtml(x.lab)}</b> ≈ ${Math.max(1, Math.round(x.c))} €`).join(' · ')}${src.length > 4 ? ' …' : ''} <span style="color:var(--accent);">› voir</span></button>`; })()}
   </div>`;
 }
 // Rappel du soir : ce qu'il faut sortir du congelateur pour les repas de demain (aliments ranges au congelateur et coches).
