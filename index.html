@@ -3796,6 +3796,17 @@ function repasLignes(rec, n, entree, entreeN){
   }
   return L;
 }
+// Tout ce qu'un repas fait acheter : le plat, l'entree et le fruit du dessert (la meme chose que la liste de courses).
+function repasLignesRepas(ymd, slot, rec){
+  const g = repasData().reglages, s = repasSlot(ymd, slot);
+  if(s.special === 'dehors') return [];
+  if(rec === undefined) rec = s.plat ? repasDeSaison(repasRecette(s.plat), ymd) : null;
+  const n = repasPers(ymd, slot), ent = repasEntree(ymd, slot), entN = slot === 'soir' && g.entreeTous ? n : 1;
+  const lignes = rec ? repasLignes(rec, n, ent, entN) : repasLignes({}, 1, ent, entN);
+  const fk = repasFruit(ymd, slot), fr = RP_FRUITS[fk], frN = g.fruitTous ? n : 1;
+  if(fr) lignes.push({ nom: fr.nom, qte: fr.q * frN, unite: fr.u, rayon:'Fruits et légumes', cle: fk });
+  return lignes;
+}
 function repasListe(offset){
   const g = repasData().reglages, tot = new Map(), today = localYMD(new Date());
   repasWeekDates(offset).forEach(d=>{
@@ -3808,9 +3819,7 @@ function repasListe(offset){
       const ent = repasEntree(ymd, slot), entN = slot === 'soir' && g.entreeTous ? n : 1;
       const rec = s.plat ? repasDeSaison(repasRecette(s.plat), ymd) : null;
       if(!rec && !s.special) return;   // repas pas encore choisi : rien a acheter
-      const lignes = rec ? repasLignes(rec, n, ent, entN) : repasLignes({}, 1, ent, entN);
-      const fk = repasFruit(ymd, slot), fr = RP_FRUITS[fk], frN = g.fruitTous ? n : 1;
-      if(fr) lignes.push({ nom: fr.nom, qte: fr.q * frN, unite: fr.u, rayon:'Fruits et légumes', cle: fk });
+      const lignes = repasLignesRepas(ymd, slot, rec);
       lignes.forEach(l=>{
         const key = l.unite === 'txt' ? 'txt:' + l.nom + ':' + l.src : rpCleNorm(l.cle || l.nom) + '|' + l.unite;   // « Pommes » (fruit) et « Pomme » (recette) = une seule ligne
         const cur = tot.get(key) || Object.assign({}, l, { qte:0, key });
@@ -4118,7 +4127,7 @@ function renderRepasBudget(off){
   const wk = repasWeekKey(off), r = repasData(), coches = r.coches[wk] || {}, ach = r.achete[wk] || {}, fr = r.frigo || [];
   const _st = repasStockSet(); const ls = repasAAcheter(repasListe(off).filter(l=>!ach[l.key]), _st);
   const cout = repasCoutLignes(ls);
-  if(!cout && !Object.keys(ach).length) return '';
+  if(!cout && !Object.keys(ach).length && !repasListe(off).length) return '';   // la carte reste visible, meme a 0 € quand tout est deja a la maison
   if(state.repasView === 'liste'){
     const panier = repasCoutLignes(ls.filter(l=>coches[l.key])), reste = cout - panier, apres = env.left - panier;
     const pP = env.left > 0 ? Math.min(100, panier / env.left * 100) : 100, pR = env.left > 0 ? Math.min(100 - pP, reste / env.left * 100) : 0;
@@ -4219,7 +4228,7 @@ function renderRepasSemaine(off){
         return `<button data-rp="${act}" data-id="${rec ? rec.id : ''}" data-ymd="${ymd}" data-slot="${slot}" style="flex:1; min-height:38px; border-radius:12px; border:1px solid color-mix(in srgb, ${c} ${on ? 70 : 40}%, var(--line)); background:color-mix(in srgb, ${c} ${on ? 26 : 12}%, transparent); color:var(--paper); font-size:13px; font-weight:400; display:flex; align-items:center; justify-content:center; gap:6px;"><span style="display:inline-flex; color:${c};">${txt.slice(0, txt.indexOf('</svg>') + 6)}</span>${txt.slice(txt.indexOf('</svg>') + 6)}</button>`; };
       let liste = '';
       if(rec && ouvert){
-        const st = repasStockSet(), ls = repasLignes(rec, repasPers(ymd, slot), null, 0);
+        const st = repasStockSet(), ls = repasLignesRepas(ymd, slot, rec).filter(l=>l.unite !== 'txt');
         liste = `<div style="margin:6px 0 0;">${ls.map(l=>{ const on = repasEnStock(l.cle, st); return `<button data-rp="frigo-tog" data-k="${escapeHtml(l.cle)}" style="display:flex; align-items:center; gap:10px; width:100%; min-height:38px; background:none; border:none; border-top:1px solid var(--lineSoft); padding:3px 0; color:${on ? 'var(--paperDim)' : 'var(--paper)'}; text-align:left; font-size:13.5px;">
           <span style="width:20px; height:20px; border-radius:6px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'var(--sage)' : 'none'}; color:#fff;">${on ? icon('check',12) : ''}</span>
           <span style="flex:1; min-width:0;${on ? ' text-decoration:line-through;' : ''}">${escapeHtml(l.nom)}</span><span class="mono" style="color:var(--paperDim); flex-shrink:0; font-size:12.5px;">${repasQte(l)}</span></button>`; }).join('')}
