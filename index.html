@@ -4377,7 +4377,7 @@ function renderRepasRecette(){
       return `<div style="display:flex; gap:8px; margin:-4px 0 12px;">${bt('entree', 'Entrée : ' + escapeHtml(ent.nom))}${fk ? bt('fruit', 'Dessert : ' + escapeHtml(RP_FRUITS[fk].court)) : ''}</div>`; })() : ''}
     <div style="display:none;">
     </div>
-    ${(()=>{ const st = repasStockSet(), aAcheter = lignes.filter(l=>!repasEnStock(l.cle, st)), nb = lignes.length - aAcheter.length;
+    ${(()=>{ const st = repasStockSet(), aAcheter = repasAAcheter(lignes, st), nb = lignes.filter(l=>repasAjuste(l, st).aLaMaison).length;   // quantites comprises : « pas assez » compte dans le prix
       return `<div style="display:flex; justify-content:space-between; align-items:baseline; margin:0 2px 6px;"><span style="font-size:14px; font-weight:600;">Ingrédients</span><span style="font-size:12px; color:${nb ? 'var(--sage)' : 'var(--paperDim)'};">${nb ? `${nb} déjà au cellier · ` : ''}à acheter ≈ ${Math.round(repasCoutLignes(aAcheter))} €</span></div>
     <div style="font-size:11.5px; color:var(--paperDim); margin:0 2px 6px;">Coche ce que tu as déjà : la liste de courses s’adapte.</div>
     <div class="card" style="padding:4px 12px; margin:0 0 12px;">${lignes.map(l=>repasIngrBouton(l, st, true)).join('')}</div>`; })()}
