@@ -7226,6 +7226,49 @@ function renderGoals(){
         </div>
       </div>`;
   };
+  // Presentation « carte » d'un objectif (14/12/2026) : un chiffre, une barre de projection (epargne actuelle, ce qui
+  // arrive d'ici l'echeance, repere de l'objectif), une phrase de verdict, et trois reperes en bas.
+  const goalCard = g => {
+    const done = g.target>0 && g.current>=g.target;
+    const f = goalForecast(g);
+    const transfer = (state.data.goalTransfers||[]).find(t=>t.goalId===g.id);
+    const auto = transfer ? Number(transfer.amount) : 0;
+    const dl = g.deadline ? new Date(g.deadline) : null;
+    const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
+    const maxV = Math.max(g.target, f ? f.projected : 0, g.current) || 1;
+    const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW, tgtX = Math.min(100, g.target / maxV * 100);
+    const dest = surplusDest(); const isDest = dest !== 'commun' && dest.id === g.id;
+    let verdict;
+    if(done) verdict = `<span style="color:var(--sage);">${icon('spark',12)} Objectif atteint${g.current>g.target ? ` · +${fmt0(g.current-g.target)}` : ''}</span>`;
+    else if(!f) verdict = `<span style="color:var(--paperDim);">Reste ${fmt0(g.target-g.current)} · sans échéance</span>`;
+    else if(f.overdue) verdict = `<span style="color:var(--coral);">Échéance dépassée · manque ${fmt0(g.target-g.current)}</span>`;
+    else if(f.gap >= 0) verdict = `<span style="color:var(--sage);">${icon('check',12)} En ${when} : ≈ ${fmt0(f.projected)} · objectif tenu</span>`;
+    else verdict = `<span style="color:var(--paper);">En ${when} : ≈ ${fmt0(f.projected)}</span> · <span style="color:var(--gold);">il manquera ${fmt0(-f.gap)}</span>`;
+    const stat = (lab, val, attr) => `<button ${attr} style="flex:1; min-width:0; text-align:left; background:var(--surfaceHi); border:1px solid var(--line); border-radius:12px; padding:8px 10px; color:var(--paper);">
+        <div style="font-size:10.5px; color:var(--paperDim); text-transform:uppercase; letter-spacing:.04em;">${lab}</div>
+        <div style="font-size:13px; font-weight:600; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${val}</div></button>`;
+    return `
+      <div class="goal-card goal-card2" style="padding:16px; margin-bottom:12px; border-radius:18px; background:linear-gradient(160deg, color-mix(in srgb, ${g.color} 14%, var(--surface)) 0%, var(--surface) 70%); border:1px solid color-mix(in srgb, ${g.color} 35%, var(--line));">
+        <div class="row" style="margin:0; align-items:center;">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0; font-size:14px; font-weight:600;"><button data-goalcolor-open="${g.id}" aria-label="Changer la couleur" style="width:12px; height:12px; border-radius:50%; background:${g.color}; flex-shrink:0; border:none; padding:0;"></button><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(g.name)}</span></div>
+          <button data-del-goal="${g.id}" aria-label="Supprimer l'objectif" style="background:none; border:none; color:var(--paperDim); padding:0 2px;">${icon('trash',13)}</button>
+        </div>
+        ${state.goalColorOpen===g.id ? `<div class="color-row" style="margin:10px 0 2px;">${GOAL_PALETTE.map(c=>`<button data-goalcolor-set="${g.id}" data-color="${c}" class="color-swatch" aria-label="Couleur" style="background:${c}; outline:${g.color.toLowerCase()===c.toLowerCase()?'2px solid var(--paper)':'none'};"></button>`).join('')}</div>` : ''}
+        <div style="display:flex; align-items:baseline; gap:6px; margin-top:8px;"><span class="mono" style="font-size:26px; font-weight:700;">${fmt0(g.current)}</span><span style="font-size:12.5px; color:var(--paperDim);">sur ${fmt0(g.target)}</span></div>
+        <div style="position:relative; height:10px; border-radius:5px; background:var(--lineSoft); margin:12px 0 6px;">
+          ${f && !done ? `<div style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:5px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 5px, color-mix(in srgb, ${g.color} 20%, transparent) 5px 10px);"></div>` : ''}
+          <div style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:5px; background:${g.color};"></div>
+          <div title="objectif" style="position:absolute; left:calc(${tgtX}% - 1px); top:-4px; width:2px; height:18px; border-radius:1px; background:var(--paper);"></div>
+        </div>
+        <div style="font-size:12.5px; line-height:1.5;">${verdict}</div>
+        ${isDest ? `<div style="font-size:11.5px; color:var(--teal); margin-top:4px;">${icon('target',11)} Reçoit le surplus du 5</div>` : ''}
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          ${stat('Échéance', when || 'Aucune', `data-open-goaldeadline="${g.id}"`)}
+          ${stat('Auto', auto ? `${fmt0(auto)}${({weekly:'/sem.',monthly:'/mois',yearly:'/an'})[transfer.frequency] || ''}` : 'Aucun', `data-open-goaltransfer="${g.id}"`)}
+          ${stat(f && !done && f.gap < 0 ? 'À ajouter' : 'Prévu', f && !done ? (f.gap < 0 ? `+${fmt0(f.perMonthMore)}/mois` : `${(g.planned||[]).length} versement${(g.planned||[]).length>1?'s':''}`) : '—', `data-open-goaldeadline="${g.id}"`)}
+        </div>
+      </div>`;
+  };
   // Carte resume plein ecran (comme Transactions et Enveloppes) ; le detail s'ouvre avec les boutons du bas.
   const act = hasCaActivity();
   const ca = act ? caMonthStatus(state.viewY, state.viewM) : null;
@@ -7290,14 +7333,28 @@ function renderGoals(){
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Mes objectifs</div>
           <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
           ${goals.map(g=>{
+            // Meme lecture que les cartes du detail (14/12/2026) : barre de projection (plein = epargne, hachures = ce qui
+            // arrive d'ici l'echeance, trait = objectif) et une phrase de verdict.
             const done = g.target>0 && g.current>=g.target;
             const f = done ? null : goalForecast(g);
-            const st = done ? `<span style="color:var(--sage);">Atteint</span>` : !f ? 'Sans échéance' : f.overdue ? `<span style="color:var(--coral);">Échéance passée</span>`
-              : f.gap >= 0 ? `Dans les temps${f.gap >= 10 ? ` · +${fmt0(f.gap)}` : ''} · ${f.label}` : `<span style="color:var(--coral);">Manque ${fmt0(-f.gap)}</span> · +${fmt0(f.perMonthMore)}/mois`;
-            return `<button class="env-recent-row" data-objpanel="goals" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
-              <span style="width:9px; height:9px; border-radius:50%; background:${g.color}; flex-shrink:0;"></span>
-              <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(g.name)}</span><span style="font-size:12px; color:var(--paperDim);">${st}</span></span>
-              <span style="display:flex; flex-direction:column; align-items:flex-end;"><span class="mono" style="font-size:14px; font-weight:600;">${fmt2(g.current)}</span><span style="font-size:12px; color:var(--paperDim);">sur ${fmt0(g.target)}</span></span>
+            const dl = g.deadline ? new Date(g.deadline) : null;
+            const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
+            const st = done ? `<span style="color:var(--sage);">Objectif atteint</span>` : !f ? `Reste ${fmt0(g.target-g.current)} · sans échéance` : f.overdue ? `<span style="color:var(--coral);">Échéance passée</span>`
+              : f.gap >= 0 ? `<span style="color:var(--sage);">En ${when} : ≈ ${fmt0(f.projected)} · tenu</span>` : `En ${when} : ≈ ${fmt0(f.projected)} · <span style="color:var(--gold);">il manquera ${fmt0(-f.gap)}</span>`;
+            const maxV = Math.max(g.target, f ? f.projected : 0, g.current) || 1;
+            const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW, tgtX = Math.min(100, g.target / maxV * 100);
+            return `<button class="env-recent-row" data-objpanel="goals" style="display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:8px 0 10px; color:var(--paper);">
+              <span style="display:flex; align-items:baseline; gap:8px;">
+                <span style="width:9px; height:9px; border-radius:50%; background:${g.color}; flex-shrink:0; align-self:center;"></span>
+                <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(g.name)}</span>
+                <span class="mono" style="font-size:14px; font-weight:600;">${fmt0(g.current)}</span><span style="font-size:11.5px; color:var(--paperDim);">/ ${fmt0(g.target)}</span>
+              </span>
+              <span style="position:relative; display:block; height:6px; border-radius:3px; background:var(--lineSoft); margin:7px 0 5px 17px;">
+                ${f ? `<span style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 4px, color-mix(in srgb, ${g.color} 18%, transparent) 4px 8px);"></span>` : ''}
+                <span style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:${g.color};"></span>
+                <span style="position:absolute; left:calc(${tgtX}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>
+              </span>
+              <span style="display:block; font-size:12px; color:var(--paperDim); margin-left:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st}</span>
             </button>`;
           }).join('')}
           </div>
@@ -7317,7 +7374,7 @@ function renderGoals(){
       const n = [showCa, showSp, showG].filter(Boolean).length;
       const title = n > 1 ? 'Détails' : showCa ? "Chiffre d'affaires" : showSp ? 'Virements' : 'Mes objectifs';
       const pills = (act || goals.length) ? `<div class="filter-pills tx-listbtns" style="background:var(--surfaceHi); width:100%;">${act ? objBtn('ca', 'Chiffre d’aff.', showCa) + objBtn('virements', 'Virements', showSp) : ''}${goals.length ? objBtn('goals', 'Objectifs', showG) : ''}</div>` : '';
-      return setPanel('obj', title, pills, `${showCa ? renderCaCard() : ''}${showSp ? renderShinePlan() : ''}${showG ? `<div class="card goals-detail-card" style="padding-top:4px;">${goals.map(goalRow).join('').replace('border-top:1px solid var(--line);', '')}</div>` : ''}`);
+      return setPanel('obj', title, pills, `${showCa ? renderCaCard() : ''}${showSp ? renderShinePlan() : ''}${showG ? (window.__goalV1 ? `<div class="card goals-detail-card" style="padding-top:4px;">${goals.map(goalRow).join('').replace('border-top:1px solid var(--line);', '')}</div>` : `<div class="goals-detail-card">${goals.map(goalCard).join('')}</div>`) : ''}`);
     })()}
     ${act ? '' : `<button data-enable-ca="1" style="display:block; margin:6px auto 0; background:none; border:none; color:var(--paperDim); font-size:12px; text-decoration:underline;">Suivre une activité (chiffre d'affaires et virements)</button>`}
   `;
