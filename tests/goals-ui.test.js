@@ -19,7 +19,7 @@ test('G1 Cartes d’épargne : total, virements auto par mois, sans ajout ni ret
     await page.click('[data-tab="goals"]');
     const total = await page.textContent('.goals-total-card');
     assert.match(total, /Effort en plus\s*0\s€\s*tout est dans les temps/);   // remplace « Auto / mois », en double avec l'accueil (05/12/2026)
-    assert.match(total, /En juillet 2027 : ≈ [\d\s]+\s€ · tenu/);   // 1 250 + 8 virements de 500 : objectif tenu
+    assert.match(total, /En juillet 2027 : ≈ [\d\s]+\s€ · objectif tenu/);   // 1 250 + 8 virements de 500 : objectif tenu
     assert.match(total, /Objectif atteint/);
     await page.$eval('.obj-list [data-objpanel="goals"]', b => b.click());   // une ligne ouvre le détail des objectifs
     // Plus d'ajout ni de retrait sur les cartes : ça passe par les boutons − / + de l'accueil.
@@ -80,7 +80,7 @@ test('G4 Prévision : versements prévus comptés, retard en €/mois, surplus d
     await page.click('[data-tab="goals"]');
     // 1 515 + 8 × 500 (déc. → juil.) = 5 515 → manque 4 485 sur 9 mois ≈ 500 €/mois
     let card = await page.textContent('.goals-total-card');
-    assert.match(card, /En août 2027 : ≈ 5\s515\s€ · il manquera 4\s485\s€/);
+    assert.match(card, /En août 2027 : ≈ 5\s515\s€ hors surplus · il manquera 4\s485\s€/);
     // Surplus du 5 = fin de décembre estimée (virement Shine compris) − coussin du commun (500 €)
     assert.match(card, /atteint · \+2\s820\s€/);
     const commun = await page.evaluate(() => shineTransferPlan(2026, 11).commun);

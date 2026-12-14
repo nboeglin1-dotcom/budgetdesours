@@ -6879,6 +6879,14 @@ function goalForecast(g, d = state.data, now = new Date()){
   return { auto, planned, projected, gap, monthsLeft, overdue: dl < now, perMonthMore: gap < 0 ? Math.ceil(-gap / monthsLeft / 10) * 10 : 0,
     label: dl.toLocaleDateString('fr-FR',{month:'short', year:'numeric'}) };
 }
+// Verdict d'un objectif (14/12/2026) : ecart toleré de 20 € (« il manquera 5 € » sur 5 000 €, c'est tenu) ;
+// pour l'objectif qui recoit le surplus du 5, la projection est « hors surplus » (on ne peut pas le connaitre a l'avance).
+const GOAL_TOLERANCE = 20;
+function goalVerdict(g, f, when){
+  const dest = surplusDest(); const hors = dest !== 'commun' && dest.id === g.id ? ' hors surplus' : '';
+  if(f.gap >= -GOAL_TOLERANCE) return `<span style="color:var(--sage);">En ${when} : ≈ ${fmt0(Math.max(f.projected, g.target))} · objectif tenu</span>`;
+  return `En ${when} : ≈ ${fmt0(f.projected)}${hors} · <span style="color:var(--gold);">il manquera ${fmt0(-f.gap)}</span>`;
+}
 // Texte court : « Dans les temps · +300 € » ou « Manque 1 200 € · ≈ 150 €/mois de plus ».
 function goalForecastLine(g){
   if(g.target>0 && g.current>=g.target) return `<span style="color:var(--sage);">${icon('spark',10)} Atteint</span>`;
@@ -7242,8 +7250,7 @@ function renderGoals(){
     if(done) verdict = `<span style="color:var(--sage);">${icon('spark',12)} Objectif atteint${g.current>g.target ? ` · +${fmt0(g.current-g.target)}` : ''}</span>`;
     else if(!f) verdict = `<span style="color:var(--paperDim);">Reste ${fmt0(g.target-g.current)} · sans échéance</span>`;
     else if(f.overdue) verdict = `<span style="color:var(--coral);">Échéance dépassée · manque ${fmt0(g.target-g.current)}</span>`;
-    else if(f.gap >= 0) verdict = `<span style="color:var(--sage);">${icon('check',12)} En ${when} : ≈ ${fmt0(f.projected)} · objectif tenu</span>`;
-    else verdict = `<span style="color:var(--paper);">En ${when} : ≈ ${fmt0(f.projected)}</span> · <span style="color:var(--gold);">il manquera ${fmt0(-f.gap)}</span>`;
+    else verdict = goalVerdict(g, f, when);
     const stat = (lab, val, attr) => `<button ${attr} style="flex:1; min-width:0; text-align:left; background:var(--surfaceHi); border:1px solid var(--line); border-radius:12px; padding:8px 10px; color:var(--paper);">
         <div style="font-size:10.5px; color:var(--paperDim); text-transform:uppercase; letter-spacing:.04em;">${lab}</div>
         <div style="font-size:13px; font-weight:600; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${val}</div></button>`;
@@ -7265,7 +7272,7 @@ function renderGoals(){
         <div style="display:flex; gap:8px; margin-top:12px;">
           ${stat('Échéance', when || 'Aucune', `data-open-goaldeadline="${g.id}"`)}
           ${stat('Auto', auto ? `${fmt0(auto)}${({weekly:'/sem.',monthly:'/mois',yearly:'/an'})[transfer.frequency] || ''}` : 'Aucun', `data-open-goaltransfer="${g.id}"`)}
-          ${stat(f && !done && f.gap < 0 ? 'À ajouter' : 'Prévu', f && !done ? (f.gap < 0 ? `+${fmt0(f.perMonthMore)}/mois` : `${(g.planned||[]).length} versement${(g.planned||[]).length>1?'s':''}`) : '—', `data-open-goaldeadline="${g.id}"`)}
+          ${stat(f && !done && f.gap < -GOAL_TOLERANCE ? 'À ajouter' : 'Prévu', f && !done ? (f.gap < -GOAL_TOLERANCE ? `+${fmt0(f.perMonthMore)}/mois` : ((g.planned||[]).length ? `${(g.planned||[]).length} versement${(g.planned||[]).length>1?'s':''}` : 'Aucun')) : '—', `data-open-goaldeadline="${g.id}"`)}
         </div>
       </div>`;
   };
@@ -7340,7 +7347,7 @@ function renderGoals(){
             const dl = g.deadline ? new Date(g.deadline) : null;
             const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
             const st = done ? `<span style="color:var(--sage);">Objectif atteint</span>` : !f ? `Reste ${fmt0(g.target-g.current)} · sans échéance` : f.overdue ? `<span style="color:var(--coral);">Échéance passée</span>`
-              : f.gap >= 0 ? `<span style="color:var(--sage);">En ${when} : ≈ ${fmt0(f.projected)} · tenu</span>` : `En ${when} : ≈ ${fmt0(f.projected)} · <span style="color:var(--gold);">il manquera ${fmt0(-f.gap)}</span>`;
+              : goalVerdict(g, f, when);
             const maxV = Math.max(g.target, f ? f.projected : 0, g.current) || 1;
             const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW, tgtX = Math.min(100, g.target / maxV * 100);
             return `<button class="env-recent-row" data-objpanel="goals" style="display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:8px 0 10px; color:var(--paper);">
