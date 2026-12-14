@@ -383,7 +383,7 @@
   /* La couleur des barres est posee en ligne (background) : le reflet doit passer par-dessus. */
   /* Barres simples (11/12/2026) : meme epaisseur et meme fond que la barre Fin de mois, avec un leger degrade de la meme
      teinte (plus claire a gauche). La barre Fin de mois de l'accueil reste a plat (frontiere du coussin plus nette). */
-  .catbar-fill, .env-gauge > span{background-image:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%) !important;}
+  .catbar-fill, .env-gauge > span:not([data-env-proj]){background-image:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%) !important;}
   .env-recent > .section-title::after, .home-env .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
   html[data-scheme="light"] .modal-sheet{background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%, var(--surface) 45%);}
   /* Cartes a l'interieur des feuilles : meme degrade que les cases des onglets, en plus leger. */
@@ -5736,6 +5736,14 @@ function envelopeStatusRaw(y, m){
   const remaining = Math.max(0, rows.reduce((a,r)=>a + r.left, 0) - committed);
   return { rows, remaining, committed };
 }
+// Projection d'une enveloppe au rythme du mois (14/12/2026, comme les barres des objectifs) : ou elle arrive le dernier
+// jour (depense / jours ecoules x jours du mois). Seulement le mois en cours, a partir du 7 (avant, une grosse depense
+// fausse le rythme), et pas pour une enveloppe deja depassee. null sinon.
+function envProjection(r, y, m, now = new Date()){
+  if(y !== now.getFullYear() || m !== now.getMonth() || now.getDate() < 7) return null;
+  if(!(r.limit > 0) || !(r.spent > 0) || r.spent > r.limit) return null;
+  return r.spent / now.getDate() * new Date(y, m + 1, 0).getDate();
+}
 function envelopeRemainingForMonth(y, m){ return envelopeStatus(y, m).remaining; }
 // Ce qu'on s'attend encore a depenser dans les enveloppes pour un mois : mois en cours = au rythme
 // des enveloppes d'ici la fin du mois, mois futur = enveloppes entieres, mois passe = 0. Meme regle
@@ -6196,10 +6204,10 @@ function renderDashboard(){
               <div style="height:18px;"></div>
 `; })()}
             <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
-              ${rows.map(r=>{ const lft = r.limit - r.spent; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
+              ${rows.map(r=>{ const lft = r.limit - r.spent, proj = envProjection(r, state.viewY, state.viewM), pw = proj == null ? 0 : Math.round(Math.min(1, proj / r.limit) * 100), pc = proj != null && proj > r.limit + 0.5 ? 'var(--coral)' : 'var(--sage)'; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
                 <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
                 <span style="width:104px; flex-shrink:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
-                <span class="env-gauge" style="flex:1; min-width:30px; height:10px; border-radius:5px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); overflow:hidden;"><span style="display:block; height:100%; border-radius:5px; width:${r.limit>0 ? Math.round(Math.min(1, r.spent/r.limit)*100) : (r.spent>0 ? 100 : 0)}%; background:${lft<0 ? 'var(--coral)' : r.limit>0 && r.spent/r.limit>0.8 ? 'var(--gold)' : 'var(--sage)'};"></span></span>
+                <span class="env-gauge" style="position:relative; flex:1; min-width:30px; height:10px; border-radius:5px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); overflow:hidden;">${pw ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; border-radius:5px; width:${pw}%; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pc} 45%, transparent) 0 4px, color-mix(in srgb, ${pc} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; border-radius:5px; width:${r.limit>0 ? Math.round(Math.min(1, r.spent/r.limit)*100) : (r.spent>0 ? 100 : 0)}%; background:${lft<0 ? 'var(--coral)' : r.limit>0 && r.spent/r.limit>0.8 ? 'var(--gold)' : 'var(--sage)'};"></span></span>
                 <span data-env-left class="mono" style="min-width:86px; text-align:right; font-size:14px; font-weight:600; color:${lft<0?'var(--coral)':'var(--paper)'};">${lft<0?'−':''}${fmt2(Math.abs(lft))}</span>
               </button>`; }).join('')}
             </div>

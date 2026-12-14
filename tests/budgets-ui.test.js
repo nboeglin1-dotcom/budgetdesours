@@ -449,7 +449,10 @@ test('B20 Accueil épuré : Fin de mois avec l’écart au coussin, Il me reste 
     assert.match(await page.textContent('.home-legend'), /^\s*Encore 200\s€ à dépenser sans toucher au coussin\s*$/);
     assert.equal(await page.$('.home-balance .catbar-track'), null);            // plus de barre dans la case
     assert.match(await page.textContent('.home-env'), /^\s*Il me reste\s*Alimentation/);           // plus de total : les lignes seules
-    const g = await page.$$eval('.home-env .env-gauge > span', els => els.map(e => [e.style.width, e.style.background]));
+    const g = await page.$$eval('.home-env .env-gauge > [data-env-spent]', els => els.map(e => [e.style.width, e.style.background]));
+    // projection hachurée au rythme du mois (14/12/2026) : Alimentation seulement (Loisirs déjà dépassée)
+    const pr = await page.$$eval('.home-env [data-env-proj]', els => els.map(e => e.style.width));
+    assert.deepEqual(pr, ['42%']);
     assert.deepEqual(g.map(x => x[0]), ['33%', '100%']);                       // Alimentation 100/300, Loisirs dépassée
     assert.match(g[1][1], /coral/);
     await page.evaluate(() => { state.data.caTracker.communCushion = 1500; rerender(); });
