@@ -1384,6 +1384,7 @@ if(typeof document !== 'undefined'){
   document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible'){ syncNow(); try{ repasChargerPromos(); }catch(e){} } });
   setTimeout(()=>{ try{ repasChargerPromos(); }catch(e){} }, 1500);
   // Ouverture depuis la notification des promos : directement sur la liste de courses.
+  try{ const m = location.search.match(/[?&]epure=([01])/); if(m){ localStorage.setItem('solde-repas-epure', m[1]); history.replaceState(null, '', location.pathname); if(m[1] === '1') setTimeout(()=>{ state.repasOpen = true; state.repasView = 'semaine'; state.repasWeek = 0; rerender(); }, 300); } }catch(e){}
   try{ if(/[?&]repas=1/.test(location.search)){ history.replaceState(null, '', location.pathname); setTimeout(()=>{ state.repasOpen = true; state.repasView = 'liste'; state.repasWeek = 0; try{ const m = repasPromosMeta(); if(m && m.maj) localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} rerender(); }, 300); } }catch(e){}
   window.addEventListener('online', ()=>syncNow());
 }
@@ -3465,17 +3466,17 @@ function renderRepasFrigo(){
     let ks = keys.concat(perso.filter(x=>x.s === id).map(x=>x.k)).filter(k=>!masque.includes(k)).filter(k=>!place[k] || place[k] === id);
     RP_CELLIER.forEach(([id2, , keys2])=>{ if(id2 !== id) keys2.concat(perso.filter(x=>x.s === id2).map(x=>x.k)).forEach(k=>{ if(place[k] === id && !ks.includes(k) && !masque.includes(k)) ks.push(k); }); });
     if(id === 'frais') ks = ks.filter(k=>!RP_SAISON[k] || repasLegSaison(k, mois) || set.has(rpCleNorm(k))).filter(k=>!RP_FRUITS[k] || RP_FRUITS[k].mois.includes(mois) || set.has(rpCleNorm(k)));
-    const n = ks.filter(k=>set.has(rpCleNorm(k))).length, open = ranger || (ouvert[id] !== undefined ? ouvert[id] : id === 'viande' || id === 'congel');
+    const n = ks.filter(k=>set.has(rpCleNorm(k))).length, open = ranger || (ouvert[id] !== undefined ? ouvert[id] : repasEpure() ? n > 0 : id === 'viande' || id === 'congel');
     return `<div class="card" style="${RP_CARD}">
       <button data-rp="cellier-sec" data-k="${id}" style="display:flex; width:100%; align-items:center; justify-content:space-between; background:none; border:none; padding:0; min-height:28px; color:var(--paper);"><span style="${RP_TITRE}">${titre}</span><span style="font-size:12px; color:${n ? 'var(--sage)' : 'var(--paperDim)'};">${n ? `${n} coché${n>1?'s':''}` : 'rien'} ${open ? '▾' : '▸'}</span></button>
       ${open ? `<div style="display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 10px;">${ks.map(k=>ranger ? `<button data-rp="ranger-choisir" data-k="${escapeHtml(k)}" style="padding:7px 11px; border-radius:999px; font-size:12.5px; border:1px dashed ${dep === k ? 'var(--accent)' : 'var(--line)'}; background:${dep === k ? 'color-mix(in srgb, var(--accent) 22%, transparent)' : 'none'}; color:var(--paper);">${escapeHtml(repasStockNom(k))} ✎</button>` : chip(k)).join('')}</div>
       ${ranger && dep && ks.includes(dep) ? `<div style="padding:0 0 12px;"><div style="display:flex; gap:6px; margin-bottom:8px;"><input id="rpRenom" class="field-input" value="${escapeHtml(repasStockNom(dep))}" autocomplete="off" style="margin:0; height:38px;"><button data-rp="stock-renommer" data-k="${escapeHtml(dep)}" class="btn-ghost" style="flex-shrink:0; padding:0 12px;">Renommer</button></div><div style="${RP_AIDE} margin-bottom:6px;">Ranger dans :</div><div style="display:flex; flex-wrap:wrap; gap:6px;">${RP_CELLIER.filter(([i2])=>i2 !== id).map(([i2, t2])=>`<button data-rp="ranger-vers" data-k="${escapeHtml(dep)}" data-s="${i2}" style="padding:7px 11px; border-radius:10px; font-size:12.5px; border:1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--paper);">${escapeHtml(t2.split(' :')[0])}</button>`).join('')}</div><div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">${state.repasSupprConfirm === dep ? `<span style="font-size:12.5px; color:var(--coral);">Supprimer « ${escapeHtml(repasStockNom(dep))} » du cellier ?</span><span style="display:flex; gap:12px;"><button data-rp="stock-suppr-non" style="background:none; border:none; color:var(--paperDim); font-size:12.5px; padding:6px 0;">Non</button><button data-rp="stock-supprimer" data-k="${escapeHtml(dep)}" style="background:none; border:none; color:var(--coral); font-size:12.5px; font-weight:700; padding:6px 0;">Oui, supprimer</button></span>` : `<span></span><button data-rp="stock-suppr-ask" data-k="${escapeHtml(dep)}" style="background:none; border:none; color:var(--coral); font-size:12.5px; padding:6px 0;">Supprimer cet aliment</button>`}</div></div>` : ''}
-      ${ranger ? '' : `<div style="display:flex; gap:6px;"><input id="stockAdd_${id}" class="field-input" placeholder="Ajouter un aliment" autocomplete="off" style="margin:0; height:36px;"><button data-rp="stock-add" data-k="${id}" class="btn-ghost" style="flex-shrink:0; padding:0 12px;">${icon('plus',13)}</button></div>`}` : ''}
+      ${ranger || repasEpure() ? '' : `<div style="display:flex; gap:6px;"><input id="stockAdd_${id}" class="field-input" placeholder="Ajouter un aliment" autocomplete="off" style="margin:0; height:36px;"><button data-rp="stock-add" data-k="${id}" class="btn-ghost" style="flex-shrink:0; padding:0 12px;">${icon('plus',13)}</button></div>`}` : ''}
     </div>`;
   }).join('');
   window._rpCellierVisibles = RP_CELLIER.flatMap(([id, , keys])=>keys.concat(perso.filter(x=>x.s === id).map(x=>x.k))).filter(k=>!masque.includes(k)).filter(k=>!RP_SAISON[k] || repasLegSaison(k, mois)).filter(k=>!RP_FRUITS[k] || RP_FRUITS[k].mois.includes(mois));
   const plats = repasFrigoPlats(), libres = repasCreneauxLibres(4);
-  return `<div style="${RP_AIDE} margin:0 4px 10px;">Coche ce que tu as, avec les quantités : les menus et les courses en tiennent compte.</div>
+  return `${repasEpure() ? '' : `<div style="${RP_AIDE} margin:0 4px 10px;">Coche ce que tu as, avec les quantités : les menus et les courses en tiennent compte.</div>`}
     <button data-rp="cellier-plan" class="btn-primary" style="width:100%; justify-content:center; margin:0 0 10px; min-height:48px;"${fr.length ? '' : ' disabled'}>${icon('spark',14)} Créer les repas avec mon cellier</button>
     ${state.repasFrigoMsg ? `<div style="font-size:12px; color:var(--gold); margin:-4px 2px 8px;">${escapeHtml(state.repasFrigoMsg)}</div>` : ''}
     ${(state.repasARanger || []).length ? (()=>{ const w = state.repasARanger[0], cur = place[w] || ((perso.find(x=>x.k === w) || {}).s) || 'placard';
@@ -4019,9 +4020,75 @@ const RP_CARD = 'padding:12px 14px; margin:0 0 10px;';
 const RP_TITRE = 'font-size:15px; font-weight:600; color:var(--paper);';
 const RP_LABEL = 'font-size:13px; font-weight:600; color:var(--paperDim); margin:16px 4px 8px;';
 const RP_AIDE = 'font-size:12px; color:var(--paperDim); line-height:1.5;';
+// ===== Version epuree (essai) : 3 onglets, une ligne par repas. Memes donnees, memes actions que la version complete.
+function repasEpure(){ try{ return localStorage.getItem('solde-repas-epure') === '1'; }catch(e){ return false; } }
+function renderRepasPanelEpure(){
+  let view = state.repasView || 'semaine'; const off = state.repasWeek || 0;
+  const tab = (id, l, on) => `<button data-rp="view" data-v="${id}" style="flex:1; height:36px; border:none; border-radius:10px; background:${on ? 'var(--surface)' : 'none'}; color:${on ? 'var(--paper)' : 'var(--paperDim)'}; font-size:13.5px; font-weight:${on ? 700 : 500};">${l}</button>`;
+  const ico = (id, ic, lab) => `<button data-rp="view" data-v="${id}" aria-label="${lab}" style="flex-shrink:0; width:40px; height:40px; border-radius:12px; border:1px solid var(--line); background:${view === id ? 'color-mix(in srgb, var(--accent) 16%, transparent)' : 'none'}; color:${view === id ? 'var(--accent)' : 'var(--paperDim)'}; display:flex; align-items:center; justify-content:center;">${icon(ic,18)}</button>`;
+  const menuLike = ['semaine','recette','choisir'].includes(view);
+  const barre = `<div style="display:flex; gap:6px; align-items:center;"><div style="flex:1; display:flex; gap:2px; padding:3px; border-radius:12px; background:var(--surfaceHi);">${tab('semaine','Menu', menuLike)}${tab('frigo','Cellier', view === 'frigo')}${tab('liste','Courses', view === 'liste')}</div>${ico('recettes','repas','Recettes')}${ico('reglages','more','Réglages')}</div>`;
+  let body = '', fixe = '';
+  if(view === 'semaine'){ body = renderRepasSemaineEpure(off); fixe = `<div style="margin-top:10px;">${repasWeekNav(off)}${renderRepasBudgetMini(off)}</div>`; }
+  else if(view === 'liste'){ body = renderRepasListe('g'); fixe = `<div style="margin-top:10px;">${repasFenetreNav()}${renderRepasBudget('g')}</div>`; }
+  else if(view === 'frigo'){ body = renderRepasCellierEpure(); fixe = renderRepasQteCarte(); }
+  else if(view === 'recette') body = renderRepasRecette();
+  else if(view === 'choisir') body = renderRepasChoisir();
+  else if(view === 'import') body = renderRepasImport();
+  else if(view === 'recettes') body = renderRepasRecettes();
+  else if(view === 'ajout') body = renderRepasAjout();
+  else body = `<div class="card" style="${RP_CARD} display:flex; align-items:center; justify-content:space-between; gap:10px;"><span style="${RP_AIDE}"><b style="color:var(--paper);">Version épurée</b> (essai)</span><button data-rp="epure-off" class="btn-ghost" style="padding:6px 12px; font-size:12.5px;">Revenir à la version complète</button></div>` + renderRepasReglages();
+  setPanel('repas', 'Repas', barre + fixe, body);
+  return '';
+}
+// Budget en une ligne : courses de la semaine, ce qui restera, et une barre fine.
+function renderRepasBudgetMini(off){
+  const env = repasEnveloppe(); if(!env) return '';
+  const D = repasDispo(off), cout = repasCoutSemaine(off), dispo = D ? D.dispo : env.left, apres = dispo - cout;
+  const pct = dispo > 0 ? Math.min(100, Math.round(cout / dispo * 100)) : 100, col = apres < 0 ? 'var(--coral)' : 'var(--gold)';
+  return `<div style="margin:0 0 4px;"><div style="display:flex; justify-content:space-between; align-items:baseline; font-size:13.5px;"><span><b class="mono" style="color:${col};">≈ ${Math.round(cout)} €</b> de courses</span><span>reste <b class="mono" style="color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</b></span></div>
+    <div style="height:6px; border-radius:3px; background:var(--lineSoft); margin-top:6px;"><div style="width:${pct}%; height:6px; border-radius:3px; background:${col};"></div></div></div>`;
+}
+function renderRepasSemaineEpure(off){
+  const today = localYMD(new Date()), demain = localYMD(new Date(Date.now() + 864e5)), r = repasData(), st = repasStockSet();
+  const jours = repasWeekDates(off).filter(d=>off !== 0 || localYMD(d) >= today);
+  const ligne = (ymd, slot) => {
+    const s = repasSlot(ymd, slot), rec = s.plat ? repasDeSaison(repasRecette(s.plat), ymd) : null, cle = ymd + slot, n = repasPers(ymd, slot), m = (r.mange || {})[cle];
+    const lab = slot === 'midi' ? 'Midi' : 'Soir';
+    if(!rec) return `<div style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--lineSoft);"><span style="width:26px;"></span>
+      <button data-rp="pick" data-ymd="${ymd}" data-slot="${slot}" style="flex:1; text-align:left; background:none; border:none; padding:0; color:var(--paper);"><span style="display:block; font-size:14.5px; font-weight:600; color:${s.special ? 'var(--paper)' : 'var(--accent)'};">${s.special === 'dehors' ? 'À l’extérieur' : s.special === 'restes' ? 'Restes' : '+ Choisir un plat'}</span><span style="display:block; font-size:12px; color:var(--paperDim);">${lab}</span></button></div>`;
+    const manque = repasAAcheter(repasLignesRepas(ymd, slot, rec).filter(l=>l.unite !== 'txt'), st).length;
+    const passe = ymd <= today;
+    const rond = !passe ? '<span style="width:26px; flex-shrink:0;"></span>'
+      : m === 1 ? `<button data-rp="repas-annuler" data-ymd="${ymd}" data-slot="${slot}" aria-label="Fait (toucher pour annuler)" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; border:none; background:var(--sage); color:#fff; display:flex; align-items:center; justify-content:center;">${icon('check',14)}</button>`
+      : m === 2 ? `<button data-rp="repas-annuler" data-ymd="${ymd}" data-slot="${slot}" aria-label="Pas fait (toucher pour annuler)" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; border:1.5px solid var(--line); background:none; color:var(--paperDim); display:flex; align-items:center; justify-content:center;">${icon('x',12)}</button>`
+      : `<button data-rp="repas-fait" data-ymd="${ymd}" data-slot="${slot}" aria-label="Marquer comme fait" style="width:26px; height:26px; flex-shrink:0; border-radius:50%; border:1.8px solid color-mix(in srgb, var(--sage) 70%, var(--line)); background:none;"></button>`;
+    const sous = m === 1 ? 'fait · cellier à jour' : m === 2 ? 'pas fait' : manque ? `${manque} à acheter` : 'tout au cellier';
+    return `<div style="padding:10px 0; border-top:1px solid var(--lineSoft);"><div style="display:flex; align-items:center; gap:10px;">${rond}
+      <button data-rp="recette" data-id="${rec.id}" data-ymd="${ymd}" data-slot="${slot}" style="flex:1; min-width:0; text-align:left; background:none; border:none; padding:0; color:var(--paper);"><span style="display:block; font-size:14.5px; font-weight:700; line-height:1.3; ${m ? 'color:var(--paperDim);' : ''}">${escapeHtml(rec.nom)}</span><span style="display:block; font-size:12px; color:${!m && manque ? 'var(--gold)' : 'var(--paperDim)'};">${lab} · ${sous}</span></button>
+      <button data-rp="pers-ouvrir" data-ymd="${ymd}" data-slot="${slot}" aria-label="Nombre de personnes : ${n}" style="flex-shrink:0; min-width:30px; height:28px; padding:0 8px; border-radius:999px; border:none; background:color-mix(in srgb, var(--accent) 16%, transparent); color:var(--accent); font-size:13px; font-weight:700;">${n}</button>
+      ${m ? '' : `<button data-rp="changer" data-ymd="${ymd}" data-slot="${slot}" aria-label="Changer de plat" style="flex-shrink:0; width:30px; height:30px; border:none; background:none; color:var(--paperDim); display:flex; align-items:center; justify-content:center;">${icon('repeat',16)}</button>`}</div>
+      ${state.repasPersOuvert === cle ? `<div style="display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 0 36px;">${[1,2,3,4,5,6,7,8,10,12].map(k=>`<button data-rp="pers-set" data-ymd="${ymd}" data-slot="${slot}" data-n="${k}" style="min-width:36px; height:32px; border-radius:10px; border:1px solid ${k === n ? 'var(--accent)' : 'var(--line)'}; background:${k === n ? 'color-mix(in srgb, var(--accent) 20%, transparent)' : 'none'}; color:var(--paper); font-size:13px;">${k}</button>`).join('')}</div>` : ''}
+    </div>`;
+  };
+  const jour = d => { const y = localYMD(d); const t = y === today ? 'Aujourd’hui' : y === demain ? 'Demain' : d.toLocaleDateString('fr-FR', { weekday:'long', day:'numeric' });
+    return `<div style="margin:0 0 14px;"><div style="font-size:12.5px; font-weight:700; color:${y === today ? 'var(--accent)' : 'var(--paperDim)'}; text-transform:capitalize; margin:0 0 2px;">${t}</div>${ligne(y, 'midi')}${ligne(y, 'soir')}</div>`; };
+  return `${off === 0 ? renderRepasConfirmer() : ''}${off === 0 ? renderRepasRappel() : ''}${jours.map(jour).join('') || `<div style="${RP_AIDE} text-align:center; padding:20px 0;">Semaine terminée.</div>`}`;
+}
+// Cellier epure : un seul champ pour chercher ou ajouter, puis les sections (ouvertes si elles ont quelque chose).
+function renderRepasCellierEpure(){
+  const q = state.repasCherche || '';
+  return `<div style="display:flex; gap:8px; margin:0 0 12px;"><input id="epCherche" class="field-input" value="${escapeHtml(q)}" placeholder="Chercher ou ajouter un aliment" autocomplete="off" style="margin:0; height:42px;" oninput="repasFiltrerCellier(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault(); repasAction({rp:'ep-add'});}" enterkeyhint="done"><button data-rp="ep-add" class="btn-ghost" style="flex-shrink:0; width:42px; height:42px; padding:0; justify-content:center;" aria-label="Ajouter">${icon('plus',18)}</button></div>
+    <div id="epCellier">${renderRepasFrigo()}</div>`;
+}
+function repasFiltrerCellier(v){
+  state.repasCherche = v; const t = rpNorm(v);
+  document.querySelectorAll('#epCellier [data-rp="stock-chip"]').forEach(b=>{ b.style.display = !t || rpNorm(b.textContent).includes(t) ? '' : 'none'; });
+}
 function renderRepasPanel(){
   if(!state.repasOpen) return '';
   const view = state.repasView || 'semaine', off = state.repasWeek || 0;
+  if(repasEpure()) return renderRepasPanelEpure();
   const pills = `<div class="filter-pills" style="background:var(--surfaceHi); width:100%;">${[['semaine','Menu'],['frigo','Cellier'],['liste','Courses'],['recettes','Recettes'],['reglages','Régime']].map(([id,l])=>`<button data-rp="view" data-v="${id}" class="${view===id || ((view==='choisir' || view==='recette') && id==='semaine') || ((view==='ajout' || view==='import') && id==='recettes') ? 'active' : ''}" style="flex:1;">${l}</button>`).join('')}</div>`;
   let body = '';
   if(view === 'semaine') body = renderRepasSemaine(off);
@@ -4521,7 +4588,7 @@ function renderRepasAjout(){
 function renderRepasReglages(){
   const g = repasData().reglages;
   const num = (id, v, lab, sub) => `<div style="display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--lineSoft);"><span style="flex:1; min-width:0;"><span style="display:block; font-size:14px; font-weight:500;">${lab}</span>${sub ? `<span style="display:block; font-size:12px; color:var(--paperDim);">${sub}</span>` : ''}</span><input data-rp-num="${id}" type="number" inputmode="numeric" min="0" step="1" value="${v}" class="field-input" style="width:84px; margin:0; text-align:right; padding:8px 10px;"></div>`;
-  return `${renderRepasExclus()}<div class="card" style="${RP_CARD}">
+  return `${repasEpure() ? '' : `<button data-rp="epure-on" class="card" style="${RP_CARD} width:100%; display:flex; align-items:center; justify-content:space-between; color:var(--paper); text-align:left;"><span><span style="${RP_TITRE}">Essayer la version épurée</span><br><span style="${RP_AIDE}">3 onglets, une ligne par repas. Mêmes données.</span></span>${icon('chevronR',16)}</button>`}${renderRepasExclus()}<div class="card" style="${RP_CARD}">
       <div style="${RP_TITRE} margin-bottom:2px;">Assiette de Julie, midi et soir</div>
       <div style="font-size:12px; color:var(--paperDim); margin-bottom:4px;">Poids cuits, en grammes.</div>
       ${num('prot', g.prot, 'Viande, volaille, œufs', 'œufs : comptés en nombre')}
@@ -4540,6 +4607,7 @@ function renderRepasReglages(){
     <div style="font-size:12px; color:var(--paperDim); line-height:1.5; margin:4px 2px 8px;">Le reste de la famille garde des portions normales (150 g de viande ou poisson, 80 g de féculent cru). Les quantités crues de Julie sont déduites de ses poids cuits.</div>`;
 }
 function bindRepas(app){
+  { const c = app.querySelector('#epCherche'); if(c && c.value) repasFiltrerCellier(c.value); }
   app.querySelectorAll('[data-repas-open]').forEach(el=>el.addEventListener('click', ()=>{ repasChargerPromos(); const m = repasPromosMeta(); if(m && m.maj){ try{ localStorage.setItem('solde-promos-vu', m.maj); }catch(e){} } state.repasOpen = true; state.repasView = 'semaine'; state.repasWeek = 0; state.envListFilter = null;
     try{ const pris = repasConsommer(); if(pris && pris.length) setTimeout(()=>showToast(`Cellier mis à jour après les repas : ${pris.map(k=>repasFrigoNom(k).toLowerCase()).slice(0, 4).join(', ')}`), 400); }catch(e){}
     const ww = ((state.data.repas || {}).auto || {}); if(!ww[repasWeekKey(0)]) repasAutoRemplir(0); else rerender(); }));
@@ -4654,6 +4722,20 @@ function repasAction(ds){
       const f = r.frigo || []; if(f.some(x=>rpCleNorm(x) === n)) r.frigo = f.filter(x=>rpCleNorm(x) !== n).concat(vk);
       const q = Object.assign({}, r.qte || {}); if(q[n]){ q[nv] = q[n]; delete q[n]; } r.qte = q;
     });
+  }
+  if(a === 'epure-on'){ try{ localStorage.setItem('solde-repas-epure', '1'); }catch(e){} showToast('Version épurée'); return repasGo({ repasView:'semaine', repasWeek:0 }); }
+  if(a === 'epure-off'){ try{ localStorage.setItem('solde-repas-epure', '0'); }catch(e){} showToast('Version complète'); return repasGo({ repasView:'semaine' }); }
+  if(a === 'ep-add'){
+    const el = document.getElementById('epCherche'), v = String(el ? el.value : '').trim();
+    if(v.length < 2) return;
+    const sec = repasDevinerSection(v.toLowerCase()); state.repasCherche = '';
+    // Meme chemin que le champ d'une section : pas de doublon, quantite par defaut, case Mes quantites ouverte.
+    let tmp = document.getElementById('stockAdd_' + sec), cree = false;
+    if(!tmp){ tmp = document.createElement('input'); tmp.id = 'stockAdd_' + sec; tmp.style.display = 'none'; document.body.appendChild(tmp); cree = true; }
+    tmp.value = v;
+    const o = Object.assign({}, state.repasCellierOuvert || {}); o[sec] = true; state.repasCellierOuvert = o;
+    try{ repasAction({ rp:'stock-add', k: sec }); } finally { if(cree) tmp.remove(); }
+    return showToast('Ajouté dans ' + ((RP_CELLIER.find(c=>c[0] === sec) || [,''])[1]).split(' :')[0]);
   }
   if(a === 'menu-pick') return setState({ repasMenuPick: state.repasMenuPick === ds.k ? null : ds.k });
   if(a === 'frigo-menu'){
