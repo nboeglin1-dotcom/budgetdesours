@@ -7264,7 +7264,7 @@ function renderGoals(){
         <div style="display:flex; align-items:baseline; gap:6px; margin-top:8px;"><span class="mono" style="font-size:26px; font-weight:700;">${fmt0(g.current)}</span><span style="font-size:12.5px; color:var(--paperDim);">sur ${fmt0(g.target)}</span></div>
         <div style="position:relative; height:10px; border-radius:5px; background:var(--lineSoft); margin:12px 0 6px;">
           ${f && !done ? `<div style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:5px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 5px, color-mix(in srgb, ${g.color} 20%, transparent) 5px 10px);"></div>` : ''}
-          <div style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:5px; background:${g.color};"></div>
+          <div style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:5px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${g.color};"></div>
           <div title="objectif" style="position:absolute; left:calc(${tgtX}% - 1px); top:-4px; width:2px; height:18px; border-radius:1px; background:var(--paper);"></div>
         </div>
         <div style="font-size:12.5px; line-height:1.5;">${verdict}</div>
@@ -7358,7 +7358,7 @@ function renderGoals(){
               </span>
               <span style="position:relative; display:block; height:6px; border-radius:3px; background:var(--lineSoft); margin:7px 0 5px 17px;">
                 ${f ? `<span style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 4px, color-mix(in srgb, ${g.color} 18%, transparent) 4px 8px);"></span>` : ''}
-                <span style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:${g.color};"></span>
+                <span style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${g.color};"></span>
                 <span style="position:absolute; left:calc(${tgtX}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>
               </span>
               <span style="display:block; font-size:12px; color:var(--paperDim); margin-left:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st}</span>
