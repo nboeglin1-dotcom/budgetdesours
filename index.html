@@ -2220,7 +2220,7 @@ function renderChallengeCard(){
     const barred = c.kind !== 'green';
     return `<span style="display:block; min-width:0;">
       <span style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px;"><b style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st.won ? `${icon('check',11)} ` : ''}${escapeHtml(challengeLabel(c))}</b><span style="font-size:11px; white-space:nowrap; color:${st.lost ? 'var(--coral)' : 'var(--paperDim)'};">${escapeHtml(st.lost ? (st.past ? 'raté' : st.text) : st.won ? 'réussi' : st.text)}</span></span>
-      ${barred ? `<span class="catbar-track" style="display:block; margin-top:4px; height:6px;"><span class="catbar-fill" style="display:block; width:${Math.max(0, Math.min(100, Math.round(st.pct)))}%; background:${tone};"></span></span>` : ''}
+      ${barred ? progressBar({ value: Math.max(0, st.pct), target: 100, color: tone, style: 'margin-top:6px;' }) : ''}
     </span>`;
   };
   return `<button class="card challenge-card" data-challenge-open="1" aria-label="Défis du mois : ${cs.map(c=>escapeHtml(challengeLabel(c))).join(' ; ')}" style="display:flex; align-items:center; gap:10px; padding:8px 12px; margin:0; text-align:left; color:var(--paper); width:100%; flex-shrink:0;${allWon ? ' background:color-mix(in srgb, var(--sage) 16%, var(--surface)); border-color:color-mix(in srgb, var(--sage) 45%, transparent);' : anyLost ? ' border-color:color-mix(in srgb, var(--coral) 40%, transparent);' : ''}">
@@ -4077,7 +4077,7 @@ function renderRepasBudgetMini(off){
   const D = repasDispo(off), cout = repasCoutSemaine(off), dispo = D ? D.dispo : env.left, apres = dispo - cout;
   const pct = dispo > 0 ? Math.min(100, Math.round(cout / dispo * 100)) : 100, col = apres < 0 ? 'var(--coral)' : 'var(--gold)';
   return `<div style="margin:0 0 4px;"><div style="display:flex; justify-content:space-between; align-items:baseline; font-size:13.5px;"><span><b class="mono" style="color:${col};">≈ ${Math.round(cout)} €</b> de courses</span><span>reste <b class="mono" style="color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</b></span></div>
-    <div style="height:6px; border-radius:3px; background:var(--lineSoft); margin-top:6px;"><div style="width:${pct}%; height:6px; border-radius:3px; background:${col};"></div></div></div>`;
+    ${progressBar({ value: cout, target: dispo > 0 ? dispo : 0, color: col, style: 'margin-top:8px;' })}</div>`;
 }
 function renderRepasSemaineEpure(off){
   const today = localYMD(new Date()), demain = localYMD(new Date(Date.now() + 864e5)), r = repasData(), st = repasStockSet();
@@ -4316,7 +4316,7 @@ function renderRepasBudget(off){
     return `<div class="card" style="padding:12px 14px; margin:0;">
       <div style="display:flex; justify-content:space-between; align-items:baseline;"><span style="font-size:12px; color:var(--paperDim);">Dans le chariot</span><span style="font-size:12px; color:var(--paperDim);">Il restera dans ${escapeHtml(env.label)}</span></div>
       <div style="display:flex; justify-content:space-between; align-items:baseline;"><span class="mono" style="font-size:20px; font-weight:700; color:var(--gold);">≈ ${Math.round(panier)} €</span><span class="mono" style="font-size:20px; font-weight:700; color:${apres < 0 ? 'var(--coral)' : 'var(--paper)'};">${Math.round(apres)} €</span></div>
-      <div style="height:8px; border-radius:4px; background:var(--lineSoft); margin:7px 0 5px; overflow:hidden; display:flex;"><div style="width:${pP}%; background:var(--gold);"></div><div style="width:${pR}%; background:color-mix(in srgb, ${col} 45%, transparent);"></div></div>
+      ${progressBar({ value: panier, target: env.left > 0 ? env.left : 0, proj: cout, color: 'var(--gold)', projColor: col, style: 'margin:9px 0 7px;' })}
       <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--paperDim);"><span>${reste >= 0.5 ? `encore ≈ ${Math.round(reste)} € à prendre` : 'tout est dans le chariot'}</span><span>liste ≈ ${Math.round(cout)} € · prix moyens</span></div>
     </div>`;
   }
@@ -5772,6 +5772,15 @@ function envelopeStatusRaw(y, m){
   const remaining = Math.max(0, rows.reduce((a,r)=>a + r.left, 0) - committed);
   return { rows, remaining, committed };
 }
+// Barre de progression unique de l'appli (15/12/2026), sur le modele des objectifs : piste fine, plein a la couleur
+// (degrade blanc via .catbar-fill), hachures = projection (ce qui arrive), trait blanc = cible/limite.
+// Echelle : le plus grand de la cible, de la projection et de la valeur, pour que le depassement se voie.
+function progressBar({ value = 0, target = 0, proj = null, color = 'var(--sage)', projColor = null, tick = true, cls = '', style = '' } = {}){
+  const maxV = Math.max(target > 0 ? target : 0, proj > 0 ? proj : 0, value > 0 ? value : 0) || 1;
+  const w = v => Math.round(Math.max(0, Math.min(100, v / maxV * 100)));
+  const pc = projColor || color, pw = proj > 0 && proj > value ? w(proj) : 0;
+  return `<span class="pbar ${cls}" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); ${style}">${pw ? `<span data-bar-proj style="position:absolute; left:0; top:0; bottom:0; width:${pw}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pc} 45%, transparent) 0 4px, color-mix(in srgb, ${pc} 18%, transparent) 4px 8px);"></span>` : ''}<span class="catbar-fill" style="position:absolute; left:0; top:0; bottom:0; display:block; width:${w(value)}%; border-radius:3px; background:${color};"></span>${tick && target > 0 ? `<span data-bar-tick style="position:absolute; left:calc(${w(target)}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>` : ''}</span>`;
+}
 // Projection d'une enveloppe au rythme du mois (14/12/2026, comme les barres des objectifs) : ou elle arrive le dernier
 // jour (depense / jours ecoules x jours du mois). Seulement le mois en cours, a partir du 7 (avant, une grosse depense
 // fausse le rythme), et pas pour une enveloppe deja depassee. null sinon.
@@ -6253,7 +6262,7 @@ function renderDashboard(){
                   <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
                   <span data-env-left class="mono" style="font-size:14px; font-weight:600; color:${over?'var(--coral)':'var(--paper)'};">${over?'−':''}${fmt2(Math.abs(lft))}</span>
                 </span>
-                <span class="env-gauge" style="position:relative; display:block; height:6px; border-radius:3px; background:var(--lineSoft); margin:7px 0 0 17px;">${projW ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pcol} 45%, transparent) 0 4px, color-mix(in srgb, ${pcol} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${col};"></span>${tgtX != null ? `<span data-env-limit style="position:absolute; left:calc(${tgtX}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>` : ''}</span>
+                <span class="env-gauge" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:7px 0 0 17px;">${projW ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pcol} 45%, transparent) 0 4px, color-mix(in srgb, ${pcol} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${col};"></span>${tgtX != null ? `<span data-env-limit style="position:absolute; left:calc(${tgtX}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>` : ''}</span>
               </button>`; }).join('')}
             </div>
           </div>` : ''}
@@ -6570,7 +6579,7 @@ function renderTransactions(){
             </div>
           </div>
           ${(()=>{ const big = filtered ? net : net + upNet; return `<button data-txtrend="1" aria-label="Voir les 4 derniers mois" class="mono tx-big" style="display:block; background:none; border:none; padding:0; text-align:left; font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--mint)'};">${big<0?'−':'+'}${fmt2(Math.abs(big))}</button>`; })()}
-          <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${Math.round(ratio*100)}%; background:${ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--sage)'};"></div></div>
+          ${progressBar({ value: outDone, target: inDone, color: ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--sage)', style: 'margin-top:12px;' })}
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">${opCount} opération${opCount>1?'s':''}${(()=>{ const last = donePart.map(t=>new Date(t.date)).sort((a,b)=>b-a)[0]; return last ? ` · dernière le ${last.toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : ''; })()}${(()=>{ const n = upPart.filter(t=>isRealIncExp(t)).length; return n ? ` · ${n} à venir` : ''; })()}</div>
         </div>
         <div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
@@ -6728,7 +6737,9 @@ function renderBudgets(){
               <div style="font-size:13.5px; color:var(--paperDim); margin-top:12px;">Aucune enveloppe pour l'instant. Touche + pour en créer une, avec une limite.</div>
             </div>` : `
           <div class="mono env-total-left" style="font-size:32px; font-weight:600; letter-spacing:-.5px; color:${left<0?'var(--coral)':'var(--paper)'};">${left<0?'−':''}${fmt2(Math.abs(left))}</div>
-          <div class="catbar-track env-total-bar" style="margin-top:8px;"><div class="catbar-fill" style="width:${totalLimit>0 ? Math.min(100, Math.round(totalSpent/totalLimit*100)) : 0}%; background:${left<0?'var(--coral)':totalSpent>totalLimit*0.8?'var(--gold)':'var(--sage)'};"></div></div>
+          ${(()=>{ const pj = allExpenseCats.map(c=>({ spent: byCat[c.id]||0, limit: effectiveLimit(c.id) })).map(r=>envProjection(r, state.viewY, state.viewM) ?? r.spent);
+            const tp = pj.reduce((a,b)=>a+b,0), any = allExpenseCats.some(c=>envProjection({ spent: byCat[c.id]||0, limit: effectiveLimit(c.id) }, state.viewY, state.viewM) != null);
+            return progressBar({ value: totalSpent, target: totalLimit, proj: any ? tp : null, color: left<0 ? 'var(--coral)' : 'var(--sage)', projColor: tp > totalLimit + 0.5 ? 'var(--coral)' : 'var(--sage)', cls: 'env-total-bar', style: 'margin-top:12px;' }); })()}
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(totalLimit)}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''}${left>0 ? ` · ≈ ${fmt0(left/daysLeft)}/jour` : ''}` : ' · mois terminé'}</div>`}
         </div>
         ${renderChallengeCard()}
@@ -6818,7 +6829,8 @@ function renderBudgets(){
                 ? `<span data-env-left class="mono" style="font-size:18px; font-weight:700; color:${over?'var(--coral)':(limit-spent>0?'var(--mint)':'var(--paper)')};">${over ? `−${fmt0(spent-limit)}` : fmt0(limit-spent)}</span>`
                 : `<span class="mono" style="font-size:13.5px;">${fmt0(spent)}</span>`}
             </div>
-            <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${pct}%; background:${barColor};"></div></div>
+            ${(()=>{ const pj = limit>0 ? envProjection({ spent, limit }, state.viewY, state.viewM) : null;
+              return progressBar({ value: spent, target: limit, proj: pj, color: over ? 'var(--coral)' : cat.color, projColor: pj != null && pj > limit + 0.5 ? 'var(--coral)' : cat.color, style: 'margin-top:12px;' }); })()}
             <div class="row" style="margin:4px 0 0; font-size:12.5px; color:var(--paper); opacity:.72;"><span>${foot}</span><span class="mono">${limit>0 ? `${fmt0(spent)} / ${fmt0(limit)}` : ''}</span></div>
           </button>
           ${editing ? `
@@ -7193,7 +7205,7 @@ function renderCaCard(){
         <div class="mono" style="font-size:26px; font-weight:700; color:${s.has?'var(--paper)':'var(--paperDim)'};">${fmt0(s.ca)}</div>
         <div style="font-size:12.5px; color:var(--paperDim);">sur ${fmt0(s.target)}</div>
       </div>
-      <div class="catbar-track" style="margin:6px 0 10px;"><div class="catbar-fill" style="width:${pct}%; background:${ct.color || COLORS.gold};"></div></div>
+      ${progressBar({ value: s.ca, target: s.target, color: ct.color || COLORS.gold, style: 'margin:10px 0 12px;' })}
       <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px;">
         ${perDayTile}
         ${caTile(`Skoot · début ${MONTHS_SHORT[(m+1)%12].toLowerCase()}.`, fmt0(s.payout), 'var(--paper)', `≈ ${fmt0(net)} net d'URSSAF`)}
@@ -7373,7 +7385,7 @@ function renderGoals(){
       const topCard = `<div class="card obj-top" style="padding:14px 16px; margin:0;">
           ${head('Total épargné', addBtn)}
           <div class="mono" style="font-size:32px; font-weight:600; letter-spacing:-.5px;">${fmt2(totalSaved)}</div>
-          <div class="catbar-track" style="margin-top:8px;"><div class="catbar-fill" style="width:${savedPct}%; background:var(--sage);"></div></div>
+          ${progressBar({ value: totalSaved, target: totalTarget, color: 'var(--sage)', style: 'margin-top:12px;' })}
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(totalTarget)} · ${goals.length} objectif${goals.length>1?'s':''}</div>
         </div>`;
       const surplusTile = (paidSurplus ? tile('virements', 'Surplus versé', 'var(--sage)', fmt2(paidSurplus.amount), 'var(--sage)', `le ${new Date(paidSurplus.date+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}`)
@@ -7409,7 +7421,7 @@ function renderGoals(){
                 <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(g.name)}</span>
                 <span class="mono" style="font-size:14px; font-weight:600;">${fmt0(g.current)}</span><span style="font-size:11.5px; color:var(--paperDim);">/ ${fmt0(g.target)}</span>
               </span>
-              <span style="position:relative; display:block; height:6px; border-radius:3px; background:var(--lineSoft); margin:7px 0 5px 17px;">
+              <span style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:7px 0 5px 17px;">
                 ${f ? `<span style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 4px, color-mix(in srgb, ${g.color} 18%, transparent) 4px 8px);"></span>` : ''}
                 <span style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${g.color};"></span>
                 <span style="position:absolute; left:calc(${tgtX}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>
