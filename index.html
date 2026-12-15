@@ -5776,10 +5776,10 @@ function envelopeStatusRaw(y, m){
 // (degrade blanc via .catbar-fill), hachures = projection (ce qui arrive), trait blanc = cible/limite.
 // Echelle : le plus grand de la cible, de la projection et de la valeur, pour que le depassement se voie.
 function progressBar({ value = 0, target = 0, proj = null, color = 'var(--sage)', projColor = null, tick = true, cls = '', style = '' } = {}){
-  const maxV = Math.max(target > 0 ? target : 0, proj > 0 ? proj : 0, value > 0 ? value : 0) || 1;
+  const maxV = target > 0 ? target : Math.max(proj > 0 ? proj : 0, value > 0 ? value : 0) || 1;
   const w = v => Math.round(Math.max(0, Math.min(100, v / maxV * 100)));
   const pc = projColor || color, pw = proj > 0 && proj > value ? w(proj) : 0;
-  return `<span class="pbar ${cls}" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); ${style}">${pw ? `<span data-bar-proj style="position:absolute; left:0; top:0; bottom:0; width:${pw}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pc} 45%, transparent) 0 4px, color-mix(in srgb, ${pc} 18%, transparent) 4px 8px);"></span>` : ''}<span class="catbar-fill" style="position:absolute; left:0; top:0; bottom:0; display:block; width:${w(value)}%; border-radius:3px; background:${color};"></span>${tick && target > 0 ? `<span data-bar-tick style="position:absolute; left:calc(${w(target)}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>` : ''}</span>`;
+  return `<span class="pbar ${cls}" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); ${style}">${pw ? `<span data-bar-proj style="position:absolute; left:0; top:0; bottom:0; width:${pw}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pc} 45%, transparent) 0 4px, color-mix(in srgb, ${pc} 18%, transparent) 4px 8px);"></span>` : ''}<span class="catbar-fill" style="position:absolute; left:0; top:0; bottom:0; display:block; width:${w(value)}%; border-radius:3px; background:${color};"></span></span>`;
 }
 // Projection d'une enveloppe au rythme du mois (14/12/2026, comme les barres des objectifs) : ou elle arrive le dernier
 // jour (depense / jours ecoules x jours du mois). Seulement le mois en cours, a partir du 7 (avant, une grosse depense
@@ -6187,12 +6187,15 @@ function renderDashboard(){
             if(!withBar) return subLine(alertTxt);
             const lo = Math.min(0, endShown), hi = Math.max(stop, C, 1), pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
             const eu = v => fmt0(v).replace(/\s/g, ' ');
-            const seg = (from, to, col, cls) => to - from > 0.005 ? `<div class="${cls}" style="position:absolute; left:${pos(from)}%; width:${pos(to) - pos(from)}%; top:0; height:10px; background:${col};"></div>` : '';
+            // Meme dessin que les autres barres (15/12/2026) : plein (degrade) = ce qui reste de toute facon, hachures = l'argent
+            // des enveloppes, a la couleur de ce qu'il entraine si on le depense. Pas de trait.
+            const hatch = col => `repeating-linear-gradient(135deg, color-mix(in srgb, ${col} 55%, transparent) 0 4px, color-mix(in srgb, ${col} 22%, transparent) 4px 8px)`;
+            const seg = (from, to, col, cls) => to - from > 0.005 ? `<div class="${cls}" style="position:absolute; left:${pos(from)}%; width:${pos(to) - pos(from)}%; top:0; height:6px; background:${cls === 'seg-sure' ? `linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${col}` : hatch(col)};"></div>` : '';
             const over = Math.max(0, Math.min(stop, 0) - endShown), inCush = Math.max(0, Math.min(stop, C) - Math.max(endShown, 0)), free = Math.max(0, stop - Math.max(endShown, C));
-            const bar = `<div class="home-weather-bar" style="position:relative; height:10px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:12px 0 0;">
+            const bar = `<div class="home-weather-bar" style="position:relative; height:6px; border-radius:3px; overflow:hidden; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:14px 0 0;">
                 ${seg(Math.max(lo, 0) , Math.max(0, endShown), 'var(--teal)', 'seg-sure')}${seg(endShown, Math.min(stop, 0), 'var(--coral)', 'seg-over')}${seg(Math.max(endShown, 0), Math.min(stop, C), 'var(--gold)', 'seg-cushion')}${seg(Math.max(endShown, C), stop, 'var(--sage)', 'seg-free')}
               </div>
-              ${hasC ? `<div style="position:relative; height:0;"><div class="home-weather-cushion" style="position:absolute; left:calc(${pos(C)}% - 1px); top:-13px; width:2px; height:16px; background:var(--paper); border-radius:1px;"></div></div>` : ''}`;
+              `;
             const dot = col => `<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${col}; margin-right:5px; vertical-align:1px;"></span>`;
             // Legende en une phrase (12/12/2026) : ce qu'on peut encore depenser sans entamer le coussin. Le « pris sur le
             // coussin » faisait doublon avec la case Surplus (« X € sous le coussin ») et le total de droite n'etait pas lu.
@@ -6254,7 +6257,7 @@ function renderDashboard(){
                 // hachures = projection au rythme du mois, trait blanc = limite. Echelle : le plus grand des trois.
                 const lft = r.limit - r.spent, proj = envProjection(r, state.viewY, state.viewM), over = lft < 0;
                 const col = over ? 'var(--coral)' : r.color, pcol = proj != null && proj > r.limit + 0.5 ? 'var(--coral)' : r.color;
-                const maxV = Math.max(r.limit, proj || 0, r.spent) || 1;
+                const maxV = r.limit > 0 ? r.limit : Math.max(proj || 0, r.spent) || 1;
                 const curW = Math.round(Math.min(100, r.spent / maxV * 100)), projW = proj == null ? 0 : Math.round(Math.min(100, proj / maxV * 100)), tgtX = r.limit > 0 ? Math.min(100, r.limit / maxV * 100) : null;
                 return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:7px 0 9px; color:var(--paper);">
                 <span style="display:flex; align-items:baseline; gap:8px;">
@@ -6262,7 +6265,7 @@ function renderDashboard(){
                   <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
                   <span data-env-left class="mono" style="font-size:14px; font-weight:600; color:${over?'var(--coral)':'var(--paper)'};">${over?'−':''}${fmt2(Math.abs(lft))}</span>
                 </span>
-                <span class="env-gauge" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:7px 0 0 17px;">${projW ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pcol} 45%, transparent) 0 4px, color-mix(in srgb, ${pcol} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${col};"></span>${tgtX != null ? `<span data-env-limit style="position:absolute; left:calc(${tgtX}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>` : ''}</span>
+                <span class="env-gauge" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:7px 0 0 17px;">${projW ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pcol} 45%, transparent) 0 4px, color-mix(in srgb, ${pcol} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${col};"></span></span>
               </button>`; }).join('')}
             </div>
           </div>` : ''}
@@ -7308,7 +7311,7 @@ function renderGoals(){
     const auto = transfer ? Number(transfer.amount) : 0;
     const dl = g.deadline ? new Date(g.deadline) : null;
     const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
-    const maxV = Math.max(g.target, f ? f.projected : 0, g.current) || 1;
+    const maxV = g.target > 0 ? g.target : Math.max(f ? f.projected : 0, g.current) || 1;
     const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW, tgtX = Math.min(100, g.target / maxV * 100);
     const dest = surplusDest(); const isDest = dest !== 'commun' && dest.id === g.id;
     let verdict;
@@ -7330,7 +7333,7 @@ function renderGoals(){
         <div style="position:relative; height:10px; border-radius:5px; background:var(--lineSoft); margin:12px 0 6px;">
           ${f && !done ? `<div style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:5px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 5px, color-mix(in srgb, ${g.color} 20%, transparent) 5px 10px);"></div>` : ''}
           <div style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:5px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${g.color};"></div>
-          <div title="objectif" style="position:absolute; left:calc(${tgtX}% - 1px); top:-4px; width:2px; height:18px; border-radius:1px; background:var(--paper);"></div>
+          
         </div>
         <div style="font-size:12.5px; line-height:1.5;">${verdict}</div>
         ${isDest ? `<div style="font-size:11.5px; color:var(--teal); margin-top:4px;">${icon('target',11)} Reçoit le surplus du 5</div>` : ''}
@@ -7413,7 +7416,7 @@ function renderGoals(){
             const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
             const st = done ? `<span style="color:var(--sage);">Objectif atteint</span>` : !f ? `Reste ${fmt0(g.target-g.current)} · sans échéance` : f.overdue ? `<span style="color:var(--coral);">Échéance passée</span>`
               : goalVerdict(g, f, when);
-            const maxV = Math.max(g.target, f ? f.projected : 0, g.current) || 1;
+            const maxV = g.target > 0 ? g.target : Math.max(f ? f.projected : 0, g.current) || 1;
             const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW, tgtX = Math.min(100, g.target / maxV * 100);
             return `<button class="env-recent-row" data-objpanel="goals" style="display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:8px 0 10px; color:var(--paper);">
               <span style="display:flex; align-items:baseline; gap:8px;">
@@ -7424,7 +7427,7 @@ function renderGoals(){
               <span style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:7px 0 5px 17px;">
                 ${f ? `<span style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 4px, color-mix(in srgb, ${g.color} 18%, transparent) 4px 8px);"></span>` : ''}
                 <span style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${g.color};"></span>
-                <span style="position:absolute; left:calc(${tgtX}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>
+                
               </span>
               <span style="display:block; font-size:12px; color:var(--paperDim); margin-left:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st}</span>
             </button>`;

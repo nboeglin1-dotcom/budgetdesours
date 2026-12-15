@@ -552,7 +552,7 @@ test('B26 Carte météo : ours selon la fin de mois, barre des enveloppes, ligne
     // novembre fini à 300 ; décembre : 300 + 1 400 − 200 − 150 − 400 restants = 950 → au-dessus de 800 : ravi, soleil
     assert.match(await page.textContent('.home-balance'), /Fin de mois\s*950,00\s€/);
     assert.equal(await page.getAttribute('.home-bear .weather-bear', 'data-weather'), 'sun');
-    assert.ok(await page.$('.home-weather-cushion'));
+    assert.equal(await page.$('.home-weather-cushion'), null);   // plus de trait (15/12/2026)
     assert.ok(await page.$('.home-weather-bar .seg-sure'));   // le bleu : ce qui reste de toute façon
     assert.match(await page.textContent('.home-legend'), /Encore 400\s€ à dépenser sans toucher au coussin/);
     assert.equal(await page.$('.home-legend .leg-cushion'), null);
