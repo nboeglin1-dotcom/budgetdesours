@@ -383,7 +383,7 @@
   /* La couleur des barres est posee en ligne (background) : le reflet doit passer par-dessus. */
   /* Barres simples (11/12/2026) : meme epaisseur et meme fond que la barre Fin de mois, avec un leger degrade de la meme
      teinte (plus claire a gauche). La barre Fin de mois de l'accueil reste a plat (frontiere du coussin plus nette). */
-  .catbar-fill, .env-gauge > span:not([data-env-proj]){background-image:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%) !important;}
+  .catbar-fill, .env-gauge > span:not([data-env-proj]):not([data-env-limit]){background-image:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%) !important;}
   .env-recent > .section-title::after, .home-env .section-title::after{content:''; display:inline-block; width:22px; height:4px; border-radius:4px; margin-left:8px; vertical-align:middle; background:var(--accent);}
   html[data-scheme="light"] .modal-sheet{background:linear-gradient(160deg, color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%, var(--surface) 45%);}
   /* Cartes a l'interieur des feuilles : meme degrade que les cases des onglets, en plus leger. */
@@ -6239,12 +6239,21 @@ function renderDashboard(){
               </div>
               <div style="height:18px;"></div>
 `; })()}
-            <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
-              ${rows.map(r=>{ const lft = r.limit - r.spent, proj = envProjection(r, state.viewY, state.viewM), pw = proj == null ? 0 : Math.round(Math.min(1, proj / r.limit) * 100), pc = proj != null && proj > r.limit + 0.5 ? 'var(--coral)' : 'var(--sage)'; return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
-                <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0;"></span>
-                <span style="width:104px; flex-shrink:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
-                <span class="env-gauge" style="position:relative; flex:1; min-width:30px; height:10px; border-radius:5px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); overflow:hidden;">${pw ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; border-radius:5px; width:${pw}%; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pc} 45%, transparent) 0 4px, color-mix(in srgb, ${pc} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; border-radius:5px; width:${r.limit>0 ? Math.round(Math.min(1, r.spent/r.limit)*100) : (r.spent>0 ? 100 : 0)}%; background:${lft<0 ? 'var(--coral)' : r.limit>0 && r.spent/r.limit>0.8 ? 'var(--gold)' : 'var(--sage)'};"></span></span>
-                <span data-env-left class="mono" style="min-width:86px; text-align:right; font-size:14px; font-weight:600; color:${lft<0?'var(--coral)':'var(--paper)'};">${lft<0?'−':''}${fmt2(Math.abs(lft))}</span>
+            <div class="env-scroll" style="flex:0 1 200px; min-height:0; height:200px; overflow-y:auto; overscroll-behavior:contain;">
+              ${rows.map(r=>{
+                // Meme barre que les objectifs (15/12/2026) : plein = depense (couleur de l'enveloppe, degrade blanc),
+                // hachures = projection au rythme du mois, trait blanc = limite. Echelle : le plus grand des trois.
+                const lft = r.limit - r.spent, proj = envProjection(r, state.viewY, state.viewM), over = lft < 0;
+                const col = over ? 'var(--coral)' : r.color, pcol = proj != null && proj > r.limit + 0.5 ? 'var(--coral)' : r.color;
+                const maxV = Math.max(r.limit, proj || 0, r.spent) || 1;
+                const curW = Math.round(Math.min(100, r.spent / maxV * 100)), projW = proj == null ? 0 : Math.round(Math.min(100, proj / maxV * 100)), tgtX = r.limit > 0 ? Math.min(100, r.limit / maxV * 100) : null;
+                return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:7px 0 9px; color:var(--paper);">
+                <span style="display:flex; align-items:baseline; gap:8px;">
+                  <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0; align-self:center;"></span>
+                  <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
+                  <span data-env-left class="mono" style="font-size:14px; font-weight:600; color:${over?'var(--coral)':'var(--paper)'};">${over?'−':''}${fmt2(Math.abs(lft))}</span>
+                </span>
+                <span class="env-gauge" style="position:relative; display:block; height:6px; border-radius:3px; background:var(--lineSoft); margin:7px 0 0 17px;">${projW ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pcol} 45%, transparent) 0 4px, color-mix(in srgb, ${pcol} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${col};"></span>${tgtX != null ? `<span data-env-limit style="position:absolute; left:calc(${tgtX}% - 1px); top:-3px; width:2px; height:12px; border-radius:1px; background:var(--paper);"></span>` : ''}</span>
               </button>`; }).join('')}
             </div>
           </div>` : ''}
