@@ -1733,3 +1733,94 @@ test.describe('Défis du mois : fins de mois, changement d’année, 29 février
     });
   });
 });
+
+/* ============ Projection des enveloppes au rythme du mois (14/12/2026) : fins de mois, 29 février, heure de Paris ============ */
+test.describe('Projection « Il me reste » au rythme du mois : fins de mois, 29 février, heure de Paris', () => {
+  const proj = (page, r, y, m) => page.evaluate(({ r, y, m }) => envProjection(r, y, m), { r, y, m });
+
+  test('EP1 Février 2028 (29 jours) : rien avant le 7 (6 à 23h30), projection dès le 7 à 0h30, et le 29 = dépensé', async () => {
+    const data = baseData({ rolloverEnabled:false, lastRolloverCheck:'2028-1' });
+    await withApp({ now:'2028-02-06T23:30:00+01:00', data }, async ({ page, errors }) => {
+      assert.equal(await proj(page, { limit:100, spent:14 }, 2028, 1), null);
+      assert.deepEqual(errors, []);
+    });
+    await withApp({ now:'2028-02-07T00:30:00+01:00', data }, async ({ page, errors }) => {
+      assert.equal(await proj(page, { limit:100, spent:14 }, 2028, 1), 58);           // 14 / 7 × 29
+      assert.equal(await proj(page, { limit:100, spent:14 }, 2028, 0), null);         // mois passé
+      assert.equal(await proj(page, { limit:100, spent:0 }, 2028, 1), null);          // rien dépensé
+      assert.equal(await proj(page, { limit:100, spent:101 }, 2028, 1), null);        // déjà dépassée
+      assert.equal(await proj(page, { limit:0, spent:10 }, 2028, 1), null);           // sans limite
+      assert.deepEqual(errors, []);
+    });
+    await withApp({ now:'2028-02-29T23:30:00+01:00', data }, async ({ page, errors }) => {
+      assert.equal(await proj(page, { limit:100, spent:58 }, 2028, 1), 58);
+      assert.deepEqual(errors, []);
+    });
+  });
+
+  test('EP2 Changement d’année : 31 décembre à 23h30 = dépensé ; 1er janvier à 0h30, plus rien pour décembre ni pour janvier', async () => {
+    const data = baseData({ rolloverEnabled:false, lastRolloverCheck:'2026-11' });
+    await withApp({ now:'2026-12-31T23:30:00+01:00', data }, async ({ page, errors }) => {
+      assert.equal(await proj(page, { limit:200, spent:155 }, 2026, 11), 155);
+      assert.deepEqual(errors, []);
+    });
+    await withApp({ now:'2027-01-01T00:30:00+01:00', data }, async ({ page, errors }) => {
+      assert.equal(await proj(page, { limit:200, spent:155 }, 2026, 11), null);
+      assert.equal(await proj(page, { limit:200, spent:20 }, 2027, 0), null);
+      assert.deepEqual(errors, []);
+    });
+  });
+
+  test('EP3 Février 2027 (28 jours), accueil : barre hachurée corail au-delà de la limite, verte en dessous, rien pour une enveloppe dépassée', () =>
+    withApp({ now:'2027-02-14T10:00:00+01:00', data: baseData({ budgets:{ loisirs:100, alimentation:400, autres_d:50 }, rolloverEnabled:false, lastRolloverCheck:'2027-1',
+      transactions:[ tx({ amount:70, category:'loisirs', date:D('2027-02-10') }), tx({ amount:140, category:'alimentation', date:D('2027-02-03') }),
+        tx({ amount:60, category:'autres_d', date:D('2027-02-12') }), tx({ amount:90, category:'loisirs', date:D('2027-01-31') }) ] }) }, async ({ page, errors }) => {
+      const bars = await page.evaluate(() => Object.fromEntries(['loisirs', 'alimentation', 'autres_d'].map(id => {
+        const p = document.querySelector(`[data-env-pad="${id}"] [data-env-proj]`);
+        return [id, p ? { w:p.style.width, coral:/coral/.test(p.getAttribute('style')) } : null];
+      })));
+      assert.deepEqual(bars, {
+        loisirs: { w:'100%', coral:true },          // 70 / 14 × 28 = 140 > 100 (dépense du 31 janvier non comptée)
+        alimentation: { w:'70%', coral:false },     // 140 / 14 × 28 = 280 sur 400
+        autres_d: null,                             // 60 > 50 : déjà dépassée
+      });
+      assert.deepEqual(errors, []);
+    }));
+});
+
+/* ============ Verdict des objectifs (14/12/2026) : tolérance de 20 €, « hors surplus » ============ */
+test.describe('Verdict des objectifs : tolérance de 20 €, « hors surplus », fin de mois', () => {
+  const verdict = (page, id) => page.evaluate((id) => {
+    const g = state.data.goals.find(x=>x.id===id); const f = goalForecast(g);
+    return { gap: f.gap, text: goalVerdict(g, f, 'mars 2027').replace(/<[^>]+>/g, '').replace(/\s/g, ' ') };
+  }, id);
+  const goals = (cur) => [
+    { id:'gp', name:'Voyage Pérou', target:1000, current:cur, deadline:D('2027-03-31'), accountId:'main' },
+    { id:'gv', name:'Vélo', target:1000, current:cur, deadline:D('2027-03-31'), accountId:'main' },
+  ];
+
+  test('GV1 Il manque 20 € : objectif tenu, affiché à la cible ; 21 € : « il manquera 21 € », « hors surplus » pour le seul objectif qui reçoit le surplus', async () => {
+    await withApp({ now:'2027-02-28T23:30:00+01:00', data: baseData({ goals: goals(980), rolloverEnabled:false, lastRolloverCheck:'2027-1' }) }, async ({ page, errors }) => {
+      const p = await verdict(page, 'gp');
+      assert.equal(p.gap, -20);
+      assert.match(p.text, /En mars 2027 : ≈ 1 000 € · objectif tenu/);
+      assert.doesNotMatch(p.text, /hors surplus/);
+      assert.deepEqual(errors, []);
+    });
+    await withApp({ now:'2027-02-28T23:30:00+01:00', data: baseData({ goals: goals(979), rolloverEnabled:false, lastRolloverCheck:'2027-1' }) }, async ({ page, errors }) => {
+      const p = await verdict(page, 'gp'), v = await verdict(page, 'gv');
+      assert.match(p.text, /≈ 979 € hors surplus · il manquera 21 €/);
+      assert.match(v.text, /≈ 979 € · il manquera 21 €/);
+      assert.doesNotMatch(v.text, /hors surplus/);
+      assert.deepEqual(errors, []);
+    });
+  });
+
+  test('GV2 Surplus envoyé au commun : plus aucun « hors surplus »', () =>
+    withApp({ now:'2027-03-01T00:30:00+01:00', data: baseData({ goals: goals(500), caTracker:{ surplusGoal:'commun' }, rolloverEnabled:false, lastRolloverCheck:'2027-2' }) }, async ({ page, errors }) => {
+      const p = await verdict(page, 'gp');
+      assert.match(p.text, /≈ 500 € · il manquera 500 €/);
+      assert.doesNotMatch(p.text, /hors surplus/);
+      assert.deepEqual(errors, []);
+    }));
+});
