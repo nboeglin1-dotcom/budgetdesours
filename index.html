@@ -5790,10 +5790,10 @@ function envProjection(r, y, m, now = new Date()){
   if(!(r.limit > 0) || !(r.spent > 0) || r.spent > r.limit) return null;
   return r.spent / Math.max(now.getDate(), 7) * new Date(y, m + 1, 0).getDate();
 }
-// Depassement prevu en fin de mois (15/12/2026) : « fin déc. ≈ −133 € », seulement quand la projection depasse la limite.
+// Depassement prevu en fin de mois (15/12/2026) : « dépassera ≈ 115 € », seulement quand la projection depasse la limite.
 function envOverflowNote(proj, limit, m){
   if(proj == null || !(proj > limit + 0.5)) return '';
-  return `fin ${MONTH_ABBR[m]} ≈ −${fmt0(proj - limit)}`;
+  return `dépassera ≈ ${fmt0(proj - limit)}`;
 }
 function envelopeRemainingForMonth(y, m){ return envelopeStatus(y, m).remaining; }
 // Ce qu'on s'attend encore a depenser dans les enveloppes pour un mois : mois en cours = au rythme
@@ -6269,7 +6269,6 @@ function renderDashboard(){
                 <span style="display:flex; align-items:baseline; gap:8px;">
                   <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0; align-self:center;"></span>
                   <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
-                  ${(n => n ? `<span data-env-over style="font-size:12px; color:var(--coral); white-space:nowrap;">${n}</span>` : '')(envOverflowNote(proj, r.limit, state.viewM))}
                   <span data-env-left class="mono" style="font-size:14px; font-weight:600; color:${over?'var(--coral)':'var(--paper)'};">${over?'−':''}${fmt2(Math.abs(lft))}</span>
                 </span>
                 <span class="env-gauge" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:7px 0 0 17px;">${projW ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pcol} 45%, transparent) 0 4px, color-mix(in srgb, ${pcol} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${col};"></span></span>
@@ -6764,7 +6763,7 @@ function renderBudgets(){
                 <span style="display:flex; align-items:center; gap:7px; min-width:0; padding-right:26px;"><span style="width:10px; height:10px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span><span style="font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.label)}</span></span>
                 <span class="mono" style="font-size:18px; font-weight:600; color:${ov?'var(--coral)':'var(--paper)'};">${ov?'−':''}${fmt2(Math.abs(lft))}</span>
                 ${(()=>{ const on = ov ? '' : envOverflowNote(envProjection({ spent: sp, limit: lim }, state.viewY, state.viewM), lim, state.viewM);
-                  return `<span ${on ? 'data-env-over ' : ''}style="font-size:12px; color:${ov || on ?'var(--coral)':'var(--paperDim)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${ov ? `dépassé · ${fmt0(sp)} sur ${fmt0(lim)}` : on ? `sur ${fmt0(lim)} · ${on}` : `restants sur ${fmt0(lim)}`}</span>`; })()}
+                  return `<span ${on ? 'data-env-over ' : ''}style="font-size:12px; color:${ov || on ?'var(--coral)':'var(--paperDim)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${ov ? `dépassé · ${fmt0(sp)} sur ${fmt0(lim)}` : on ? on : `restants sur ${fmt0(lim)}`}</span>`; })()}
               </button>
               <button class="env-tile-chev" data-envtab-open="${c.id}" aria-expanded="${open}" aria-label="Détail ${escapeHtml(c.label)}"
                 style="position:absolute; top:0; right:0; width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:${open ? c.color : 'var(--paperDim)'};">
