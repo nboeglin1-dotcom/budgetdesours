@@ -25,7 +25,7 @@ test('B1 Budgets : total avec tuiles, limite modifiable, détail, sans bouton D�
     assert.equal(await page.$$eval('.env-page [data-envlist]', els => els.map(e => e.textContent.trim()).join('|')), 'Régler');   // filtres seulement dans la feuille « Régler »
     const tiles = await page.$$eval('.env-tile', els => els.map(e => e.textContent.replace(/\s+/g,' ')));
     assert.equal(tiles.length, 2);
-    assert.ok(tiles.some(t => /Loisirs −30,00\s€ dépassé · 130\s€ sur 100\s€/.test(t)));   // cases en reste (05/12/2026)
+    assert.ok(tiles.some(t => /Loisirs −30,00\s€ dépassé de 30\s€/.test(t)));   // cases en reste (05/12/2026)
     assert.ok(tiles.some(t => /Alimentation 180,00\s€ restants sur 300\s€/.test(t)));
     assert.equal(await page.$('.budget-card'), null);                 // détail replié par défaut
     await page.click('[data-envlist="all"]');
@@ -474,7 +474,7 @@ test('B21 Remboursement rattaché à une enveloppe : il diminue la dépense de l
     assert.equal(await page.evaluate(() => state.data.transactions.find(t => t.id === 'rb').refundEnv), 'loisirs');
     assert.match(await page.textContent('.home-env'), /Loisirs\s*22,01\s€/);
     await page.click('.tabbar [data-tab="budgets"]');
-    assert.match(await page.textContent('.env-grid'), /Loisirs\s*22,01\s€\s*(restants sur 150\s€|dépassera ≈ [\d\s]+\s€)/);
+    assert.match(await page.textContent('.env-grid'), /Loisirs\s*22,01\s€\s*restants sur 150\s€/);
     // on peut le détacher
     await page.evaluate(() => openEditTx('rb'));
     await page.click('[data-tx-refund=""]');
