@@ -5782,12 +5782,18 @@ function progressBar({ value = 0, target = 0, proj = null, color = 'var(--sage)'
   return `<span class="pbar ${cls}" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); ${style}">${pw ? `<span data-bar-proj style="position:absolute; left:0; top:0; bottom:0; width:${pw}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pc} 45%, transparent) 0 4px, color-mix(in srgb, ${pc} 18%, transparent) 4px 8px);"></span>` : ''}<span class="catbar-fill" style="position:absolute; left:0; top:0; bottom:0; display:block; width:${w(value)}%; border-radius:3px; background:${color};"></span></span>`;
 }
 // Projection d'une enveloppe au rythme du mois (14/12/2026, comme les barres des objectifs) : ou elle arrive le dernier
-// jour (depense / jours ecoules x jours du mois). Seulement le mois en cours, a partir du 7 (avant, une grosse depense
-// fausse le rythme), et pas pour une enveloppe deja depassee. null sinon.
+// jour (depense / jours ecoules x jours du mois). Des le 1er (15/12/2026) : avant le 7, on divise par 7 jours au moins,
+// pour qu'une grosse course en debut de mois ne fasse pas exploser le rythme. Seulement le mois en cours, et pas pour
+// une enveloppe deja depassee. null sinon.
 function envProjection(r, y, m, now = new Date()){
-  if(y !== now.getFullYear() || m !== now.getMonth() || now.getDate() < 7) return null;
+  if(y !== now.getFullYear() || m !== now.getMonth()) return null;
   if(!(r.limit > 0) || !(r.spent > 0) || r.spent > r.limit) return null;
-  return r.spent / now.getDate() * new Date(y, m + 1, 0).getDate();
+  return r.spent / Math.max(now.getDate(), 7) * new Date(y, m + 1, 0).getDate();
+}
+// Depassement prevu en fin de mois (15/12/2026) : « fin déc. ≈ −133 € », seulement quand la projection depasse la limite.
+function envOverflowNote(proj, limit, m){
+  if(proj == null || !(proj > limit + 0.5)) return '';
+  return `fin ${MONTH_ABBR[m]} ≈ −${fmt0(proj - limit)}`;
 }
 function envelopeRemainingForMonth(y, m){ return envelopeStatus(y, m).remaining; }
 // Ce qu'on s'attend encore a depenser dans les enveloppes pour un mois : mois en cours = au rythme
@@ -6263,6 +6269,7 @@ function renderDashboard(){
                 <span style="display:flex; align-items:baseline; gap:8px;">
                   <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0; align-self:center;"></span>
                   <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(r.label)}</span>
+                  ${(n => n ? `<span data-env-over style="font-size:12px; color:var(--coral); white-space:nowrap;">${n}</span>` : '')(envOverflowNote(proj, r.limit, state.viewM))}
                   <span data-env-left class="mono" style="font-size:14px; font-weight:600; color:${over?'var(--coral)':'var(--paper)'};">${over?'−':''}${fmt2(Math.abs(lft))}</span>
                 </span>
                 <span class="env-gauge" style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:7px 0 0 17px;">${projW ? `<span data-env-proj style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${pcol} 45%, transparent) 0 4px, color-mix(in srgb, ${pcol} 18%, transparent) 4px 8px);"></span>` : ''}<span data-env-spent style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${col};"></span></span>
@@ -6756,7 +6763,8 @@ function renderBudgets(){
                 style="width:100%; height:100%; text-align:left; background:linear-gradient(150deg, color-mix(in srgb, ${c.color} 24%, var(--surface)) 0%, var(--surface) 75%); border:1px solid ${open ? c.color : `color-mix(in srgb, ${c.color} 32%, var(--line))`}; border-radius:18px; padding:11px 13px; display:flex; flex-direction:column; gap:6px; color:var(--paper); min-width:0;">
                 <span style="display:flex; align-items:center; gap:7px; min-width:0; padding-right:26px;"><span style="width:10px; height:10px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span><span style="font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.label)}</span></span>
                 <span class="mono" style="font-size:18px; font-weight:600; color:${ov?'var(--coral)':'var(--paper)'};">${ov?'−':''}${fmt2(Math.abs(lft))}</span>
-                <span style="font-size:12px; color:${ov?'var(--coral)':'var(--paperDim)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${ov ? `dépassé · ${fmt0(sp)} sur ${fmt0(lim)}` : `restants sur ${fmt0(lim)}`}</span>
+                ${(()=>{ const on = ov ? '' : envOverflowNote(envProjection({ spent: sp, limit: lim }, state.viewY, state.viewM), lim, state.viewM);
+                  return `<span ${on ? 'data-env-over ' : ''}style="font-size:12px; color:${ov || on ?'var(--coral)':'var(--paperDim)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${ov ? `dépassé · ${fmt0(sp)} sur ${fmt0(lim)}` : on ? `sur ${fmt0(lim)} · ${on}` : `restants sur ${fmt0(lim)}`}</span>`; })()}
               </button>
               <button class="env-tile-chev" data-envtab-open="${c.id}" aria-expanded="${open}" aria-label="Détail ${escapeHtml(c.label)}"
                 style="position:absolute; top:0; right:0; width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:${open ? c.color : 'var(--paperDim)'};">
@@ -6817,6 +6825,7 @@ function renderBudgets(){
       const isRecurring = recurringCatIds.has(cat.id);
       const expanded = state.expandedBudgetCat === cat.id;
       const catTx = tx.filter(t=>t.type==='expense' && t.category===cat.id).sort((a,b)=> new Date(b.date)-new Date(a.date));
+      let budgetPj = null;
       const foot = limit<=0 ? 'Pas de limite' : over ? `<span style="color:var(--coral);">Dépassée de ${fmt0(spent-limit)}</span>` : (limit-spent>0 ? 'Reste' : 'Pleine');
       const actBtn = 'display:flex; align-items:center; justify-content:center; gap:5px; background:var(--surfaceHi); border:1px solid var(--line); color:var(--paper); border-radius:10px; padding:8px; font-size:12px; font-weight:600;';
       return `
@@ -6832,9 +6841,9 @@ function renderBudgets(){
                 ? `<span data-env-left class="mono" style="font-size:18px; font-weight:700; color:${over?'var(--coral)':(limit-spent>0?'var(--mint)':'var(--paper)')};">${over ? `−${fmt0(spent-limit)}` : fmt0(limit-spent)}</span>`
                 : `<span class="mono" style="font-size:13.5px;">${fmt0(spent)}</span>`}
             </div>
-            ${(()=>{ const pj = limit>0 ? envProjection({ spent, limit }, state.viewY, state.viewM) : null;
+            ${(()=>{ const pj = limit>0 ? envProjection({ spent, limit }, state.viewY, state.viewM) : null; budgetPj = pj;
               return progressBar({ value: spent, target: limit, proj: pj, color: over ? 'var(--coral)' : cat.color, projColor: pj != null && pj > limit + 0.5 ? 'var(--coral)' : cat.color, style: 'margin-top:12px;' }); })()}
-            <div class="row" style="margin:4px 0 0; font-size:12.5px; color:var(--paper); opacity:.72;"><span>${foot}</span><span class="mono">${limit>0 ? `${fmt0(spent)} / ${fmt0(limit)}` : ''}</span></div>
+            <div class="row" style="margin:4px 0 0; font-size:12.5px; color:var(--paper); opacity:.72;"><span>${foot}${(n => n ? ` · <span data-env-over style="color:var(--coral);">${n}</span>` : '')(envOverflowNote(budgetPj, limit, state.viewM))}</span><span class="mono">${limit>0 ? `${fmt0(spent)} / ${fmt0(limit)}` : ''}</span></div>
           </button>
           ${editing ? `
             <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:12px; align-items:end;">

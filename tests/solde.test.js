@@ -1738,10 +1738,14 @@ test.describe('Défis du mois : fins de mois, changement d’année, 29 février
 test.describe('Projection « Il me reste » au rythme du mois : fins de mois, 29 février, heure de Paris', () => {
   const proj = (page, r, y, m) => page.evaluate(({ r, y, m }) => envProjection(r, y, m), { r, y, m });
 
-  test('EP1 Février 2028 (29 jours) : rien avant le 7 (6 à 23h30), projection dès le 7 à 0h30, et le 29 = dépensé', async () => {
+  test('EP1 Février 2028 (29 jours) : dès le 1er, au moins 7 jours au diviseur (15/12/2026), le 7 = 14/7×29, et le 29 = dépensé', async () => {
     const data = baseData({ rolloverEnabled:false, lastRolloverCheck:'2028-1' });
     await withApp({ now:'2028-02-06T23:30:00+01:00', data }, async ({ page, errors }) => {
-      assert.equal(await proj(page, { limit:100, spent:14 }, 2028, 1), null);
+      assert.equal(await proj(page, { limit:100, spent:14 }, 2028, 1), 58);           // le 6 : 14 / 7 × 29 (pas 14 / 6)
+      assert.deepEqual(errors, []);
+    });
+    await withApp({ now:'2028-02-01T00:30:00+01:00', data }, async ({ page, errors }) => {
+      assert.equal(await proj(page, { limit:100, spent:14 }, 2028, 1), 58);           // le 1er : 14 / 7 × 29, pas 14 × 29
       assert.deepEqual(errors, []);
     });
     await withApp({ now:'2028-02-07T00:30:00+01:00', data }, async ({ page, errors }) => {
@@ -1766,7 +1770,7 @@ test.describe('Projection « Il me reste » au rythme du mois : fins de mois, 29
     });
     await withApp({ now:'2027-01-01T00:30:00+01:00', data }, async ({ page, errors }) => {
       assert.equal(await proj(page, { limit:200, spent:155 }, 2026, 11), null);
-      assert.equal(await proj(page, { limit:200, spent:20 }, 2027, 0), null);
+      assert.equal(Math.round(await proj(page, { limit:200, spent:20 }, 2027, 0)), 89);   // 20 / 7 × 31 dès le 1er
       assert.deepEqual(errors, []);
     });
   });

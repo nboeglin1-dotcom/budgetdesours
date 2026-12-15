@@ -472,9 +472,9 @@ test('B21 Remboursement rattaché à une enveloppe : il diminue la dépense de l
     await page.click('[data-tx-refund="loisirs"]');
     await page.click('[data-submit-tx]');
     assert.equal(await page.evaluate(() => state.data.transactions.find(t => t.id === 'rb').refundEnv), 'loisirs');
-    assert.match(await page.textContent('.home-env'), /Loisirs\s*22,01\s€/);
+    assert.match(await page.textContent('.home-env'), /Loisirs\s*(fin déc\.\s≈\s−[\d\s]+\s€\s*)?22,01\s€/);
     await page.click('.tabbar [data-tab="budgets"]');
-    assert.match(await page.textContent('.env-grid'), /Loisirs\s*22,01\s€\s*restants sur 150\s€/);
+    assert.match(await page.textContent('.env-grid'), /Loisirs\s*22,01\s€\s*(restants sur 150\s€|sur 150\s€ · fin déc\.\s≈\s−[\d\s]+\s€)/);
     // on peut le détacher
     await page.evaluate(() => openEditTx('rb'));
     await page.click('[data-tx-refund=""]');
