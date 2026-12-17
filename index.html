@@ -5816,11 +5816,6 @@ function envProjection(r, y, m, now = new Date()){
   if(!(r.limit > 0) || !(r.spent > 0) || r.spent > r.limit) return null;
   return r.spent / Math.max(now.getDate(), 7) * new Date(y, m + 1, 0).getDate();
 }
-// Depassement prevu en fin de mois (15/12/2026) : « dépassera ≈ 115 € », seulement quand la projection depasse la limite.
-function envOverflowNote(proj, limit, m){
-  if(proj == null || !(proj > limit + 0.5)) return '';
-  return `dépassera ≈ ${fmt0(proj - limit)}`;
-}
 function envelopeRemainingForMonth(y, m){ return envelopeStatus(y, m).remaining; }
 // Ce qu'on s'attend encore a depenser dans les enveloppes pour un mois : mois en cours = au rythme
 // des enveloppes d'ici la fin du mois, mois futur = enveloppes entieres, mois passe = 0. Meme regle
@@ -6290,7 +6285,7 @@ function renderDashboard(){
                 const lft = r.limit - r.spent, proj = envProjection(r, state.viewY, state.viewM), over = lft < 0;
                 const col = over ? 'var(--coral)' : r.color, pcol = proj != null && proj > r.limit + 0.5 ? 'var(--coral)' : r.color;
                 const maxV = r.limit > 0 ? r.limit : Math.max(proj || 0, r.spent) || 1;
-                const curW = Math.round(Math.min(100, r.spent / maxV * 100)), projW = proj == null ? 0 : Math.round(Math.min(100, proj / maxV * 100)), tgtX = r.limit > 0 ? Math.min(100, r.limit / maxV * 100) : null;
+                const curW = Math.round(Math.min(100, r.spent / maxV * 100)), projW = proj == null ? 0 : Math.round(Math.min(100, proj / maxV * 100));
                 return `<button class="env-recent-row" data-env-pad="${r.id}" style="display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:11px 0; color:var(--paper);">
                 <span style="display:flex; align-items:baseline; gap:10px;">
                   <span style="width:9px; height:9px; border-radius:50%; background:${r.color}; flex-shrink:0; align-self:center;"></span>
@@ -6604,7 +6599,7 @@ function renderTransactions(){
       const nIn = donePart.filter(t=>t.type==='income' && isRealIncExp(t)).length, nOut = donePart.filter(t=>t.type==='expense' && isRealIncExp(t)).length;
       const monthStartTs = new Date(state.viewY, state.viewM, 1).getTime();
       const when = monthEndTs < endToday ? 'sur le mois' : monthStartTs > endToday ? 'rien encore' : 'à ce jour';
-      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         <div class="card tx-summary-card" style="padding:14px 16px; margin:0;">
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div class="section-title" style="font-size:16px; margin:0;">${filtered ? 'Selon ta recherche' : when==='sur le mois' ? 'Gagné sur le mois' : `Gagné ce mois <span style="color:var(--accent); font-size:13px;">· estimé</span>`}</div>
@@ -6624,10 +6619,10 @@ function renderTransactions(){
             return `${tile('upIn','Entrées à venir','var(--gold)', upIn > 0 ? '+' + fmt2(upIn) : '—', 'var(--paper)', nUpIn ? `${nUpIn} prévue${nUpIn>1?'s':''}` : 'rien de prévu')}
           ${tile('upOut','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `enveloppes, hors épargne` : `${nUpOut} prévue${nUpOut>1?'s':''} · hors épargne`)}`; })()}
         </div>
-        <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
+        <div class="env-recent" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières opérations</div>
           ${recentOps.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune opération ${filtered ? 'ne correspond' : 'pour l’instant'}.</div>`}
-          <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto;">
+          <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto;">
             ${recentOps.map(t=>{ const c = catInfo(t.category); const inc = t.type==='income'; return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
               ${authorBadge(t) || `<span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>`}
               <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)} · ${fmtD(t.date)}</span></span>
@@ -6757,7 +6752,7 @@ function renderBudgets(){
       const openCat = allExpenseCats.find(c=>c.id===state.envTabOpen) || null;
       const endToday = new Date(); endToday.setHours(23,59,59,999);
       const openList = openCat ? tx.filter(t=>((t.type==='expense' && t.category===openCat.id) || (t.type==='income' && t.refundEnv===openCat.id)) && !isTxStrictlyRecurring(t)).sort((a,b)=> new Date(b.date) - new Date(a.date)) : [];
-      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         <div class="card budgets-total-card" style="padding:14px 16px; margin:0;">
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div class="section-title" style="font-size:16px; margin:0;">Reste à dépenser</div>
@@ -6796,12 +6791,12 @@ function renderBudgets(){
             </div>`;
           }).join('')}
         </div>
-        ${openCat ? `<div class="env-detail" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
+        ${openCat ? `<div class="env-detail" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="row" style="margin:0 0 18px; align-items:center; height:18px;">
             <div class="section-title" style="font-size:16px; margin:0; display:flex; align-items:center; gap:8px;"><span style="width:9px; height:9px; border-radius:50%; background:${openCat.color};"></span>${escapeHtml(openCat.label)}</div>
             <button data-envtab-open="${openCat.id}" style="font-size:12px; font-weight:500; color:var(--paperDim); background:none; border:none; padding:12px 0 12px 12px; margin:-12px 0;">Fermer</button>
           </div>
-          <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
+          <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
           ${openList.length ? openList.map(t=>{ const fut = new Date(t.date) > endToday; return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
               ${authorBadge(t)}
               <span style="width:52px; font-size:12px; color:var(--paperDim); flex-shrink:0;">${fmtD(t.date)}</span>
@@ -6811,9 +6806,9 @@ function renderBudgets(){
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
           </div>
         </div>` : `
-        <div class="env-recent" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
+        <div class="env-recent" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières dépenses</div>
-          <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
+          <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
           ${recent.length ? recent.map(t=>{ const c = catInfo(t.category); return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
               ${authorBadge(t) || `<span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>`}
               <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)} · ${fmtD(t.date)}</span></span>
@@ -6848,7 +6843,6 @@ function renderBudgets(){
       const isRecurring = recurringCatIds.has(cat.id);
       const expanded = state.expandedBudgetCat === cat.id;
       const catTx = tx.filter(t=>t.type==='expense' && t.category===cat.id).sort((a,b)=> new Date(b.date)-new Date(a.date));
-      let budgetPj = null;
       const foot = limit<=0 ? 'Pas de limite' : over ? `<span style="color:var(--coral);">Dépassée de ${fmt0(spent-limit)}</span>` : (limit-spent>0 ? 'Reste' : 'Pleine');
       const actBtn = 'display:flex; align-items:center; justify-content:center; gap:5px; background:var(--surfaceHi); border:1px solid var(--line); color:var(--paper); border-radius:10px; padding:8px; font-size:12px; font-weight:600;';
       return `
@@ -6864,7 +6858,7 @@ function renderBudgets(){
                 ? `<span data-env-left class="mono" style="font-size:18px; font-weight:700; color:${over?'var(--coral)':(limit-spent>0?'var(--mint)':'var(--paper)')};">${over ? `−${fmt0(spent-limit)}` : fmt0(limit-spent)}</span>`
                 : `<span class="mono" style="font-size:13.5px;">${fmt0(spent)}</span>`}
             </div>
-            ${(()=>{ const pj = limit>0 ? envProjection({ spent, limit }, state.viewY, state.viewM) : null; budgetPj = pj;
+            ${(()=>{ const pj = limit>0 ? envProjection({ spent, limit }, state.viewY, state.viewM) : null;
               return progressBar({ value: spent, target: limit, proj: pj, color: over ? 'var(--coral)' : cat.color, projColor: pj != null && pj > limit + 0.5 ? 'var(--coral)' : cat.color, style: 'margin-top:12px;' }); })()}
             <div class="row" style="margin:4px 0 0; font-size:12.5px; color:var(--paper); opacity:.72;"><span>${foot}</span><span class="mono">${limit>0 ? `${fmt0(spent)} / ${fmt0(limit)}` : ''}</span></div>
           </button>
@@ -7293,49 +7287,8 @@ function renderGoals(){
     + (state.data.recurring||[]).filter(r=>r.goalId && ids.has(r.goalId) && r.category==='epargne').reduce((a,r)=> a + r.amount * occurrencesPerMonth(r.frequency), 0);
   const pctAll = totalTarget>0 ? Math.min(100, Math.round(totalSaved/totalTarget*100)) : 0;
   const doneCount = goals.filter(g=>g.target>0 && g.current>=g.target).length;
-  // Objectifs atteints ou en avance sur leur echeance (sans echeance : comptes comme dans les temps).
-  const onTime = goals.filter(g=>{ if(g.target>0 && g.current>=g.target) return true; const f = goalForecast(g); return !f || (!f.overdue && f.gap >= 0); }).length;
-  const pill = 'display:inline-flex; align-items:center; gap:5px; background:none; border:1px solid var(--line); color:var(--paper); border-radius:999px; padding:7px 10px; font-size:11px; white-space:nowrap;';
-  const goalRow = g => {
-    const pct = g.target>0 ? Math.min(100, Math.round(g.current/g.target*100)) : 0;
-    const done = g.target>0 && g.current>=g.target;
-    const remaining = Math.max(0, g.target - g.current);
-    const transfer = (state.data.goalTransfers||[]).find(t=>t.goalId===g.id);
-    const goalAcc = (state.data.accounts||[]).find(a=>a.id===(g.accountId||'main'));
-    const showAccBadge = !state.activeAccountFilter && (state.data.accounts||[]).length>1 && goalAcc;
-    let info;
-    if(done) info = `<span style="color:var(--sage);">${icon('spark',11)} Objectif atteint${g.current>g.target ? ` · +${fmt0(g.current-g.target)}` : ''}</span>`;
-    else {
-      const pace = computeGoalPaceProjection(g);
-      info = g.deadline ? goalForecastLine(g) : `Reste <span class="mono" style="color:var(--paper);">${fmt0(remaining)}</span>` + ((!pace || pace.noRate) ? '' : ` · atteint en ${pace.projectedDate.toLocaleDateString('fr-FR',{month:'short',year:'numeric'})}`);
-    }
-    let deadline;
-    if(g.deadline && !done){
-      const dl = new Date(g.deadline), now = new Date();
-      const overdue = dl < now;
-      const monthsLeft = Math.max(1, Math.round((dl - now) / (1000*60*60*24*30.44)));
-      deadline = `<button data-open-goaldeadline="${g.id}" style="${pill}${overdue?' color:var(--coral); border-color:var(--coral);':''}">${icon('target',11)} ${overdue ? 'Échéance dépassée' : `Échéance ${dl.toLocaleDateString('fr-FR',{month:'short',year:'numeric'})}${(g.planned||[]).length ? ` · ${g.planned.length} prévu${g.planned.length>1?'s':''}` : ''}`}</button>`;
-    } else if(!done){
-      deadline = `<button data-open-goaldeadline="${g.id}" style="${pill} color:var(--paperDim);">${icon('target',11)} Échéance</button>`;
-    } else deadline = '';
-    return `
-      <div class="goal-card" style="padding:18px 0 16px; border-top:1px solid var(--line);">
-        <div class="row" style="margin:0; align-items:baseline;">
-          <div style="display:flex; align-items:center; gap:8px; min-width:0; font-size:14px; font-weight:600;"><button data-goalcolor-open="${g.id}" aria-label="Changer la couleur" style="width:16px; height:16px; border-radius:50%; background:${g.color}; flex-shrink:0; border:2px solid var(--surfaceHi); padding:0;"></button><span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(g.name)}</span></div>
-          <div style="flex-shrink:0;"><span class="mono" style="font-size:15px; font-weight:700; color:var(--paper);">${fmt0(g.current)}</span> <span class="mono" style="font-size:11.5px; color:var(--paperDim);">/ ${fmt0(g.target)}</span></div>
-        </div>
-        ${state.goalColorOpen===g.id ? `<div class="color-row" style="margin:10px 0 2px;">${GOAL_PALETTE.map(c=>`<button data-goalcolor-set="${g.id}" data-color="${c}" class="color-swatch" aria-label="Couleur" style="background:${c}; outline:${g.color.toLowerCase()===c.toLowerCase()?'2px solid var(--paper)':'none'}; outline-offset:2px;"></button>`).join('')}</div>` : ''}
-        ${showAccBadge ? `<div style="display:inline-flex; align-items:center; gap:5px; font-size:10.5px; color:${goalAcc.color}; margin-top:3px;"><span style="width:6px;height:6px;border-radius:50%;background:${goalAcc.color};display:inline-block;"></span>${escapeHtml(goalAcc.name)}</div>` : ''}
-        <div class="catbar-track" style="margin-top:10px;"><div class="catbar-fill" style="width:${pct}%; background:${g.color};"></div></div>
-        <div style="display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--paperDim); margin-top:8px; line-height:1.5;"><span>${info}</span><button data-del-goal="${g.id}" aria-label="Supprimer l'objectif" style="background:none; border:none; color:var(--paperDim); padding:0 2px; flex-shrink:0; align-self:flex-start;">${icon('trash',13)}</button></div>
-        <div style="display:flex; gap:8px; margin-top:12px; align-items:center;">
-          ${deadline}
-          <button data-open-goaltransfer="${g.id}" style="${pill}${transfer?'':' color:var(--paperDim);'}">${icon('repeat',11)} ${transfer ? `Auto <span class="mono" style="color:${g.color};">${fmt0(transfer.amount)}</span>${({weekly:'/sem.',monthly:'/mois',yearly:'/an'})[transfer.frequency] || ''}` : 'Virement auto'}</button>
-        </div>
-      </div>`;
-  };
   // Presentation « carte » d'un objectif (14/12/2026) : un chiffre, une barre de projection (epargne actuelle, ce qui
-  // arrive d'ici l'echeance, repere de l'objectif), une phrase de verdict, et trois reperes en bas.
+  // arrive d'ici l'echeance), une phrase de verdict, et trois reperes en bas.
   const goalCard = g => {
     const done = g.target>0 && g.current>=g.target;
     const f = goalForecast(g);
@@ -7344,7 +7297,7 @@ function renderGoals(){
     const dl = g.deadline ? new Date(g.deadline) : null;
     const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
     const maxV = g.target > 0 ? g.target : Math.max(f ? f.projected : 0, g.current) || 1;
-    const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW, tgtX = Math.min(100, g.target / maxV * 100);
+    const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW;
     const dest = surplusDest(); const isDest = dest !== 'commun' && dest.id === g.id;
     let verdict;
     if(done) verdict = `<span style="color:var(--sage);">${icon('spark',12)} Objectif atteint${g.current>g.target ? ` · +${fmt0(g.current-g.target)}` : ''}</span>`;
@@ -7398,8 +7351,6 @@ function renderGoals(){
   const surplusGoal = [...goals].filter(g=>!(g.target>0 && g.current>=g.target))
     .sort((a,b)=>((goalForecast(a)?.gap ?? 1e9) - (goalForecast(b)?.gap ?? 1e9)))[0] || goals[0];
   // Petit titre de section + montant principal "sur X" + barre : meme gabarit pour l'activite et l'epargne.
-  const secHead = (t, right) => `<div class="row" style="margin:0 0 4px; flex-wrap:nowrap; font-size:11.5px; color:var(--paperDim); text-transform:uppercase; letter-spacing:.06em;"><span>${t}</span><span style="text-transform:none; letter-spacing:0; font-size:12px;">${right}</span></div>`;
-  const bigLine = (val, color, target, pct, barColor) => `<div class="row" style="align-items:baseline; margin:0;"><span class="mono" style="font-size:26px; font-weight:700; color:${color};">${val}</span><span style="font-size:12.5px; color:var(--paperDim);">sur ${fmt0(target)}</span></div><div class="catbar-track" style="margin-top:6px;"><div class="catbar-fill" style="width:${pct}%; background:${barColor};"></div></div>`;
   const objBtn = (id, label, on) => `<button data-objpanel="${id}" class="${on ? 'active' : ''}">${label}</button>`;
   const iconBtn = 'display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:10px; background:none; border:1px solid var(--line); color:var(--paperDim);';
   return `
@@ -7436,9 +7387,9 @@ function renderGoals(){
             const dl = new Date(next.deadline); const mo = (dl.getFullYear()-now.getFullYear())*12 + dl.getMonth()-now.getMonth();
             return tile('goals', 'Échéance', 'var(--rose)', mo <= 0 ? 'ce mois-ci' : `dans ${mo} mois`, 'var(--paper)', escapeHtml(next.name)); })()}
         </div>` : '';
-      const list = goals.length ? `<div class="env-recent obj-list" style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
+      const list = goals.length ? `<div class="env-recent obj-list" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Mes objectifs</div>
-          <div class="env-scroll" style="flex:0 1 176px; min-height:0; height:176px; overflow-y:auto; overscroll-behavior:contain;">
+          <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; overscroll-behavior:contain;">
           ${goals.map(g=>{
             // Meme lecture que les cartes du detail (14/12/2026) : barre de projection (plein = epargne, hachures = ce qui
             // arrive d'ici l'echeance, trait = objectif) et une phrase de verdict.
@@ -7449,7 +7400,7 @@ function renderGoals(){
             const st = done ? `<span style="color:var(--sage);">Objectif atteint</span>` : !f ? `Reste ${fmt0(g.target-g.current)} · sans échéance` : f.overdue ? `<span style="color:var(--coral);">Échéance passée</span>`
               : goalVerdict(g, f, when);
             const maxV = g.target > 0 ? g.target : Math.max(f ? f.projected : 0, g.current) || 1;
-            const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW, tgtX = Math.min(100, g.target / maxV * 100);
+            const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW;
             return `<button class="env-recent-row" data-objpanel="goals" style="display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:8px 0 10px; color:var(--paper);">
               <span style="display:flex; align-items:baseline; gap:8px;">
                 <span style="width:9px; height:9px; border-radius:50%; background:${g.color}; flex-shrink:0; align-self:center;"></span>
@@ -7471,7 +7422,7 @@ function renderGoals(){
           <div style="font-size:12.5px; color:var(--paperDim); margin-bottom:16px; line-height:1.5;">Un voyage, un imprévu, un projet — commence par te fixer un cap.</div>
           <button data-open="addGoal" class="btn-primary" style="display:inline-flex; margin:0 auto;">${icon('plus',14)} Créer mon premier objectif</button>
         </div>`;
-      return `<div class="env-page goals-total-card" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+      return `<div class="env-page goals-total-card" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         ${topCard}${tiles}${list}
       </div>`;
     })()}
@@ -7482,7 +7433,7 @@ function renderGoals(){
       const n = [showCa, showSp, showG].filter(Boolean).length;
       const title = n > 1 ? 'Détails' : showCa ? "Chiffre d'affaires" : showSp ? 'Virements' : 'Mes objectifs';
       const pills = (act || goals.length) ? `<div class="filter-pills tx-listbtns" style="background:var(--surfaceHi); width:100%;">${act ? objBtn('ca', 'Chiffre d’aff.', showCa) + objBtn('virements', 'Virements', showSp) : ''}${goals.length ? objBtn('goals', 'Objectifs', showG) : ''}</div>` : '';
-      return setPanel('obj', title, pills, `${showCa ? renderCaCard() : ''}${showSp ? renderShinePlan() : ''}${showG ? (window.__goalV1 ? `<div class="card goals-detail-card" style="padding-top:4px;">${goals.map(goalRow).join('').replace('border-top:1px solid var(--line);', '')}</div>` : `<div class="goals-detail-card">${goals.map(goalCard).join('')}</div>`) : ''}`);
+      return setPanel('obj', title, pills, `${showCa ? renderCaCard() : ''}${showSp ? renderShinePlan() : ''}${showG ? `<div class="goals-detail-card">${goals.map(goalCard).join('')}</div>` : ''}`);
     })()}
     ${act ? '' : `<button data-enable-ca="1" style="display:block; margin:6px auto 0; background:none; border:none; color:var(--paperDim); font-size:12px; text-decoration:underline;">Suivre une activité (chiffre d'affaires et virements)</button>`}
   `;
