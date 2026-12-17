@@ -363,6 +363,13 @@
   .home-compact .home-tile{padding:9px 12px !important; gap:4px !important;}
   .home-compact .home-tile > span:last-child{display:none;}
   .home-compact .env-page{gap:10px !important;}
+  /* Objectifs sur un petit ecran (17/12/2026) : les deux objectifs restent fixes et entiers ; on retire d'abord le
+     dessin du voyage, puis on allege les cases (sans sous-titre) et les marges. */
+  .obj-noscene .trip-scene{display:none !important;}
+  .obj-compact .obj-tile{padding:9px 12px !important; gap:4px !important;}
+  .obj-compact .obj-tile > span:last-child{display:none;}
+  .obj-compact .obj-list > .section-title{margin-bottom:8px !important;}
+  .obj-compact .obj-goals .env-recent-row{padding:6px 0 7px !important;}
   .env-scroll.can-scroll{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent); mask-image:linear-gradient(to bottom,#000 calc(100% - 30px),transparent);}
 
   /* --- Couleur d'onglet : chaque onglet a sa teinte (--accent), reprise par les cartes du haut, les titres de liste,
@@ -2006,7 +2013,7 @@ function tripScene(goals){
   const c = g.color || '#5BB5C9';
   const when = `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}`;
   const terr = [0,1,2,3,4].map(i => `<path d="M${150 + i*6} ${118 - i*7} L${262 - i*5} ${118 - i*7}" stroke="#fff" stroke-opacity=".35" stroke-width="1.4"/>`).join('');
-  return `<button data-objpanel="goals" class="trip-scene" aria-label="${escapeHtml(g.name)}" style="position:relative; flex:1 1 auto; min-height:110px; margin-top:16px; padding:0; border:1px solid color-mix(in srgb, ${c} 30%, var(--line)); border-radius:18px; overflow:hidden; background:none; display:block; width:100%; text-align:left;">
+  return `<button data-objpanel="goals" class="trip-scene" aria-label="${escapeHtml(g.name)}" style="position:relative; flex:1 1 0; min-height:0; margin-top:16px; padding:0; border:1px solid color-mix(in srgb, ${c} 30%, var(--line)); border-radius:18px; overflow:hidden; background:none; display:block; width:100%; text-align:left;">
     <svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMax slice" style="position:absolute; inset:0; width:100%; height:100%; display:block;" aria-hidden="true">
       <defs>
         <linearGradient id="tsSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="color-mix(in srgb, ${c} 30%, #fff8ec)"/><stop offset="1" stop-color="#fff3df"/></linearGradient>
@@ -7436,7 +7443,7 @@ function renderGoals(){
         </div>` : '';
       const list = goals.length ? `<div class="env-recent obj-list" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Mes objectifs</div>
-          <div class="env-scroll" style="flex:0 1 auto; min-height:0; height:auto; overflow-y:auto; overscroll-behavior:contain;">
+          <div class="obj-goals" style="flex:0 0 auto;">
           ${goals.map(g=>{
             // Meme lecture que les cartes du detail (14/12/2026) : barre de projection (plein = epargne, hachures = ce qui
             // arrive d'ici l'echeance, trait = objectif) et une phrase de verdict.
@@ -9564,6 +9571,15 @@ function fitScrollLists(){
   const over = top - window.scrollY + wrap.offsetHeight - limit;
   if(over > 0) wrap.style.height = Math.max(300, wrap.offsetHeight - over) + 'px';
   wrap.style.minHeight = over > 0 ? '0' : '';
+  // Objectifs : les deux objectifs toujours entiers, sans defilement (17/12/2026). Le dessin du voyage prend la place
+  // qui reste ; trop petit (< 70 px), il disparait ; si les objectifs ne tiennent toujours pas, on allege les cases.
+  if(wrap.classList.contains('goals-total-card')){
+    wrap.classList.remove('obj-noscene', 'obj-compact');
+    const list = wrap.querySelector('.obj-list'), sc = wrap.querySelector('.trip-scene');
+    const fits = () => !list || list.scrollHeight <= list.clientHeight + 1;
+    if(sc && sc.clientHeight < 70) wrap.classList.add('obj-noscene');
+    if(!fits()){ wrap.classList.add('obj-compact'); if(sc && sc.clientHeight < 70) wrap.classList.add('obj-noscene'); }
+  }
   // Accueil avec les bandeaux sur un petit ecran : si « Il me reste » n'a plus la place de 2 lignes, on
   // allege les cases (sans leur sous-titre) pour lui rendre de la place.
   if(wrap.classList.contains('home-wrap')){
