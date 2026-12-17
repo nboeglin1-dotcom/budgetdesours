@@ -363,8 +363,8 @@
   .home-compact .home-tile{padding:9px 12px !important; gap:4px !important;}
   .home-compact .home-tile > span:last-child{display:none;}
   .home-compact .env-page{gap:10px !important;}
-  /* Objectifs sur un petit ecran (17/12/2026) : les deux objectifs restent fixes et entiers ; on retire d'abord le
-     dessin du voyage, puis on allege les cases (sans sous-titre) et les marges. */
+  /* Objectifs sur un petit ecran (17/12/2026) : les deux objectifs restent fixes et entiers ; on allege d'abord les
+     cases (sans sous-titre) et les marges, puis on retire le dessin du voyage s'il reste trop petit. */
   .obj-noscene .trip-scene{display:none !important;}
   .obj-compact .obj-tile{padding:9px 12px !important; gap:4px !important;}
   .obj-compact .obj-tile > span:last-child{display:none;}
@@ -7445,29 +7445,21 @@ function renderGoals(){
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Mes objectifs</div>
           <div class="obj-goals" style="flex:0 0 auto;">
           ${goals.map(g=>{
-            // Meme lecture que les cartes du detail (14/12/2026) : barre de projection (plein = epargne, hachures = ce qui
-            // arrive d'ici l'echeance, trait = objectif) et une phrase de verdict.
             const done = g.target>0 && g.current>=g.target;
             const f = done ? null : goalForecast(g);
-            const dl = g.deadline ? new Date(g.deadline) : null;
-            const when = dl ? `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}` : '';
-            const st = done ? `<span style="color:var(--sage);">Objectif atteint</span>` : !f ? `Reste ${fmt0(g.target-g.current)} · sans échéance` : f.overdue ? `<span style="color:var(--coral);">Échéance passée</span>`
-              : goalVerdict(g, f, when);
             const maxV = g.target > 0 ? g.target : Math.max(f ? f.projected : 0, g.current) || 1;
             const curW = Math.min(100, g.current / maxV * 100), projW = f ? Math.min(100, f.projected / maxV * 100) : curW;
-            return `<button class="env-recent-row" data-objpanel="goals" style="display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:8px 0 10px; color:var(--paper);">
-              <span style="display:flex; align-items:baseline; gap:8px;">
-                <span style="width:9px; height:9px; border-radius:50%; background:${g.color}; flex-shrink:0; align-self:center;"></span>
-                <span style="flex:1; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(g.name)}</span>
-                <span class="mono" style="font-size:14px; font-weight:600;">${fmt0(g.current)}</span><span style="font-size:11.5px; color:var(--paperDim);">/ ${fmt0(g.target)}</span>
-              </span>
-              <span style="position:relative; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent); margin:7px 0 5px 17px;">
-                ${f ? `<span style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 4px, color-mix(in srgb, ${g.color} 18%, transparent) 4px 8px);"></span>` : ''}
-                <span style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${g.color};"></span>
-                
-              </span>
-              <span style="display:block; font-size:12px; color:var(--paperDim); margin-left:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st}</span>
-            </button>`;
+            // Une seule ligne comme « Il me reste » (17/12/2026) : nom, barre (plein = epargne, hachures = projection a
+            // l'echeance), montant. La phrase de verdict reste dans le detail.
+            return `<button class="env-recent-row" data-objpanel="goals" style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--lineSoft); padding:11px 0; color:var(--paper);">
+                <span style="width:9px; height:9px; border-radius:50%; background:${g.color}; flex-shrink:0;"></span>
+                <span style="flex:0 0 152px; min-width:0; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(g.name)}</span>
+                <span style="position:relative; flex:1; display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--paperDim) 16%, transparent);">
+                  ${f ? `<span style="position:absolute; left:0; top:0; bottom:0; width:${projW}%; border-radius:3px; background:repeating-linear-gradient(135deg, color-mix(in srgb, ${g.color} 45%, transparent) 0 4px, color-mix(in srgb, ${g.color} 18%, transparent) 4px 8px);"></span>` : ''}
+                  <span style="position:absolute; left:0; top:0; bottom:0; width:${curW}%; border-radius:3px; background:linear-gradient(90deg, rgba(255,255,255,.38), rgba(255,255,255,0) 85%), ${g.color};"></span>
+                </span>
+                <span class="mono" style="font-size:14px; font-weight:600; white-space:nowrap;">${fmt0(g.current)}</span>
+              </button>`;
           }).join('')}
           </div>
           ${tripScene(goals)}
@@ -9572,13 +9564,14 @@ function fitScrollLists(){
   if(over > 0) wrap.style.height = Math.max(300, wrap.offsetHeight - over) + 'px';
   wrap.style.minHeight = over > 0 ? '0' : '';
   // Objectifs : les deux objectifs toujours entiers, sans defilement (17/12/2026). Le dessin du voyage prend la place
-  // qui reste ; trop petit (< 70 px), il disparait ; si les objectifs ne tiennent toujours pas, on allege les cases.
+  // qui reste ; trop petit (< 100 px), on allege d'abord les cases, puis il disparait.
   if(wrap.classList.contains('goals-total-card')){
     wrap.classList.remove('obj-noscene', 'obj-compact');
     const list = wrap.querySelector('.obj-list'), sc = wrap.querySelector('.trip-scene');
     const fits = () => !list || list.scrollHeight <= list.clientHeight + 1;
-    if(sc && sc.clientHeight < 70) wrap.classList.add('obj-noscene');
-    if(!fits()){ wrap.classList.add('obj-compact'); if(sc && sc.clientHeight < 70) wrap.classList.add('obj-noscene'); }
+    // Pas assez de place pour le dessin : on allege d'abord les cases ; s'il manque encore de la place, il disparait.
+    if((sc && sc.clientHeight < 100) || !fits()) wrap.classList.add('obj-compact');
+    if(sc && sc.clientHeight < 100) wrap.classList.add('obj-noscene');
   }
   // Accueil avec les bandeaux sur un petit ecran : si « Il me reste » n'a plus la place de 2 lignes, on
   // allege les cases (sans leur sous-titre) pour lui rendre de la place.
