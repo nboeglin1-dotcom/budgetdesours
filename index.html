@@ -379,7 +379,8 @@
   /* Objectifs sur un petit ecran (17/12/2026) : les deux objectifs restent fixes et entiers ; on allege d'abord les
      cases (sans sous-titre) et les marges, puis on retire le dessin du voyage s'il reste trop petit. */
   .obj-noscene .trip-scene{display:none !important;}
-  .home-noscene .home-scene{display:none !important;}
+  /* Petit ecran (iPhone SE…) : pas de decor, la liste « Il me reste » garde toute la place. */
+  @media (max-height:740px){ .home-scene{display:none !important;} }
   .obj-compact .obj-tile{padding:9px 12px !important; gap:4px !important;}
   .obj-compact .obj-tile > span:last-child{display:none;}
   .obj-compact .obj-list > .section-title{margin-bottom:8px !important;}
@@ -2020,7 +2021,7 @@ function surplusDest(){
 // Andes, cite en terrasses, lama, condor) aux couleurs de l'objectif voyage, avec le compte a rebours jusqu'au depart.
 // Deco de l'accueil (17/12/2026) : un bandeau fin (≈ 50 px, la place qui reste sous « Il me reste » sur l'iPhone) sans
 // rien changer a la page : paysage de saison fondu, l'ours de l'appli qui se promene (meme humeur que la carte Fin de
-// mois) et le nombre de jours avant la fin du mois. Masque s'il n'y a pas 40 px.
+// mois) et le nombre de jours avant la fin du mois. Hauteur fixe (pas de mesure) : toujours affiche, colle en bas.
 function homeScene(mood = 'content'){
   const now = new Date(), m = now.getMonth();
   const season = [11,0,1].includes(m) ? 'hiver' : [2,3,4].includes(m) ? 'printemps' : [5,6,7].includes(m) ? 'ete' : 'automne';
@@ -2036,8 +2037,8 @@ function homeScene(mood = 'content'){
     : [[118,14],[150,30],[182,10],[236,24],[268,8],[300,28],[386,12],[96,34]].map(([x,y],k)=> season==='hiver'
       ? `<circle cx="${x}" cy="${y}" r="${k%3?1.6:2.2}" fill="#fff" stroke="#c3cfdf" stroke-width=".5"/>`
       : `<ellipse cx="${x}" cy="${y}" rx="2.8" ry="1.6" fill="${P.fx}" transform="rotate(${k*41} ${x} ${y})" opacity=".85"/>`).join('');
-  return `<div class="home-scene" aria-hidden="true" style="position:relative; flex:1 1 0; min-height:0; margin-top:6px; overflow:hidden; pointer-events:none;">
-    <svg viewBox="0 0 400 60" preserveAspectRatio="xMidYMax meet" style="position:absolute; left:0; right:0; bottom:0; width:100%; height:min(100%, 74px); display:block; -webkit-mask-image:linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%); mask-image:linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);">
+  return `<div class="home-scene" aria-hidden="true" style="position:relative; flex:0 0 50px; height:50px; margin-top:auto; overflow:hidden; pointer-events:none;">
+    <svg viewBox="0 0 400 60" preserveAspectRatio="xMidYMax slice" style="position:absolute; inset:0; width:100%; height:100%; display:block; -webkit-mask-image:linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%); mask-image:linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);">
       <path d="M0 44 L46 30 L84 38 L130 24 L176 38 L222 28 L268 40 L314 26 L360 38 L400 32 L400 60 L0 60 Z" fill="${P.far}" opacity=".55"/>
       <path d="M0 52 C80 44 160 50 240 47 C300 45 350 49 400 46 L400 60 L0 60 Z" fill="${P.hill}"/>
       ${fir(300,30)}${fir(322,38)}${fir(346,26)}
@@ -9629,8 +9630,7 @@ function fitScrollLists(){
   // Accueil avec les bandeaux sur un petit ecran : si « Il me reste » n'a plus la place de 2 lignes, on
   // allege les cases (sans leur sous-titre) pour lui rendre de la place.
   if(wrap.classList.contains('home-wrap')){
-    wrap.classList.remove('home-compact', 'home-noscene');
-    const hs = wrap.querySelector('.home-scene'); if(hs && hs.clientHeight < 40) wrap.classList.add('home-noscene');
+    wrap.classList.remove('home-compact');
     const sc = wrap.querySelector('.env-scroll');
     if(sc && sc.clientHeight < 88 && sc.scrollHeight > sc.clientHeight) wrap.classList.add('home-compact');
   }
