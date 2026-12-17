@@ -1995,6 +1995,45 @@ function surplusDest(){
 }
 // Liste des depots sur les objectifs (17/12/2026), ouverte depuis la carte « Total épargné » : toutes les operations
 // d'epargne passees (depots et retraits), les plus recentes d'abord, par mois, avec l'objectif concerne.
+// Illustration du voyage (17/12/2026) : remplit la place sous « Mes objectifs ». Dessin original (montagnes des
+// Andes, cite en terrasses, lama, condor) aux couleurs de l'objectif voyage, avec le compte a rebours jusqu'au depart.
+function tripScene(goals){
+  const g = goals.find(x => /p[ée]rou|voyage/i.test(x.name || '') && x.deadline);
+  if(!g) return '';
+  const dl = new Date(g.deadline), now = new Date();
+  const days = Math.ceil((new Date(dl.getFullYear(), dl.getMonth(), dl.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  if(days < 0) return '';
+  const c = g.color || '#5BB5C9';
+  const when = `${MONTHS[dl.getMonth()].toLowerCase()} ${dl.getFullYear()}`;
+  const terr = [0,1,2,3,4].map(i => `<path d="M${150 + i*6} ${118 - i*7} L${262 - i*5} ${118 - i*7}" stroke="#fff" stroke-opacity=".35" stroke-width="1.4"/>`).join('');
+  return `<button data-objpanel="goals" class="trip-scene" aria-label="${escapeHtml(g.name)}" style="position:relative; flex:1 1 auto; min-height:110px; margin-top:16px; padding:0; border:1px solid color-mix(in srgb, ${c} 30%, var(--line)); border-radius:18px; overflow:hidden; background:none; display:block; width:100%; text-align:left;">
+    <svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMax slice" style="position:absolute; inset:0; width:100%; height:100%; display:block;" aria-hidden="true">
+      <defs>
+        <linearGradient id="tsSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="color-mix(in srgb, ${c} 30%, #fff8ec)"/><stop offset="1" stop-color="#fff3df"/></linearGradient>
+        <linearGradient id="tsFar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="color-mix(in srgb, ${c} 55%, #8a93b8)"/><stop offset="1" stop-color="color-mix(in srgb, ${c} 25%, #c9cde0)"/></linearGradient>
+        <linearGradient id="tsMid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f9a6c"/><stop offset="1" stop-color="#4f7d55"/></linearGradient>
+      </defs>
+      <rect width="400" height="170" fill="url(#tsSky)"/>
+      <circle cx="330" cy="70" r="18" fill="#f6c768" opacity=".9"/><circle cx="330" cy="70" r="30" fill="#f6c768" opacity=".18"/>
+      <path d="M300 30 q6 -5 12 0 q6 -5 12 0" fill="none" stroke="#4a4f63" stroke-width="1.6" stroke-linecap="round" transform="translate(-92 20)"/>
+      <path d="M0 120 L40 86 L70 100 L112 58 L150 92 L190 70 L228 96 L262 64 L300 92 L340 72 L400 104 L400 170 L0 170 Z" fill="url(#tsFar)" opacity=".75"/>
+      <path d="M232 128 C236 96 246 62 262 50 C276 44 288 70 292 96 C296 112 300 122 306 128 Z" fill="#5d8a60"/>
+      <path d="M0 134 L60 112 L120 120 L150 118 L262 90 L300 112 L350 106 L400 120 L400 170 L0 170 Z" fill="url(#tsMid)"/>
+      ${terr}
+      <g fill="#e9e1cf" stroke="#b9ad92" stroke-width=".8"><rect x="176" y="96" width="9" height="7"/><rect x="190" y="93" width="11" height="8"/><rect x="206" y="95" width="8" height="7"/><rect x="219" y="91" width="10" height="8"/></g>
+      <path d="M0 150 C80 136 160 146 240 140 C300 136 350 142 400 138 L400 170 L0 170 Z" fill="#3f6b47"/>
+      <g transform="translate(150 134)" fill="#f4ead8" stroke="#8a7a5c" stroke-width="1.1" stroke-linejoin="round">
+        <path d="M0 12 C0 6 6 4 14 4 C20 4 24 5 26 3 L27 -12 C27 -15 31 -15 31 -12 L32 -6 L35 -5 L33 -2 L31 -2 L30 8 C30 12 28 14 26 14 L26 22 L23 22 L23 15 L8 15 L8 22 L5 22 L5 15 C2 15 0 14 0 12 Z"/>
+        <path d="M28 -15 L29 -19 M31 -15 L32 -19" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <span style="position:absolute; left:14px; top:12px; display:flex; flex-direction:column; gap:2px;">
+      <span style="font-size:12px; font-weight:600; letter-spacing:.3px; color:#3b3f52;">${escapeHtml(g.name)}</span>
+      <span class="mono" style="font-size:24px; font-weight:700; color:#23263a; line-height:1.1;">J-${days}</span>
+      <span style="font-size:12px; color:#4b5066;">départ en ${when}</span>
+    </span>
+  </button>`;
+}
 function depotRows(){
   const now = new Date();
   return (state.data.transactions || []).filter(t => /^epargne(_retour)?$/.test(t.category) && new Date(t.date) <= now)
@@ -7397,7 +7436,7 @@ function renderGoals(){
         </div>` : '';
       const list = goals.length ? `<div class="env-recent obj-list" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Mes objectifs</div>
-          <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; overscroll-behavior:contain;">
+          <div class="env-scroll" style="flex:0 1 auto; min-height:0; height:auto; overflow-y:auto; overscroll-behavior:contain;">
           ${goals.map(g=>{
             // Meme lecture que les cartes du detail (14/12/2026) : barre de projection (plein = epargne, hachures = ce qui
             // arrive d'ici l'echeance, trait = objectif) et une phrase de verdict.
@@ -7423,11 +7462,8 @@ function renderGoals(){
               <span style="display:block; font-size:12px; color:var(--paperDim); margin-left:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st}</span>
             </button>`;
           }).join('')}
-          ${(()=>{ // Derniers depots (17/12/2026) : remplit la place sous les objectifs ; un tap ouvre la liste complete.
-            const dr = depotRows().slice(0, 8); if(!dr.length) return '';
-            return `<div class="row" style="margin:20px 0 4px; align-items:center;"><div class="section-title" style="font-size:16px; margin:0;">Derniers dépôts</div><button data-objpanel="depots" style="font-size:12px; color:var(--paperDim); background:none; border:none; padding:8px 0 8px 12px; display:flex; align-items:center; gap:2px;">Tout voir ${icon('chevronR',13)}</button></div>
-              ${dr.map(t => depotRowHtml(t, 'button', 'data-objpanel="depots"')).join('')}`; })()}
           </div>
+          ${tripScene(goals)}
         </div>` : `<div style="display:flex; flex-direction:column; align-items:center; text-align:center; padding:12px 6px;">
           ${bearMascot('content', 52)}
           <div style="font-size:14px; color:var(--paper); font-weight:600; margin:12px 0 4px;">Pas encore d'objectif</div>
