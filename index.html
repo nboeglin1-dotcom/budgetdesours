@@ -379,6 +379,7 @@
   /* Objectifs sur un petit ecran (17/12/2026) : les deux objectifs restent fixes et entiers ; on allege d'abord les
      cases (sans sous-titre) et les marges, puis on retire le dessin du voyage s'il reste trop petit. */
   .obj-noscene .trip-scene{display:none !important;}
+  .home-noscene .home-scene{display:none !important;}
   .obj-compact .obj-tile{padding:9px 12px !important; gap:4px !important;}
   .obj-compact .obj-tile > span:last-child{display:none;}
   .obj-compact .obj-list > .section-title{margin-bottom:8px !important;}
@@ -2017,6 +2018,46 @@ function surplusDest(){
 // d'epargne passees (depots et retraits), les plus recentes d'abord, par mois, avec l'objectif concerne.
 // Illustration du voyage (17/12/2026) : remplit la place sous « Mes objectifs ». Dessin original (montagnes des
 // Andes, cite en terrasses, lama, condor) aux couleurs de l'objectif voyage, avec le compte a rebours jusqu'au depart.
+// Deco de l'accueil (17/12/2026), meme style que le dessin du voyage (fondu, sans cadre) : l'ours de l'appli assis dans
+// un paysage de saison (neige l'hiver, petales au printemps, soleil l'ete, feuilles l'automne), avec son humeur du mois
+// et le nombre de jours avant la fin du mois. Un tap ne fait rien : c'est un decor.
+function homeScene(mood = 'content'){
+  const now = new Date(), m = now.getMonth();
+  const season = [11,0,1].includes(m) ? 'hiver' : [2,3,4].includes(m) ? 'printemps' : [5,6,7].includes(m) ? 'ete' : 'automne';
+  const P = { hiver:{ far:'#a9bdd6', hill:'#e9eef5', hill2:'#d7e0ec', tree:'#5f8a73', fx:'#ffffff' },
+              printemps:{ far:'#a7c7a0', hill:'#9cc28b', hill2:'#86b277', tree:'#4f8a5e', fx:'#f4a9c0' },
+              ete:{ far:'#9cc3d6', hill:'#c9b77a', hill2:'#b9a565', tree:'#5d8a4f', fx:'#f6c768' },
+              automne:{ far:'#c9a98a', hill:'#c99a5b', hill2:'#b5844a', tree:'#a8592f', fx:'#d9822b' } }[season];
+  const isCur = state.viewY === now.getFullYear() && state.viewM === now.getMonth();
+  const left = new Date(now.getFullYear(), m + 1, 0).getDate() - now.getDate();
+  const head = bearMascot(mood, 24).replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+  const fx = season === 'ete' ? `<circle cx="320" cy="62" r="20" fill="${P.fx}" opacity=".9"/><circle cx="320" cy="62" r="34" fill="${P.fx}" opacity=".2"/>`
+    : [[40,58],[96,44],[150,70],[214,50],[268,76],[330,46],[372,70],[120,96],[300,98],[186,92]].map(([x,y],k)=> season === 'hiver'
+      ? `<circle cx="${x}" cy="${y}" r="${k%3 ? 2.2 : 3}" fill="#fff" stroke="#c8d3e2" stroke-width=".6"/>`
+      : `<ellipse cx="${x}" cy="${y}" rx="${season==='automne'?4:3}" ry="${season==='automne'?2.2:1.8}" fill="${P.fx}" transform="rotate(${k*37} ${x} ${y})" opacity=".85"/>`).join('');
+  const fir = (x, y, h) => `<path d="M${x} ${y-h} L${x-h*.38} ${y-h*.35} L${x-h*.2} ${y-h*.35} L${x-h*.46} ${y} L${x+h*.46} ${y} L${x+h*.2} ${y-h*.35} L${x+h*.38} ${y-h*.35} Z" fill="${P.tree}"/>${season==='hiver' ? `<path d="M${x} ${y-h} L${x-h*.16} ${y-h*.72} L${x+h*.16} ${y-h*.72} Z" fill="#fff" opacity=".85"/>` : ''}`;
+  return `<div class="home-scene" aria-hidden="true" style="position:relative; flex:1 1 0; min-height:0; margin-top:8px; overflow:hidden; pointer-events:none;">
+    <svg viewBox="0 0 400 170" preserveAspectRatio="xMidYMax slice" style="position:absolute; inset:0; width:100%; height:100%; display:block; -webkit-mask-image:linear-gradient(to bottom, transparent 0%, #000 28%, #000 84%, transparent 100%), linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%); -webkit-mask-composite:source-in; mask-image:linear-gradient(to bottom, transparent 0%, #000 28%, #000 84%, transparent 100%), linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%); mask-composite:intersect;">
+      <path d="M0 118 L50 92 L96 104 L140 74 L190 100 L236 82 L282 104 L330 80 L400 102 L400 170 L0 170 Z" fill="${P.far}" opacity=".7"/>
+      <path d="M0 132 C70 112 140 122 210 118 C280 114 340 120 400 112 L400 170 L0 170 Z" fill="${P.hill2}"/>
+      ${fir(296,132,40)}${fir(330,126,50)}${fir(362,132,36)}
+      <path d="M0 146 C90 132 180 142 260 138 C320 134 360 140 400 136 L400 170 L0 170 Z" fill="${P.hill}"/>
+      <g transform="translate(212 104)">
+        <ellipse cx="0" cy="40" rx="30" ry="5" fill="#000" opacity=".08"/>
+        <ellipse cx="0" cy="22" rx="20" ry="18" fill="#C9924F"/>
+        <ellipse cx="0" cy="26" rx="11" ry="11" fill="#EFD9B4"/>
+        <ellipse cx="-13" cy="37" rx="8" ry="5" fill="#B8804A"/><ellipse cx="13" cy="37" rx="8" ry="5" fill="#B8804A"/>
+        ${season==='hiver' ? `<path d="M-13 8 Q0 15 13 8 L13 13 Q0 20 -13 13 Z" fill="#E8664D"/><path d="M7 12 L11 26 L5 26 Z" fill="#E8664D"/>` : ''}
+        <g transform="translate(-21 -34) scale(1.75)">${head}</g>
+      </g>
+      ${fx}
+    </svg>
+    ${isCur ? `<span style="position:absolute; left:14px; top:10px; display:flex; flex-direction:column; gap:1px;">
+      <span class="mono" style="font-size:22px; font-weight:700; color:var(--paper); line-height:1.1;">${left === 0 ? 'Dernier jour' : `J-${left}`}</span>
+      <span style="font-size:12px; color:var(--paperDim);">${left === 0 ? `de ${MONTHS[m].toLowerCase()}` : `avant la fin de ${MONTHS[m].toLowerCase()}`}</span>
+    </span>` : ''}
+  </div>`;
+}
 function tripScene(goals){
   const g = goals.find(x => /p[ée]rou|voyage/i.test(x.name || '') && x.deadline);
   if(!g) return '';
@@ -6338,14 +6379,14 @@ function renderDashboard(){
             ${tile('trend','Gagné','var(--violet)', `${mf.gain>=0?'+':'−'}${fmt2(Math.abs(mf.gain))}`, mf.gain<0?'var(--coral)':'var(--mint)', monthIndex(state.viewY, state.viewM) < monthIndex(new Date().getFullYear(), new Date().getMonth()) ? 'sur le mois' : 'ce mois · estimé')}`}
             ${tile('goals', savedLabel,'var(--sage)', fmt2(Math.abs(savedThisMonth)), 'var(--paper)', stats.plannedSaving>0 && !stats.isFuture ? 'ce mois · prévus compris' : 'ce mois')}`; })()}
           </div>
-          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:0 1 auto; min-height:0; display:flex; flex-direction:column;">
+          ${rows.length ? `<div class="env-recent home-env" data-envelopes style="flex:1 1 auto; min-height:0; display:flex; flex-direction:column;">
             ${(()=>{ const eL = rows.reduce((x,r)=>x+r.limit,0), eS = rows.reduce((x,r)=>x+r.spent,0), lf = eL - eS;
               return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
                 <div class="section-title" style="font-size:16px; margin:0;">Il me reste</div>
               </div>
               <div style="height:18px;"></div>
 `; })()}
-            <div class="env-scroll" style="flex:0 1 200px; min-height:0; height:200px; overflow-y:auto; overscroll-behavior:contain;">
+            <div class="env-scroll" style="flex:0 1 auto; min-height:0; height:auto; overflow-y:auto; overscroll-behavior:contain;">
               ${rows.map(r=>{
                 // Meme barre que les objectifs (15/12/2026) : plein = depense (couleur de l'enveloppe, degrade blanc),
                 // hachures = projection au rythme du mois, trait blanc = limite. Echelle : le plus grand des trois.
@@ -6362,6 +6403,7 @@ function renderDashboard(){
                 </span>
                               </button>`; }).join('')}
             </div>
+            ${homeScene(bearMoodFromEnd(endShown))}
           </div>` : ''}
         </div>
       </div>`;
@@ -9591,7 +9633,8 @@ function fitScrollLists(){
   // Accueil avec les bandeaux sur un petit ecran : si « Il me reste » n'a plus la place de 2 lignes, on
   // allege les cases (sans leur sous-titre) pour lui rendre de la place.
   if(wrap.classList.contains('home-wrap')){
-    wrap.classList.remove('home-compact');
+    wrap.classList.remove('home-compact', 'home-noscene');
+    const hs = wrap.querySelector('.home-scene'); if(hs && hs.clientHeight < 70) wrap.classList.add('home-noscene');
     const sc = wrap.querySelector('.env-scroll');
     if(sc && sc.clientHeight < 88 && sc.scrollHeight > sc.clientHeight) wrap.classList.add('home-compact');
   }
