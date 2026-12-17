@@ -108,11 +108,16 @@
   .home-wrap > .card, .home-wrap > .alert{margin:0 !important;}
   .section-title{font-family:'Fraunces',serif; font-weight:600; font-size:19px; margin:0 0 14px; color:var(--paper) !important;}
   .eyebrow{font-family:'Inter',sans-serif; font-size:13.5px; font-weight:500; letter-spacing:normal; text-transform:none; color:var(--paper); margin-bottom:6px;}
-  .month-nav{display:flex; align-items:center; gap:6px; width:100%;}
-  .month-nav button{padding:10px; border-radius:8px; color:var(--paperDim); flex-shrink:0;}
+  /* Mois (17/12/2026) : une seule capsule teintee a la couleur de l'onglet, fleches rondes a l'interieur. */
+  .month-nav{display:flex; align-items:center; gap:8px; width:100%;}
+  .month-nav .mn-pill{flex:1; display:flex; align-items:center; gap:4px; padding:4px; border-radius:999px;
+    background:color-mix(in srgb, var(--accent) 13%, var(--surface)); border:1px solid color-mix(in srgb, var(--accent) 22%, transparent);}
+  .month-nav .mn-pill > button:not(.label){width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    color:var(--accent); background:var(--surface); box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  .month-nav .mn-pill > button:not(.label):active{transform:scale(.92);}
   .month-nav .label{font-family:'Fraunces',serif; font-size:17px; font-weight:600; flex:1; text-align:center;
-    color:#000000 !important; background:#F2EDDE; padding:7px 12px; border-radius:9px;}
-  .today-btn{font-size:11px; font-weight:600; color:var(--gold); background:rgba(212,169,79,.14); border:1px solid rgba(212,169,79,.35); padding:6px 10px; border-radius:99px; margin-left:10px; white-space:nowrap;}
+    color:var(--paper) !important; background:none; padding:6px 8px; border-radius:999px;}
+  .today-btn{font-size:11.5px; font-weight:600; color:var(--accent); background:color-mix(in srgb, var(--accent) 13%, var(--surface)); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent); padding:9px 12px; border-radius:99px; white-space:nowrap;}
   .btn-primary{background:var(--accent); color:var(--ink); box-shadow:0 4px 14px -4px color-mix(in srgb, var(--accent) 60%, transparent); font-weight:600; padding:10px 16px; border-radius:12px; font-size:14px; display:inline-flex; align-items:center; gap:6px;}
   .btn-ghost{color:var(--paperDim); padding:8px 10px; border-radius:10px; border:1px solid var(--line); background:var(--surface);}
   .btn-ghost:disabled{opacity:.4; pointer-events:none;}
@@ -6486,9 +6491,11 @@ function monthNav(){
   const today = new Date();
   const isCurrent = state.viewY===today.getFullYear() && state.viewM===today.getMonth();
   return `<div class="month-nav">
-    <button data-move="-1">${icon('chevronL',16)}</button>
-    <button data-open-monthpicker="1" class="label ledger" style="border:none;">${MONTHS[state.viewM]} ${state.viewY}</button>
-    <button data-move="1">${icon('chevronR',16)}</button>
+    <div class="mn-pill">
+      <button data-move="-1" aria-label="Mois précédent">${icon('chevronL',16)}</button>
+      <button data-open-monthpicker="1" class="label ledger" style="border:none;">${MONTHS[state.viewM]} ${state.viewY}</button>
+      <button data-move="1" aria-label="Mois suivant">${icon('chevronR',16)}</button>
+    </div>
     ${!isCurrent ? `<button data-goto-today="1" class="today-btn">Aujourd'hui</button>` : ''}
   </div>`;
 }
