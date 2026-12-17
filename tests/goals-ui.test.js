@@ -378,3 +378,28 @@ test('G6b Le 5 avec sauvegarde automatique : 4e étape « Fichier du mois », co
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
+
+test('G7 Carte « Total épargné » : un tap ouvre la liste des dépôts (17/12/2026), le + ouvre toujours un nouvel objectif', async () => {
+  const data = baseData();
+  data.goals = [{ id:'g1', name:'Voyage', target:1000, current:300, color:'#5BB5C9' }];
+  data.transactions = [
+    { id:'d1', type:'expense', amount:200, category:'epargne', goalId:'g1', note:'Virement auto vers "Voyage"', date:'2026-12-09T10:00:00.000Z', accountId:'main' },
+    { id:'d2', type:'income', amount:50, category:'epargne_retour', goalId:'g1', note:'Retrait de "Voyage"', date:'2026-11-20T10:00:00.000Z', accountId:'main' },
+    { id:'d3', type:'expense', amount:150, category:'epargne', goalId:'g1', note:'Arrondis LCL', date:'2026-11-15T10:00:00.000Z', accountId:'main' },
+    { id:'d4', type:'expense', amount:99, category:'epargne', goalId:'g1', note:'futur', date:'2026-12-30T10:00:00.000Z', accountId:'main' },
+  ];
+  const app = await openApp({ now:'2026-12-17T12:00:00+01:00', data });
+  try {
+    const { page } = app;
+    await page.click('.tabbar [data-tab="goals"]');
+    await page.evaluate(() => document.querySelector('.obj-top .mono').click());
+    await page.waitForSelector('.depot-row');
+    const rows = await page.$$eval('.depot-row', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    assert.equal(rows.length, 3);                                   // pas le dépôt futur
+    assert.match(rows[0], /Voyage\s*9 déc\. · Virement auto \+200,00\s€/);
+    assert.match(rows[1], /Retrait −50,00\s€/);
+    assert.match(rows[2], /15 nov\. · Arrondis \+150,00\s€/);
+    assert.match(await page.textContent('.panel-sheet'), /total net 300,00\s€/);
+    assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});

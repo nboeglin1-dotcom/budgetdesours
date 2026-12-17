@@ -1993,6 +1993,32 @@ function surplusDest(){
   const open = (state.data.goals||[]).filter(g=>!(g.target>0 && g.current>=g.target));
   return open.find(g=>g.id===ct.surplusGoal) || open.find(g=>/p[ée]rou/i.test(g.name||'')) || open[0] || 'commun';
 }
+// Liste des depots sur les objectifs (17/12/2026), ouverte depuis la carte « Total épargné » : toutes les operations
+// d'epargne passees (depots et retraits), les plus recentes d'abord, par mois, avec l'objectif concerne.
+function renderDepotsList(){
+  const d = state.data, now = new Date(), goals = d.goals || [];
+  const rows = (d.transactions || []).filter(t => /^epargne(_retour)?$/.test(t.category) && new Date(t.date) <= now)
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+  if(!rows.length) return `<div class="card" style="text-align:center; color:var(--paperDim); font-size:13px;">Aucun dépôt pour l'instant.</div>`;
+  const sv = t => t.category === 'epargne_retour' ? -t.amount : t.amount;
+  const total = rows.reduce((a, t) => a + sv(t), 0);
+  const byMonth = [];
+  rows.forEach(t => { const dt = new Date(t.date), k = dt.getFullYear() * 12 + dt.getMonth(); let g = byMonth[byMonth.length - 1]; if(!g || g.k !== k){ g = { k, y: dt.getFullYear(), m: dt.getMonth(), list: [] }; byMonth.push(g); } g.list.push(t); });
+  const label = t => { const g = goals.find(x => x.id === t.goalId); if(g) return g.name; const m = String(t.note || '').match(/"([^"]+)"/); return m ? m[1] : (/^vers\s*$/i.test(t.note || '') || !t.note ? 'Épargne' : t.note); };
+  const color = t => { const g = goals.find(x => x.id === t.goalId) || goals.find(x => x.name === label(t)); return g ? g.color : 'var(--sage)'; };
+  const sub = t => { const n = String(t.note || ''); if(/arrondi/i.test(n)) return 'Arrondis'; if(/^Virement auto/i.test(n)) return 'Virement auto'; if(/surplus/i.test(n)) return 'Surplus'; if(t.category === 'epargne_retour') return 'Retrait'; return ''; };
+  return `<div class="card" style="padding:12px 16px;">
+    <div style="display:flex; justify-content:space-between; align-items:baseline; font-size:12.5px; color:var(--paperDim); margin-bottom:4px;"><span>${rows.length} opération${rows.length > 1 ? 's' : ''}</span><span>total net <b class="mono" style="color:var(--paper);">${fmt2(total)}</b></span></div>
+    ${byMonth.map(g => { const sum = g.list.reduce((a, t) => a + sv(t), 0);
+      return `<div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; letter-spacing:.3px; text-transform:uppercase; color:var(--paperDim); margin:14px 0 2px;"><span>${MONTHS[g.m]} ${g.y}</span><span class="mono">${fmt2(sum)}</span></div>
+        ${g.list.map(t => { const s = sub(t), out = t.category === 'epargne_retour';
+          return `<div class="depot-row" style="display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--lineSoft);">
+            <span style="width:9px; height:9px; border-radius:50%; background:${color(t)}; flex-shrink:0;"></span>
+            <span style="flex:1; min-width:0;"><span style="display:block; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(label(t))}</span><span style="display:block; font-size:12px; color:var(--paperDim);">${new Date(t.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}${s ? ' · ' + s : ''}</span></span>
+            <span class="mono" style="font-size:14px; font-weight:600; color:${out ? 'var(--coral)' : 'var(--sage)'};">${out ? '−' : '+'}${fmt2(t.amount)}</span>
+          </div>`; }).join('')}`; }).join('')}
+  </div>`;
+}
 function renderSurplusPanel(){
   if(!state.surplusOpen) return '';
   const ls = liveSurplus(); const dest = surplusDest();
@@ -2938,7 +2964,7 @@ function closePanel(key){
   else if(key==='repas') setState({ repasOpen:false, repasView:'semaine', repasQuery:'' });
   else if(key==='txmore') setState({ txMoreOpen:false });
   else if(key==='trend') setState({ txTrendOpen:false });
-  else if(key==='obj'){ ['caPanel','shinePlan','goalsDetail'].forEach(k=>setUiPref(k, false)); rerender(); }
+  else if(key==='obj'){ ['caPanel','shinePlan','goalsDetail','depotsPanel'].forEach(k=>setUiPref(k, false)); rerender(); }
 }
 // ===== Repas de la semaine (appli de Julie) — ajoute le 12/12/2026 =====
 // Menu midi et soir, assiette de Julie selon son regime (poids cuits : 100 g de proteine ou 150 g de poisson,
@@ -7392,11 +7418,11 @@ function renderGoals(){
       const head = (title, right) => `<div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;"><div class="section-title" style="font-size:16px; margin:0;">${title}</div><div style="display:flex; gap:6px;">${right}</div></div>`;
       const addBtn = `<button data-open="addGoal" aria-label="Nouvel objectif" style="${iconBtn}">${icon('plus',14)}</button>`;
       // Haut de l'onglet : l'epargne (le sujet des Objectifs) ; l'activite Skoot passe dans les cases.
-      const topCard = `<div class="card obj-top" style="padding:14px 16px; margin:0;">
+      const topCard = `<div class="card obj-top" ${goals.length ? 'data-objpanel="depots" role="button" ' : ''}style="padding:14px 16px; margin:0;${goals.length ? ' cursor:pointer;' : ''}">
           ${head('Total épargné', addBtn)}
           <div class="mono" style="font-size:32px; font-weight:600; letter-spacing:-.5px;">${fmt2(totalSaved)}</div>
           ${progressBar({ value: totalSaved, target: totalTarget, color: 'var(--sage)', style: 'margin-top:12px;' })}
-          <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(totalTarget)} · ${goals.length} objectif${goals.length>1?'s':''}</div>
+          <div style="display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--paperDim); margin-top:6px;"><span>sur ${fmt0(totalTarget)} · ${goals.length} objectif${goals.length>1?'s':''}</span>${goals.length ? `<span style="display:flex; align-items:center; gap:2px;">Dépôts ${icon('chevronR',13)}</span>` : ''}</div>
         </div>`;
       const surplusTile = (paidSurplus ? tile('virements', 'Surplus versé', 'var(--sage)', fmt2(paidSurplus.amount), 'var(--sage)', `le ${new Date(paidSurplus.date+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}`)
         : tile('virements', 'Virements du 5', 'var(--gold)', surplus >= 10 ? fmt2(surplus) : '—', surplus >= 10 ? 'var(--sage)' : 'var(--paper)', surplusSI && (surplusSI.amount === null || surplus >= 10) ? surplusSI.sub : surplus >= 10 ? 'surplus à verser' : 'pas de surplus')).replace('class="env-tile obj-tile"', 'class="env-tile obj-tile surplus-box"');
@@ -7451,7 +7477,8 @@ function renderGoals(){
       </div>`;
     })()}
     ${(()=>{
-      const showCa = act && uiPref('caPanel'), showSp = act && uiPref('shinePlan'), showG = goals.length && uiPref('goalsDetail');
+      const showCa = act && uiPref('caPanel'), showSp = act && uiPref('shinePlan'), showG = goals.length && uiPref('goalsDetail'), showD = uiPref('depotsPanel');
+      if(showD) return setPanel('obj', 'Dépôts', '', renderDepotsList());
       if(!showCa && !showSp && !showG) return '';
       const n = [showCa, showSp, showG].filter(Boolean).length;
       const title = n > 1 ? 'Détails' : showCa ? "Chiffre d'affaires" : showSp ? 'Virements' : 'Mes objectifs';
@@ -7999,7 +8026,7 @@ function bindEvents(){
   app.querySelectorAll('[data-tab]').forEach(el=>el.addEventListener('click', ()=>{
     // Quitter un onglet referme sa feuille de detail.
     if(el.dataset.tab !== state.tab){
-      if(state.tab==='goals') ['caPanel','shinePlan','goalsDetail'].forEach(k=>setUiPref(k, false));
+      if(state.tab==='goals') ['caPanel','shinePlan','goalsDetail','depotsPanel'].forEach(k=>setUiPref(k, false));
       if(state.tab==='transactions'){ state.txListOpen = false; state.txSearchOpen = false; state.txQuery = ''; state.txTrendOpen = false; }
       if(state.tab==='budgets'){ state.envListFilter = null; state.envTabOpen = null; }
     }
@@ -8506,10 +8533,12 @@ function bindEvents(){
     state.categoryModalOpen = true; rerender();
   }));
   // Objectifs : boutons du bas qui ouvrent / referment le detail (memorise sur l'appareil).
-  app.querySelectorAll('[data-objpanel]').forEach(el=>el.addEventListener('click', ()=>{
+  app.querySelectorAll('[data-objpanel]').forEach(el=>el.addEventListener('click', e=>{
+    // La carte « Total épargné » s'ouvre sur les depots, sauf son bouton + (nouvel objectif).
+    if(el.dataset.objpanel === 'depots' && e.target.closest('[data-open]')) return;
     // Une seule partie a la fois dans la feuille de detail.
-    const key = { ca:'caPanel', virements:'shinePlan', goals:'goalsDetail' }[el.dataset.objpanel];
-    ['caPanel','shinePlan','goalsDetail'].forEach(k=>setUiPref(k, k===key));
+    const key = { ca:'caPanel', virements:'shinePlan', goals:'goalsDetail', depots:'depotsPanel' }[el.dataset.objpanel];
+    ['caPanel','shinePlan','goalsDetail','depotsPanel'].forEach(k=>setUiPref(k, k===key));
     rerender();
     const sh = document.querySelector('.panel-sheet'); if(sh) sh.scrollTop = 0;
   }));
