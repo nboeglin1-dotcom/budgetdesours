@@ -80,9 +80,14 @@
     border-top:1px solid var(--line); display:flex; padding:8px 6px calc(env(safe-area-inset-bottom) + 8px);}
   .tabbar button{flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; border-radius:12px; color:var(--paperDim);}
   .tabbar button.active{color:var(--accent);}
-  .tabbar button.active svg{filter:drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));}
+  /* Onglets (17/12/2026) : l'onglet actif a une pastille teintee derriere l'icone et un libelle plus marque. */
+  .tabbar button{gap:4px !important; padding:4px 2px 2px !important;}
+  .tabbar .tab-ic{display:flex; align-items:center; justify-content:center; width:54px; height:30px; border-radius:15px; transition:background .25s ease;}
+  .tabbar .tab-lb{font-size:11px; letter-spacing:.1px;}
+  .tabbar button.active .tab-ic{background:color-mix(in srgb, var(--accent) 18%, transparent);}
+  .tabbar button.active .tab-lb{font-weight:600;}
   .tab-add-slot{flex:1; display:flex; justify-content:center; align-items:flex-start;}
-  .tabbar .tab-add{flex:none; width:54px; height:54px; margin-top:-22px; border-radius:50%; background:var(--accent); color:var(--ink); padding:0; justify-content:center; box-shadow:0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 0 5px var(--bg); transition:background .35s ease, transform .2s ease;}
+  .tabbar .tab-add{flex:none; width:52px; height:52px; margin-top:-18px; border-radius:50%; background:var(--accent); color:var(--ink); padding:0; justify-content:center; box-shadow:0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 0 5px var(--bg); transition:background .35s ease, transform .2s ease;}
   .tabbar .tab-add svg{transition:transform .25s ease;}
   .tabbar .tab-add.open svg{transform:rotate(45deg);}
   .add-menu-overlay{position:fixed; inset:0; z-index:28; background:rgba(8,12,20,.55); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); animation:fadeIn .2s ease;}
@@ -5801,8 +5806,8 @@ function renderTabbar(){
   ];
   const btn = it => `
       <button data-tab="${it.id}" class="${state.tab===it.id?'active':''}">
-        ${icon(it.ic,20)}
-        <span>${it.label}</span>
+        <span class="tab-ic">${icon(it.ic,21)}</span>
+        <span class="tab-lb">${it.label}</span>
       </button>`;
   const opt = (attrs, color, ic, label, sub) => `<button ${attrs} class="add-opt"><span class="add-opt-ic" style="background:${color};">${ic}</span><span class="add-opt-txt"><span class="add-opt-label">${label}</span><span class="add-opt-sub">${sub}</span></span></button>`;
   return `<div class="tabbar">
