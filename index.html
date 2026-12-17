@@ -1995,28 +1995,36 @@ function surplusDest(){
 }
 // Liste des depots sur les objectifs (17/12/2026), ouverte depuis la carte « Total épargné » : toutes les operations
 // d'epargne passees (depots et retraits), les plus recentes d'abord, par mois, avec l'objectif concerne.
-function renderDepotsList(){
-  const d = state.data, now = new Date(), goals = d.goals || [];
-  const rows = (d.transactions || []).filter(t => /^epargne(_retour)?$/.test(t.category) && new Date(t.date) <= now)
+function depotRows(){
+  const now = new Date();
+  return (state.data.transactions || []).filter(t => /^epargne(_retour)?$/.test(t.category) && new Date(t.date) <= now)
     .sort((a, b) => new Date(b.date) - new Date(a.date));
+}
+// Une ligne de depot (liste complete et « Derniers depots » de l'onglet Objectifs).
+function depotRowHtml(t, tag = 'div', attrs = ''){
+  const goals = state.data.goals || [];
+  const n = String(t.note || ''), m = n.match(/"([^"]+)"/), g0 = goals.find(x => x.id === t.goalId);
+  const label = g0 ? g0.name : m ? m[1] : (/^vers\s*$/i.test(n) || !n ? 'Épargne' : n);
+  const g = g0 || goals.find(x => x.name === label), out = t.category === 'epargne_retour';
+  const sub = /arrondi/i.test(n) ? 'Arrondis' : /^Virement auto/i.test(n) ? 'Virement auto' : /surplus/i.test(n) ? 'Surplus' : out ? 'Retrait' : '';
+  return `<${tag} class="depot-row" ${attrs} style="display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:none; padding:8px 0; border-bottom:1px solid var(--lineSoft); color:var(--paper);">
+    <span style="width:9px; height:9px; border-radius:50%; background:${g ? g.color : 'var(--sage)'}; flex-shrink:0;"></span>
+    <span style="flex:1; min-width:0;"><span style="display:block; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(label)}</span><span style="display:block; font-size:12px; color:var(--paperDim);">${new Date(t.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}${sub ? ' · ' + sub : ''}</span></span>
+    <span class="mono" style="font-size:14px; font-weight:600; color:${out ? 'var(--coral)' : 'var(--sage)'};">${out ? '−' : '+'}${fmt2(t.amount)}</span>
+  </${tag}>`;
+}
+function renderDepotsList(){
+  const rows = depotRows();
   if(!rows.length) return `<div class="card" style="text-align:center; color:var(--paperDim); font-size:13px;">Aucun dépôt pour l'instant.</div>`;
   const sv = t => t.category === 'epargne_retour' ? -t.amount : t.amount;
   const total = rows.reduce((a, t) => a + sv(t), 0);
   const byMonth = [];
   rows.forEach(t => { const dt = new Date(t.date), k = dt.getFullYear() * 12 + dt.getMonth(); let g = byMonth[byMonth.length - 1]; if(!g || g.k !== k){ g = { k, y: dt.getFullYear(), m: dt.getMonth(), list: [] }; byMonth.push(g); } g.list.push(t); });
-  const label = t => { const g = goals.find(x => x.id === t.goalId); if(g) return g.name; const m = String(t.note || '').match(/"([^"]+)"/); return m ? m[1] : (/^vers\s*$/i.test(t.note || '') || !t.note ? 'Épargne' : t.note); };
-  const color = t => { const g = goals.find(x => x.id === t.goalId) || goals.find(x => x.name === label(t)); return g ? g.color : 'var(--sage)'; };
-  const sub = t => { const n = String(t.note || ''); if(/arrondi/i.test(n)) return 'Arrondis'; if(/^Virement auto/i.test(n)) return 'Virement auto'; if(/surplus/i.test(n)) return 'Surplus'; if(t.category === 'epargne_retour') return 'Retrait'; return ''; };
   return `<div class="card" style="padding:12px 16px;">
     <div style="display:flex; justify-content:space-between; align-items:baseline; font-size:12.5px; color:var(--paperDim); margin-bottom:4px;"><span>${rows.length} opération${rows.length > 1 ? 's' : ''}</span><span>total net <b class="mono" style="color:var(--paper);">${fmt2(total)}</b></span></div>
     ${byMonth.map(g => { const sum = g.list.reduce((a, t) => a + sv(t), 0);
       return `<div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; letter-spacing:.3px; text-transform:uppercase; color:var(--paperDim); margin:14px 0 2px;"><span>${MONTHS[g.m]} ${g.y}</span><span class="mono">${fmt2(sum)}</span></div>
-        ${g.list.map(t => { const s = sub(t), out = t.category === 'epargne_retour';
-          return `<div class="depot-row" style="display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--lineSoft);">
-            <span style="width:9px; height:9px; border-radius:50%; background:${color(t)}; flex-shrink:0;"></span>
-            <span style="flex:1; min-width:0;"><span style="display:block; font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(label(t))}</span><span style="display:block; font-size:12px; color:var(--paperDim);">${new Date(t.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}${s ? ' · ' + s : ''}</span></span>
-            <span class="mono" style="font-size:14px; font-weight:600; color:${out ? 'var(--coral)' : 'var(--sage)'};">${out ? '−' : '+'}${fmt2(t.amount)}</span>
-          </div>`; }).join('')}`; }).join('')}
+        ${g.list.map(t => depotRowHtml(t)).join('')}`; }).join('')}
   </div>`;
 }
 function renderSurplusPanel(){
@@ -7415,6 +7423,10 @@ function renderGoals(){
               <span style="display:block; font-size:12px; color:var(--paperDim); margin-left:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${st}</span>
             </button>`;
           }).join('')}
+          ${(()=>{ // Derniers depots (17/12/2026) : remplit la place sous les objectifs ; un tap ouvre la liste complete.
+            const dr = depotRows().slice(0, 8); if(!dr.length) return '';
+            return `<div class="row" style="margin:20px 0 4px; align-items:center;"><div class="section-title" style="font-size:16px; margin:0;">Derniers dépôts</div><button data-objpanel="depots" style="font-size:12px; color:var(--paperDim); background:none; border:none; padding:8px 0 8px 12px; display:flex; align-items:center; gap:2px;">Tout voir ${icon('chevronR',13)}</button></div>
+              ${dr.map(t => depotRowHtml(t, 'button', 'data-objpanel="depots"')).join('')}`; })()}
           </div>
         </div>` : `<div style="display:flex; flex-direction:column; align-items:center; text-align:center; padding:12px 6px;">
           ${bearMascot('content', 52)}

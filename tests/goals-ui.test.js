@@ -393,8 +393,8 @@ test('G7 Carte « Total épargné » : un tap ouvre la liste des dépôts (17/12
     const { page } = app;
     await page.click('.tabbar [data-tab="goals"]');
     await page.evaluate(() => document.querySelector('.obj-top .mono').click());
-    await page.waitForSelector('.depot-row');
-    const rows = await page.$$eval('.depot-row', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
+    await page.waitForSelector('.panel-sheet .depot-row');
+    const rows = await page.$$eval('.panel-sheet .depot-row', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     assert.equal(rows.length, 3);                                   // pas le dépôt futur
     assert.match(rows[0], /Voyage\s*9 déc\. · Virement auto \+200,00\s€/);
     assert.match(rows[1], /Retrait −50,00\s€/);
