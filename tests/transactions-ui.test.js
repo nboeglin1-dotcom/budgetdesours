@@ -278,7 +278,7 @@ test('T10 Import : salaire versé en avance gardé au 1er (écart expliqué), al
   } finally { await app.close(); }
 });
 
-test('T8 Transactions au style des Enveloppes : tuiles, mois passé / futur, dernières opérations glissables', async () => {
+test('T8 Transactions au style des Enveloppes : tuiles, mois passé / futur, « À vérifier » à la place des dernières opérations', async () => {
   const app = await openApp({ now:'2026-10-21T10:00:00+02:00', data: baseData({ lastRolloverCheck:'2026-9',
     transactions:[
       tx({ id:'s', amount:2000, type:'income', category:'salaire', note:'Salaire', date:D('2026-10-01') }),
@@ -289,14 +289,14 @@ test('T8 Transactions au style des Enveloppes : tuiles, mois passé / futur, der
   try{
     await page.click('[data-tab="transactions"]');
     assert.equal(await page.$$eval('.tx-tile', els => els.length), 4);
-    const rows = await page.$$eval('.env-recent [data-swipe-row]', els => els.map(e => e.dataset.swipeRow));
-    assert.deepEqual(rows, ['c', 's']);                                   // la plus récente en haut, ce mois seulement
-    assert.match(await page.textContent('.env-recent'), /Salaire[\s\S]*\+2\s000,00\s€/);
+    // Plus de liste d'opérations (doublon des dernières dépenses d'Enveloppes) : seulement ce qui est à vérifier.
+    assert.equal(await page.$('.env-recent [data-swipe-row]'), null);
+    assert.match(await page.textContent('.env-recent'), /À vérifier\s*Tout est en ordre/);
     await page.evaluate(() => setState({ viewY: 2026, viewM: 8 }));
     assert.match(await page.textContent('.env-page'), /Gagné sur le mois[\s\S]*Dépenses\s*50,00\s€\s*1 sur le mois/);
     await page.evaluate(() => setState({ viewY: 2026, viewM: 11 }));
     assert.match(await page.textContent('.env-page'), /0 rien encore/);
-    assert.match(await page.textContent('.env-recent'), /Aucune opération pour l’instant/);
+    assert.match(await page.textContent('.env-recent'), /Tout est en ordre/);
     assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });
@@ -442,5 +442,41 @@ test('T16 Import : un ancien groupe qui ne colle plus libère la saisie en trop 
     const r = await app.page.evaluate((csv) => { const res = reconcileBank(parseLclCsv(csv), 'main'); return res.matches.map(m=>[m.txIds.sort().join('+'), m.diff]); }, csv);
     assert.deepEqual(r, [['p1+p3', 0.2]]);
     assert.deepEqual(app.errors, []);
+  } finally { await app.close(); }
+});
+
+test('T9 À vérifier : remplace « Dernières opérations », signale catégorie, échéance absente et montant changé, puis « Tout est en ordre »', async () => {
+  const D = (s) => new Date(s + 'T00:00:00.000Z').toISOString();
+  const app = await openApp({ now:'2026-12-18T10:00:00+01:00', data: baseData({
+    lastRolloverCheck:'2026-11',
+    recurring:[
+      { id:'rp', type:'expense', amount:980, category:'logement', note:'Prêt test', frequency:'monthly', accountId:'main', nextDate:D('2027-01-10'), anchorDay:10 },
+      { id:'re', type:'expense', amount:82, category:'abonnements', note:'Électricité test', frequency:'monthly', accountId:'main', nextDate:D('2027-01-12'), anchorDay:12 },
+    ],
+    transactions:[
+      tx({ id:'p1', amount:980, category:'logement', note:'Prêt test', date:D('2026-12-10'), recurringId:'rp' }),
+      tx({ id:'e1', amount:96, category:'abonnements', note:'Électricité test', date:D('2026-12-12'), recurringId:'re', bankRef:'12/12/2026|-96|PRLV EDF' }),
+      tx({ id:'a1', amount:35, category:'alimentation', note:'Amazon test', date:D('2026-12-16'), bankRef:'16/12/2026|-35|CB AMAZON', review:true }),
+    ],
+  }) });
+  const { page, errors } = app;
+  try{
+    await page.click('[data-tab="transactions"]');
+    let txt = await page.textContent('.env-page');
+    assert.doesNotMatch(txt, /Dernières opérations/);
+    assert.match(txt, /À vérifier\s*3/);
+    assert.match(txt, /1 catégorie à confirmer/);
+    assert.match(txt, /Prêt test pas vu sur le relevé/);
+    assert.match(txt, /Électricité test a changé\s*96,00\s€ au lieu de 82,00\s€/);
+    await page.click('[data-chk-seen="p1"]');
+    await page.click('[data-chk-amt-rule="e1"]');
+    const r = await page.evaluate(() => ({ amt: state.data.recurring.find(r=>r.id==='re').amount, ok: state.data.transactions.find(t=>t.id==='p1').bankOk }));
+    assert.deepEqual(r, { amt:96, ok:true });
+    await page.evaluate(() => { state.data.transactions.forEach(t=>delete t.review); saveData(state.data); rerender(); });
+    txt = await page.textContent('.env-page');
+    assert.match(txt, /Tout est en ordre/);
+    assert.match(txt, /1 prélèvement vu sur le relevé/);
+    assert.ok(await page.$('.chk-ok svg'));
+    assert.deepEqual(errors, []);
   } finally { await app.close(); }
 });

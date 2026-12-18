@@ -2026,14 +2026,17 @@ function surplusDest(){
 // Deco de l'accueil (17/12/2026) : un bandeau fin (≈ 50 px, la place qui reste sous « Il me reste » sur l'iPhone) sans
 // rien changer a la page : paysage de saison fondu, l'ours de l'appli qui se promene (meme humeur que la carte Fin de
 // mois) et le nombre de jours avant la fin du mois. Hauteur fixe (pas de mesure) : toujours affiche, colle en bas.
-function homeScene(mood = 'content'){
-  const now = new Date(), m = now.getMonth();
-  const season = [11,0,1].includes(m) ? 'hiver' : [2,3,4].includes(m) ? 'printemps' : [5,6,7].includes(m) ? 'ete' : 'automne';
-  // Couleurs (17/12/2026, plus vives) : sky = teinte du fond du bandeau, ink = couleur du J-x, fx = neige/petales/feuilles.
-  const P = { hiver:{ sky:'#cfe3f6', far:'#8fb0d6', hill:'#eef4fb', tree:'#3f8a64', fx:'#ffffff', ink:'#3d74b8' },
+// Saison et couleurs partagees (bandeau de l'accueil, « Tout est en ordre » de Transactions).
+// Couleurs (17/12/2026, plus vives) : sky = teinte de fond, ink = couleur du texte en couleur, fx = neige/petales/feuilles.
+const SEASON_PALETTES = { hiver:{ sky:'#cfe3f6', far:'#8fb0d6', hill:'#eef4fb', tree:'#3f8a64', fx:'#ffffff', ink:'#3d74b8' },
               printemps:{ sky:'#fde3ec', far:'#9fcf8f', hill:'#a8d58f', tree:'#3f8f55', fx:'#f28db0', ink:'#c2547f' },
               ete:{ sky:'#fff0c9', far:'#8cc7e2', hill:'#e8cf7e', tree:'#4f8f3f', fx:'#f5b730', ink:'#c98a12' },
-              automne:{ sky:'#fbe2c8', far:'#d9a67a', hill:'#e0a35a', tree:'#b4532a', fx:'#e0752a', ink:'#b4532a' } }[season];
+              automne:{ sky:'#fbe2c8', far:'#d9a67a', hill:'#e0a35a', tree:'#b4532a', fx:'#e0752a', ink:'#b4532a' } };
+function seasonOf(m){ return [11,0,1].includes(m) ? 'hiver' : [2,3,4].includes(m) ? 'printemps' : [5,6,7].includes(m) ? 'ete' : 'automne'; }
+function homeScene(mood = 'content'){
+  const now = new Date(), m = now.getMonth();
+  const season = seasonOf(m);
+  const P = SEASON_PALETTES[season];
   const isCur = state.viewY === now.getFullYear() && state.viewM === now.getMonth();
   const left = new Date(now.getFullYear(), m + 1, 0).getDate() - now.getDate();
   const head = bearMascot(mood, 24).replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
@@ -2274,6 +2277,84 @@ function renderToReview(){
     <span class="day5-text"><span class="day5-title">Catégories à confirmer</span><span class="day5-next">${list.length} opération${list.length>1?'s':''} importée${list.length>1?'s':''} · ${escapeHtml(list[0].note || '')}${list.length>1 ? '…' : ''}</span></span>
     <span class="day5-chev">${icon('chevronR',15)}</span>
   </button>`;
+}
+// ===== A verifier (onglet Transactions, 18/12/2026) =====
+// Remplace « Dernières opérations » (doublon des « Dernières dépenses » d'Enveloppes). Ne montre que ce qui demande
+// un geste, d'apres le releve importe : categories proposees a confirmer, echeance recurrente absente du releve,
+// montant recurrent different de la regle. Vide la plupart du temps : « Tout est en ordre », aux couleurs de la saison.
+function checkItems(y, m){
+  const txs = state.data.transactions || [];
+  const out = [];
+  const rev = reviewTxs();
+  if(rev.length) out.push({ kind:'review', n: rev.length, first: rev[0] });
+  // Releve couvert jusqu'a la derniere operation rapprochee de chaque compte.
+  const covered = {};
+  txs.forEach(t=>{ if(t.bankRef){ const a = t.accountId||'main', d = +new Date(t.date); if(!(covered[a] >= d)) covered[a] = d; } });
+  const inMonth = t => sameMonth(t.date, y, m) && ruleMatchesAccountFilter(t.accountId);
+  const rules = state.data.recurring || [];
+  txs.forEach(t=>{
+    if(!t.recurringId || !inMonth(t)) return;
+    const cov = covered[t.accountId||'main'];
+    if(!t.bankRef && !t.bankOk && cov && +new Date(t.date) <= cov - 2*864e5) out.push({ kind:'unseen', t });
+  });
+  // Montant change : seulement la derniere echeance de la regle, une fois rapprochee du releve.
+  const lastOf = {};
+  txs.forEach(t=>{ if(t.recurringId && (!lastOf[t.recurringId] || new Date(t.date) > new Date(lastOf[t.recurringId].date))) lastOf[t.recurringId] = t; });
+  Object.values(lastOf).forEach(t=>{
+    const r = rules.find(r=>r.id===t.recurringId);
+    if(r && t.bankRef && !t.amtOk && inMonth(t) && Math.abs(t.amount - r.amount) >= 0.01) out.push({ kind:'amount', t, r });
+  });
+  return out.sort((a,b)=> a.kind==='review' ? -1 : b.kind==='review' ? 1 : new Date(b.t.date) - new Date(a.t.date));
+}
+function daysToNext5(){
+  const now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const t = now.getDate() <= 5 ? new Date(now.getFullYear(), now.getMonth(), 5) : new Date(now.getFullYear(), now.getMonth()+1, 5);
+  return Math.round((t - d0) / 864e5);
+}
+function seasonBear(season, size=64){
+  const P = SEASON_PALETTES[season];
+  const head = bearMascot('happy', 24).replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+  const hat = season==='hiver' ? `<path d="M8.6 13.2 Q16 2.8 23.4 13.2 Z" fill="#E8664D"/><rect x="8" y="11.8" width="16" height="2.8" rx="1.4" fill="#fff"/><circle cx="16" cy="5.2" r="1.7" fill="#fff"/>` : '';
+  const dots = [[4,8],[27,6],[28,15],[3.5,17],[7,3.5],[25.5,25]];
+  const fx = season==='ete' ? `<circle cx="26" cy="6" r="3" fill="${P.fx}"/><circle cx="26" cy="6" r="4.8" fill="${P.fx}" opacity=".3"/>`
+    : dots.map(([x,y],k)=> season==='hiver' ? `<circle cx="${x}" cy="${y}" r="${k%2?.9:1.2}" fill="#fff" stroke="${P.far}" stroke-width=".4"/>`
+      : `<ellipse cx="${x}" cy="${y}" rx="1.5" ry=".85" fill="${P.fx}" transform="rotate(${k*41} ${x} ${y})"/>`).join('');
+  return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15.5" fill="${P.sky}"/><path d="M1.5 22 L8 16.5 L12 19.5 L18 14 L24 19 L27 17 L30.5 20.5 A15.5 15.5 0 0 1 1.5 22 Z" fill="${P.far}" opacity=".75"/><g transform="translate(4 6)">${head}</g>${hat}${fx}</svg>`;
+}
+function renderCheckList(y, m){
+  const items = checkItems(y, m);
+  const fmtD = d => new Date(d).toLocaleDateString('fr-FR',{day:'numeric', month:'short'});
+  const btn = (attr, id, label, strong) => `<button ${attr}="${id}" style="font-size:12.5px; font-weight:600; padding:6px 12px; border-radius:999px; border:1px solid ${strong ? 'var(--accent)' : 'var(--line)'}; background:${strong ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : 'none'}; color:var(--paper);">${label}</button>`;
+  const row = (ic, color, title, sub, actions) => `<div class="chk-item" style="border-bottom:1px solid var(--lineSoft); padding:8px 0;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="width:30px; height:30px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:${color}; background:color-mix(in srgb, ${color} 18%, transparent);">${icon(ic,15)}</span>
+        <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${title}</span><span style="font-size:12px; color:var(--paperDim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${sub}</span></span>
+      </div>
+      <div style="display:flex; gap:8px; margin:6px 0 0 40px;">${actions}</div>
+    </div>`;
+  if(!items.length){
+    const now = new Date(), season = seasonOf(now.getMonth()), P = SEASON_PALETTES[season];
+    const seen = (state.data.transactions||[]).filter(t=>t.recurringId && t.bankRef && sameMonth(t.date, y, m) && ruleMatchesAccountFilter(t.accountId)).length;
+    const d5 = daysToNext5();
+    const chips = [
+      seen ? `${icon('check',12)} ${seen} prélèvement${seen>1?'s':''} vu${seen>1?'s':''} sur le relevé` : '',
+      hasCaActivity() ? (d5 === 0 ? `${icon('calendar',12)} C'est le 5` : `${icon('calendar',12)} J-${d5} avant le 5`) : '',
+    ].filter(Boolean);
+    return `<div class="chk-ok" style="margin-top:2px; border-radius:18px; padding:14px; display:flex; align-items:center; gap:14px; background:linear-gradient(150deg, color-mix(in srgb, ${P.ink} 30%, var(--surface)) 0%, var(--surface) 80%); border:1px solid color-mix(in srgb, ${P.ink} 50%, var(--line));">
+      ${seasonBear(season, 64)}
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:16px; font-weight:700; color:color-mix(in srgb, ${P.ink} 55%, var(--paper));">Tout est en ordre</div>
+        <div style="font-size:12.5px; color:var(--paperDim); margin:2px 0 ${chips.length ? 8 : 0}px; line-height:1.35;">Rien à vérifier, tu peux ranger le téléphone.</div>
+        ${chips.length ? `<div style="display:flex; flex-wrap:wrap; gap:6px;">${chips.map(c=>`<span style="display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; color:color-mix(in srgb, ${P.ink} 55%, var(--paper)); background:color-mix(in srgb, ${P.ink} 28%, var(--surface));">${c}</span>`).join('')}</div>` : ''}
+      </div>
+    </div>`;
+  }
+  return items.map(it=>{
+    if(it.kind==='review') return row('tag', 'var(--accent)', `${it.n} catégorie${it.n>1?'s':''} à confirmer`, `Importée${it.n>1?'s':''} du relevé · ${escapeHtml(it.first.note || 'Opération bancaire')}${it.n>1 ? '…' : ''}`, btn('data-review-open', '1', 'Voir', true));
+    const t = it.t, label = escapeHtml(t.note || catInfo(t.category).label), sign = t.type==='income' ? '+' : '−';
+    if(it.kind==='unseen') return row('calendar', 'var(--gold)', `${label} pas vu sur le relevé`, `Prévu le ${fmtD(t.date)} · ${sign}${fmt2(t.amount)}`, btn('data-chk-seen', t.id, 'Il est passé', true) + btn('data-del-tx', t.id, 'Retirer'));
+    return row('repeat', 'var(--coral)', `${label} a changé`, `${fmt2(t.amount)} au lieu de ${fmt2(it.r.amount)} · ${fmtD(t.date)}`, btn('data-chk-amt-rule', t.id, 'Nouveau montant', true) + btn('data-chk-amt-once', t.id, 'Juste ce mois'));
+  }).join('');
 }
 // ===== Defis du mois (enveloppes, pour Julie) =====
 // Un ou deux defis par mois, choisis par le telephone principal dans « Régler » (cases a cocher), vus par
@@ -6739,7 +6820,9 @@ function renderTransactions(){
           ${tile('upOut','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `enveloppes, hors épargne` : `${nUpOut} prévue${nUpOut>1?'s':''} · hors épargne`)}`; })()}
         </div>
         <div class="env-recent" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
-          <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières opérations</div>
+          ${filtered ? '' : (()=>{ const n = checkItems(state.viewY, state.viewM).length; return `<div class="section-title" style="font-size:16px; margin:0 0 ${n ? 10 : 12}px; display:flex; align-items:center; gap:8px;">À vérifier${n ? `<span class="mono" style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent);">${n}</span>` : ''}</div>`; })()}
+          ${!filtered ? `<div class="env-scroll chk-list" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto;">${renderCheckList(state.viewY, state.viewM)}</div>` : `
+          <div class="section-title" style="font-size:16px; margin:0 0 18px;">Résultats</div>
           ${recentOps.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune opération ${filtered ? 'ne correspond' : 'pour l’instant'}.</div>`}
           <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto;">
             ${recentOps.map(t=>{ const c = catInfo(t.category); const inc = t.type==='income'; return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
@@ -6747,7 +6830,7 @@ function renderTransactions(){
               <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)} · ${fmtD(t.date)}</span></span>
               <span class="mono" style="font-size:14px; font-weight:600; color:${inc?'var(--mint)':'var(--paper)'};">${inc?'+':'−'}${fmt2(t.amount)}</span>
             </div>`); }).join('')}
-          </div>
+          </div>`}
         </div>
       </div>`;
     })()}
@@ -8783,6 +8866,21 @@ function bindEvents(){
     mutateData(d=>{ d.challenges = { ...(d.challenges||{}), [key]: next }; });
   }));
   app.querySelectorAll('[data-review-open]').forEach(el=>el.addEventListener('click', ()=>setState({ reviewOpen:true })));
+  // A verifier (Transactions) : un geste et le point disparait (annulable).
+  app.querySelectorAll('[data-chk-seen]').forEach(el=>el.addEventListener('click', ()=>{
+    mutateWithUndo('Noté comme passé', d=>{ const t = d.transactions.find(t=>t.id===el.dataset.chkSeen); if(t) t.bankOk = true; });
+  }));
+  app.querySelectorAll('[data-chk-amt-once]').forEach(el=>el.addEventListener('click', ()=>{
+    mutateWithUndo('Montant gardé pour ce mois', d=>{ const t = d.transactions.find(t=>t.id===el.dataset.chkAmtOnce); if(t) t.amtOk = true; });
+  }));
+  app.querySelectorAll('[data-chk-amt-rule]').forEach(el=>el.addEventListener('click', ()=>{
+    const t0 = state.data.transactions.find(t=>t.id===el.dataset.chkAmtRule); if(!t0) return;
+    // La regle prend le nouveau montant : les prochaines echeances et les previsions suivent.
+    mutateWithUndo(`Récurrence passée à ${fmt2(t0.amount)}`, d=>{
+      const t = d.transactions.find(t=>t.id===t0.id), r = (d.recurring||[]).find(r=>r.id===t0.recurringId);
+      if(t) t.amtOk = true; if(r) r.amount = t0.amount;
+    });
+  }));
   const setReview = (id, cat) => mutateData(d=>{ const t = d.transactions.find(t=>t.id===id); if(t){ if(cat) t.category = cat; delete t.review; } });
   app.querySelectorAll('[data-review-cat]').forEach(el=>el.addEventListener('click', ()=>setReview(el.dataset.reviewCat, el.dataset.cat)));
   app.querySelectorAll('[data-review-other]').forEach(el=>el.addEventListener('change', ()=>{ if(el.value) setReview(el.dataset.reviewOther, el.value); }));
