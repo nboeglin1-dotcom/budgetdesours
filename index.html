@@ -67,7 +67,11 @@
   .header{background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--bg)) 0%, var(--bg) 100%) !important;}
   /* Mois dans l'en-tete (18/12/2026) : plus de ligne « mois » sous l'en-tete, la page gagne sa hauteur. */
   .mn-row{display:none !important;}
-  .hdr-arrow{width:28px; height:28px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; padding:0; background:var(--surface); border:1px solid color-mix(in srgb, var(--accent) 22%, transparent); color:var(--accent); box-shadow:0 1px 3px rgba(0,0,0,.07);}
+  /* Mois, ours et boutons sur le meme axe ; le nom du compte se glisse dessous sans decaler l'axe. */
+  .header{padding-bottom:22px !important;}
+  .header > .row{align-items:center !important; flex-wrap:nowrap !important;}
+  .header .brand{min-width:0;}
+  .hdr-arrow{width:30px; height:30px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; padding:0; background:var(--surface); border:1px solid color-mix(in srgb, var(--accent) 22%, transparent); color:var(--accent); box-shadow:0 1px 3px rgba(0,0,0,.07);}
   .hdr-arrow:active{transform:scale(.92);}
   .mn-row + *{margin-top:16px !important;}
   body{--mn-h:26px;}
@@ -5303,10 +5307,10 @@ function renderHeader(){
       <div class="row" style="margin-bottom:0;">
         <div class="brand">
           <div class="mark mark-bear">${bearMascot('content', 30)}</div>
-          <div style="min-width:0;">
+          <div class="hdr-mblock" style="min-width:0; position:relative;">
             ${(()=>{ const t = new Date(), cur = state.viewY===t.getFullYear() && state.viewM===t.getMonth();
-              return `<div class="hdr-mnav" style="display:flex; align-items:center; gap:6px;"><button data-move="-1" class="hdr-arrow" aria-label="Mois précédent">${icon('chevronL',14)}</button><button data-open-monthpicker="1" class="brand-name ledger hdr-month" style="background:none; border:none; padding:0; font-size:19px; white-space:nowrap;">${MONTHS[state.viewM]} ${state.viewY}</button><button data-move="1" class="hdr-arrow" aria-label="Mois suivant">${icon('chevronR',14)}</button></div>
-              <div style="display:flex; align-items:center; gap:6px; margin-top:3px; padding-left:34px; font-size:11.5px; color:var(--paperDim); white-space:nowrap;">${activeAcc ? escapeHtml(activeAcc.name) : 'Solde des Ours'}${cur ? '' : ` · <button data-goto-today="1" style="background:none; border:none; padding:0; font-size:11.5px; font-weight:600; color:var(--accent);">Aujourd'hui</button>`}</div>`; })()}
+              return `<div class="hdr-mnav" style="display:flex; align-items:center; gap:6px;"><button data-move="-1" class="hdr-arrow" aria-label="Mois précédent">${icon('chevronL',14)}</button><button data-open-monthpicker="1" class="brand-name ledger hdr-month" style="background:none; border:none; padding:0; font-size:${(MONTHS[state.viewM] + ' ' + state.viewY).length > 13 ? 'min(20px, 5vw)' : 'min(23px, 5.6vw)'}; white-space:nowrap; line-height:1;">${MONTHS[state.viewM]} ${state.viewY}</button><button data-move="1" class="hdr-arrow" aria-label="Mois suivant">${icon('chevronR',14)}</button></div>
+              <div class="hdr-sub" style="position:absolute; left:34px; top:calc(100% + 1px); display:flex; align-items:center; gap:6px; font-size:11px; color:var(--paperDim); white-space:nowrap;">${activeAcc ? escapeHtml(activeAcc.name) : 'Solde des Ours'}${cur ? '' : ` · <button data-goto-today="1" style="background:none; border:none; padding:0; font-size:11.5px; font-weight:600; color:var(--accent);">Aujourd'hui</button>`}</div>`; })()}
             <div class="brand-name ledger" style="display:none;">${activeAcc ? escapeHtml(activeAcc.name) : 'Solde des Ours'}</div>
             ${accounts.length>1 ? `
               <button data-open-accountfilter="1" style="display:flex; align-items:center; gap:5px; background:none; border:none; padding:0; margin-top:2px;">
