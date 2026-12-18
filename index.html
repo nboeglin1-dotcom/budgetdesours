@@ -2091,21 +2091,13 @@ function homeScene(mood = 'content'){
       <rect x="0" y="14" width="400" height="46" fill="${P.sky}" opacity=".55"/>
       <path d="M0 44 L46 30 L84 38 L130 24 L176 38 L222 28 L268 40 L314 26 L360 38 L400 32 L400 60 L0 60 Z" fill="${P.far}" opacity=".8"/>
       <path d="M0 52 C80 44 160 50 240 47 C300 45 350 49 400 46 L400 60 L0 60 Z" fill="${P.hill}"/>
-      ${fir(300,30)}${fir(322,38)}${fir(346,26)}
-      <g transform="translate(232 20)">
-        <ellipse cx="0" cy="35" rx="14" ry="2.5" fill="#000" opacity=".08"/>
-        <ellipse cx="0" cy="25" rx="10" ry="9" fill="#C9924F"/>
-        <ellipse cx="0" cy="27" rx="5.5" ry="5.5" fill="#EFD9B4"/>
-        <ellipse cx="-6.5" cy="33" rx="4" ry="2.6" fill="#B8804A"/><ellipse cx="6.5" cy="33" rx="4" ry="2.6" fill="#B8804A"/>
-        ${season==='hiver' ? `<path d="M-7 17 Q0 21 7 17 L7 19.5 Q0 23.5 -7 19.5 Z" fill="#E8664D"/><path d="M3.5 19 L6 26 L2.5 26 Z" fill="#E8664D"/>` : ''}
-        <g transform="translate(-10.5 -3.5) scale(.875)">${head}</g>
-      </g>
+      ${fir(214,26)}${fir(236,34)}${fir(300,30)}${fir(322,38)}${fir(346,26)}
       ${fx}
     </svg>
     ${isCur ? `<span class="mono hs-big" style="position:absolute; left:4px; bottom:6px; font-size:12px; font-weight:600; color:var(--paperDim); letter-spacing:.3px;">${left === 0 ? `<b style="color:${P.ink};">Dernier jour</b> du mois` : `<b style="color:${P.ink};">J-${left}</b> · fin de ${MONTHS[m].toLowerCase()}`}</span>` : ''}
     <div class="hs-mini" style="position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); height:30px; max-height:100%; display:none; align-items:center; justify-content:center; gap:8px; font-size:12px; color:var(--paperDim); border-radius:999px; background:linear-gradient(90deg, transparent, ${P.sky} 18%, ${P.sky} 82%, transparent);">
       <span style="color:${P.fx === '#ffffff' ? '#8fb0d6' : P.fx}; font-size:13px;">${season === 'hiver' ? '❄' : season === 'printemps' ? '✿' : season === 'ete' ? '☀' : '❦'}</span>
-      ${bearMascot(mood, 22)}<span class="mono" style="font-weight:600; letter-spacing:.3px;">${isCur ? (left === 0 ? `<b style="color:${P.ink};">Dernier jour</b> du mois` : `<b style="color:${P.ink};">J-${left}</b> · fin de ${MONTHS[m].toLowerCase()}`) : MONTHS[state.viewM].toLowerCase()}</span>
+      <span class="mono" style="font-weight:600; letter-spacing:.3px;">${isCur ? (left === 0 ? `<b style="color:${P.ink};">Dernier jour</b> du mois` : `<b style="color:${P.ink};">J-${left}</b> · fin de ${MONTHS[m].toLowerCase()}`) : MONTHS[state.viewM].toLowerCase()}</span>
       <svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">${[[6,16,12],[17,16,16],[28,16,11]].map(([x,y,h])=>`<path d="M${x} ${y-h} L${x-h*.42} ${y} L${x+h*.42} ${y} Z" fill="${P.tree}"/>`).join('')}</svg>
     </div>
   </div>`;
@@ -2384,10 +2376,8 @@ function renderCheckList(y, m){
     const land = `<svg class="chk-land" viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden="true" style="position:absolute; left:0; right:0; bottom:0; width:100%; height:26%;"><path d="M0 46 L50 24 L92 38 L140 14 L190 36 L236 20 L284 40 L330 18 L372 34 L400 26 L400 80 L0 80 Z" fill="${P.far}" opacity=".35"/><path d="M0 62 C90 50 170 60 250 55 C320 51 360 58 400 54 L400 80 L0 80 Z" fill="${P.hill}" opacity="${season==='hiver' ? .22 : .4}"/>${[[318,30],[340,40],[362,26],[54,28],[74,36]].map(([x,h])=>`<path d="M${x} ${64-h} L${x-h*.42} 64 L${x+h*.42} 64 Z" fill="${P.tree}" opacity=".7"/>`).join('')}</svg>`;
     return `<div class="chk-ok" style="border-radius:18px; background:linear-gradient(170deg, color-mix(in srgb, ${P.ink} 30%, var(--surface)) 0%, var(--surface) 85%); border:none;">
       ${land}
-      <button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="position:absolute; top:52px; right:10px; z-index:2; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; background:color-mix(in srgb, var(--surface) 70%, transparent); border:1px solid var(--line); color:var(--paperDim);">${icon('more',16)}</button>
-      <button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="position:absolute; top:10px; right:10px; z-index:2; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; background:color-mix(in srgb, var(--surface) 70%, transparent); border:1px solid var(--line); color:var(--paperDim);">${icon('search',17)}</button>
       <div class="chk-in">
-        <span class="chk-bear">${seasonBear(season, 64)}</span>
+        <span class="chk-bear"><svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="color-mix(in srgb, ${P.ink} 16%, var(--surface))"/><circle cx="32" cy="32" r="22" fill="var(--sage)"/><path d="M22 33 L29 40 L43 25" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>
         <div style="min-width:0;">
           <div style="font-size:17px; font-weight:700; color:color-mix(in srgb, ${P.ink} 55%, var(--paper));">Tout est en ordre</div>
           <div style="font-size:12.5px; color:var(--paperDim); margin:2px 0 ${chips.length ? 8 : 0}px; line-height:1.35;">Rien à vérifier, tu peux ranger le téléphone.</div>
@@ -6865,7 +6855,7 @@ function renderTransactions(){
           ${tile('upOut','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `enveloppes, hors épargne` : `${nUpOut} prévue${nUpOut>1?'s':''} · hors épargne`)}`; })()}
         </div>
         <div class="env-recent" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
-          ${filtered ? '' : (()=>{ const n = checkItems(state.viewY, state.viewM).length; return `<div class="section-title" style="font-size:16px; margin:0 0 ${n ? 10 : 12}px; display:flex; align-items:center; gap:8px;">À vérifier${n ? `<span class="mono" style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent);">${n}</span><button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn} margin-left:auto;">${icon('search',17)}</button><button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="${iconBtn}">${icon('more',16)}</button>` : ''}</div>`; })()}
+          ${filtered ? '' : (()=>{ const n = checkItems(state.viewY, state.viewM).length; return `<div class="section-title" style="font-size:16px; margin:0 0 ${n ? 10 : 12}px; display:flex; align-items:center; gap:8px;">À vérifier${n ? `<span class="mono" style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent);">${n}</span>` : ''}<button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn} margin-left:auto; order:2;">${icon('search',17)}</button><button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="${iconBtn} order:3;">${icon('more',16)}</button></div>`; })()}
           ${!filtered ? `<div class="env-scroll chk-list" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; padding-bottom:2px;">${renderCheckList(state.viewY, state.viewM)}</div>` : `
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Résultats</div>
           ${recentOps.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune opération ${filtered ? 'ne correspond' : 'pour l’instant'}.</div>`}
