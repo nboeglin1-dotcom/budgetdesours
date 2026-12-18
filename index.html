@@ -65,7 +65,10 @@
   .brand .mark.mark-bear{width:40px; height:40px; border-radius:50%; background:color-mix(in srgb, var(--accent) 18%, var(--surface)); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent); display:flex; align-items:center; justify-content:center; padding:0;}
   .brand .mark.mark-bear svg{display:block;}
   .header{background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--bg)) 0%, var(--bg) 100%) !important;}
-  .header .btn-ghost{width:38px; height:38px; padding:0 !important; border-radius:50% !important; justify-content:center; align-items:center; background:var(--surface) !important; border:1px solid color-mix(in srgb, var(--accent) 22%, transparent) !important; color:var(--accent) !important; box-shadow:0 1px 3px rgba(0,0,0,.07);}
+  /* Mois dans l'en-tete (18/12/2026) : plus de ligne « mois » sous l'en-tete, la page gagne sa hauteur. */
+  .mn-row{display:none !important;}
+  body{--mn-h:10px;}
+  .header .btn-ghost{width:36px; height:36px; padding:0 !important; border-radius:50% !important; justify-content:center; align-items:center; background:var(--surface) !important; border:1px solid color-mix(in srgb, var(--accent) 22%, transparent) !important; color:var(--accent) !important; box-shadow:0 1px 3px rgba(0,0,0,.07);}
   .brand-sub{font-size:10.5px; color:var(--paperDim); margin-top:2px;}
   /* iOS 26 « Liquid Glass » : dans l'app installée, iOS floute une bande d'environ 40 pt sous la barre d'état,
      quels que soient les réglages de la page. On réserve 44 px unis en haut (bande fixe opaque + marge de l'en-tête)
@@ -2092,8 +2095,8 @@ function homeScene(mood = 'content'){
     : [[118,14],[150,30],[182,10],[236,24],[268,8],[300,28],[386,12],[96,34]].map(([x,y],k)=> season==='hiver'
       ? `<circle cx="${x}" cy="${y}" r="${k%3?1.6:2.2}" fill="#fff" stroke="#8fb0d6" stroke-width=".7"/>`
       : `<ellipse cx="${x}" cy="${y}" rx="2.8" ry="1.6" fill="${P.fx}" transform="rotate(${k*41} ${x} ${y})" opacity=".85"/>`).join('');
-  return `<div class="home-scene" aria-hidden="true" style="position:relative; flex:0 1000 50px; height:50px; min-height:0; margin-top:auto; overflow:hidden; pointer-events:none; container-type:size;">
-    <svg class="hs-big" viewBox="0 0 400 60" preserveAspectRatio="xMidYMax slice" style="position:absolute; inset:0; width:100%; height:100%; display:block; -webkit-mask-image:linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%); mask-image:linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);">
+  return `<div class="home-scene" aria-hidden="true" style="position:relative; flex:1 1000 50px; height:auto; max-height:110px; min-height:0; margin-top:auto; overflow:hidden; pointer-events:none; container-type:size;">
+    <svg class="hs-big" viewBox="0 0 400 60" preserveAspectRatio="xMidYMax slice" style="position:absolute; inset:0; width:100%; height:100%; display:block; -webkit-mask-image:linear-gradient(to bottom, transparent 0%, #000 70%), linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%); -webkit-mask-composite:source-in; mask-image:linear-gradient(to bottom, transparent 0%, #000 70%), linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%); mask-composite:intersect;">
       <rect x="0" y="14" width="400" height="46" fill="${P.sky}" opacity=".55"/>
       <path d="M0 44 L46 30 L84 38 L130 24 L176 38 L222 28 L268 40 L314 26 L360 38 L400 32 L400 60 L0 60 Z" fill="${P.far}" opacity=".8"/>
       <path d="M0 52 C80 44 160 50 240 47 C300 45 350 49 400 46 L400 60 L0 60 Z" fill="${P.hill}"/>
@@ -5297,8 +5300,11 @@ function renderHeader(){
       <div class="row" style="margin-bottom:0;">
         <div class="brand">
           <div class="mark mark-bear">${bearMascot('content', 30)}</div>
-          <div>
-            <div class="brand-name ledger">${activeAcc ? escapeHtml(activeAcc.name) : 'Solde des Ours'}</div>
+          <div style="min-width:0;">
+            ${(()=>{ const t = new Date(), cur = state.viewY===t.getFullYear() && state.viewM===t.getMonth();
+              return `<button data-open-monthpicker="1" class="brand-name ledger hdr-month" style="display:flex; align-items:center; gap:4px; background:none; border:none; padding:0; font-size:19px;">${MONTHS[state.viewM]} ${state.viewY}<span style="color:var(--accent); display:inline-flex; transform:rotate(90deg);">${icon('chevronR',12)}</span></button>
+              <div style="display:flex; align-items:center; gap:6px; margin-top:3px; font-size:11.5px; color:var(--paperDim); white-space:nowrap;">${activeAcc ? escapeHtml(activeAcc.name) : 'Solde des Ours'}${cur ? '' : ` · <button data-goto-today="1" style="background:none; border:none; padding:0; font-size:11.5px; font-weight:600; color:var(--accent);">Aujourd'hui</button>`}</div>`; })()}
+            <div class="brand-name ledger" style="display:none;">${activeAcc ? escapeHtml(activeAcc.name) : 'Solde des Ours'}</div>
             ${accounts.length>1 ? `
               <button data-open-accountfilter="1" style="display:flex; align-items:center; gap:5px; background:none; border:none; padding:0; margin-top:2px;">
                 ${activeAcc ? `<span class="dot" style="width:7px;height:7px;border-radius:50%;background:${activeAcc.color};display:inline-block;"></span>` : ''}
@@ -5308,7 +5314,9 @@ function renderHeader(){
             ` : ''}
           </div>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div class="hdr-btns" style="display:flex; gap:6px;">
+          <button data-move="-1" class="btn-ghost" aria-label="Mois précédent">${icon('chevronL',16)}</button>
+          <button data-move="1" class="btn-ghost" aria-label="Mois suivant">${icon('chevronR',16)}</button>
           ${isSimple() ? (()=>{ const np = repasPromosNonVues(); return `<button data-repas-open="1" class="btn-ghost" style="padding:7px 11px; display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; position:relative;${np ? ' border-color:var(--gold);' : ''}" aria-label="Repas de la semaine${np ? `, ${np} nouvelles promos` : ''}">${icon('repas',16)} Repas${np ? `<span style="position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--gold); color:#1a1a1a; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center;">${np}</span>` : ''}</button>`; })() : ''}
           ${isSimple() ? `<button data-open-backup="settings" class="btn-ghost" style="padding:9px; display:flex; position:relative;" aria-label="Synchronisation">${icon('repeat',16)}</button>` : `<button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>`}
           <button data-open-security="1" class="btn-ghost" style="padding:9px; display:flex;" aria-label="Sécurité">${icon('lock',16)}</button>
@@ -6388,7 +6396,7 @@ function renderDashboard(){
   const untouched = env.rows.filter(r=>r.spent<=0);
 
   return `
-    <div class="row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
+    <div class="row mn-row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
       ${monthNav()}
     </div>
     ${(()=>{
@@ -6406,7 +6414,7 @@ function renderDashboard(){
       const est = usingEstimate ? 'estimé' : 'sur le mois';
       const savedLabel = savedThisMonth>=0 ? (stats.isFuture || stats.plannedSaving>0 ? 'Épargne' : 'Épargné') : 'Repris';
       const rows = env.rows.slice().sort((a,b)=>a.label.localeCompare(b.label,'fr'));   // meme ordre que l'onglet Enveloppes
-      return `<div class="home-wrap" style="display:flex; flex-direction:column; gap:10px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+      return `<div class="home-wrap" style="display:flex; flex-direction:column; gap:10px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - var(--mn-h, 84px)); min-height:400px; margin-bottom:14px;">
         ${renderExportReminder()}${renderDay5()}${renderToReview()}${renderPlannedDue()}
         ${overdraftAlert ? `<div class="alert" data-overdraft style="line-height:1.45; margin:0;"><span style="color:var(--coral); display:inline-flex; flex-shrink:0; margin-top:1px;">${icon('alert',15)}</span><div>${overdraftAlert}</div></div>` : ''}
         <div class="env-page" style="flex:1; min-height:0; display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
@@ -6825,7 +6833,7 @@ function renderTransactions(){
   const balAtDate = q ? 0 : visibleTransactions().filter(t => new Date(t.date).getTime() <= balCut).reduce((a,t)=> a + (t.type==='income' ? t.amount : -t.amount), 0);
 
   return `
-    <div class="row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
+    <div class="row mn-row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
       ${monthNav()}
     </div>
     ${(()=>{
@@ -6842,7 +6850,7 @@ function renderTransactions(){
       const nIn = donePart.filter(t=>t.type==='income' && isRealIncExp(t)).length, nOut = donePart.filter(t=>t.type==='expense' && isRealIncExp(t)).length;
       const monthStartTs = new Date(state.viewY, state.viewM, 1).getTime();
       const when = monthEndTs < endToday ? 'sur le mois' : monthStartTs > endToday ? 'rien encore' : 'à ce jour';
-      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - var(--mn-h, 84px)); min-height:400px; margin-bottom:14px;">
         <div class="card tx-summary-card" style="padding:14px 16px; margin:0;">
           ${(()=>{ const big = filtered ? net : net + upNet; return propBear(big < 0 ? 'worried' : big < 150 ? 'neutral' : big < 600 ? 'content' : 'happy', 'receipt'); })()}
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
@@ -6978,7 +6986,7 @@ function renderBudgets(){
   const envListActive = state.envListFilter || null;   // null = detail replie
 
   return `
-    <div class="row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
+    <div class="row mn-row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
       ${monthNav()}
     </div>
     ${(()=>{
@@ -6995,7 +7003,7 @@ function renderBudgets(){
       const openCat = allExpenseCats.find(c=>c.id===state.envTabOpen) || null;
       const endToday = new Date(); endToday.setHours(23,59,59,999);
       const openList = openCat ? tx.filter(t=>((t.type==='expense' && t.category===openCat.id) || (t.type==='income' && t.refundEnv===openCat.id)) && !isTxStrictlyRecurring(t)).sort((a,b)=> new Date(b.date) - new Date(a.date)) : [];
-      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+      return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - var(--mn-h, 84px)); min-height:400px; margin-bottom:14px;">
         <div class="card budgets-total-card" style="padding:14px 16px; margin:0;">
           ${(()=>{ // Ours des enveloppes (18/12/2026) : humeur selon le reste et les depassements prevus.
             const lim = allExpenseCats.reduce((a,c)=>a+effectiveLimit(c.id),0), sp = allExpenseCats.reduce((a,c)=>a+(byCat[c.id]||0),0);
@@ -7599,7 +7607,7 @@ function renderGoals(){
   const objBtn = (id, label, on) => `<button data-objpanel="${id}" class="${on ? 'active' : ''}">${label}</button>`;
   const iconBtn = 'display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:10px; background:none; border:1px solid var(--line); color:var(--paperDim);';
   return `
-    <div class="row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
+    <div class="row mn-row" style="position:sticky; top:var(--header-h,76px); z-index:16; background:var(--bg); justify-content:center; padding:14px 0 4px; margin-bottom:10px;">
       ${monthNav()}
     </div>
     ${(()=>{
@@ -7665,7 +7673,7 @@ function renderGoals(){
           <div style="font-size:12.5px; color:var(--paperDim); margin-bottom:16px; line-height:1.5;">Un voyage, un imprévu, un projet — commence par te fixer un cap.</div>
           <button data-open="addGoal" class="btn-primary" style="display:inline-flex; margin:0 auto;">${icon('plus',14)} Créer mon premier objectif</button>
         </div>`;
-      return `<div class="env-page goals-total-card" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
+      return `<div class="env-page goals-total-card" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - var(--mn-h, 84px)); min-height:400px; margin-bottom:14px;">
         ${topCard}${tiles}${list}
       </div>`;
     })()}
