@@ -64,6 +64,8 @@
      ronds blancs comme les fleches du mois, fond legerement teinte. */
   .brand .mark.mark-bear{width:40px; height:40px; border-radius:50%; background:color-mix(in srgb, var(--accent) 18%, var(--surface)); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent); display:flex; align-items:center; justify-content:center; padding:0;}
   .brand .mark.mark-bear svg{display:block;}
+  .brand .mark-lock{position:absolute; right:-3px; bottom:-3px; width:18px; height:18px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--surface); border:1px solid color-mix(in srgb, var(--accent) 35%, transparent); color:var(--accent); box-shadow:0 1px 2px rgba(0,0,0,.08);}
+  .brand .mark-lock svg{width:10px; height:10px;}
   .header{background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--bg)) 0%, var(--bg) 100%) !important;}
   /* Mois dans l'en-tete (18/12/2026) : plus de ligne « mois » sous l'en-tete, la page gagne sa hauteur. */
   .mn-row{display:none !important;}
@@ -5306,7 +5308,7 @@ function renderHeader(){
     <div class="header">
       <div class="row" style="margin-bottom:0;">
         <div class="brand">
-          <div class="mark mark-bear">${bearMascot('content', 30)}</div>
+          <button data-open-security="1" class="mark mark-bear" aria-label="Sécurité" style="position:relative; cursor:pointer;">${bearMascot('content', 30)}<span class="mark-lock">${icon('lock',9)}</span></button>
           <div class="hdr-mblock" style="min-width:0; position:relative;">
             ${(()=>{ const t = new Date(), cur = state.viewY===t.getFullYear() && state.viewM===t.getMonth();
               return `<div class="hdr-mnav" style="display:flex; align-items:center; gap:6px;"><button data-move="-1" class="hdr-arrow" aria-label="Mois précédent">${icon('chevronL',14)}</button><button data-open-monthpicker="1" class="brand-name ledger hdr-month" style="background:none; border:none; padding:0; font-size:${(MONTHS[state.viewM] + ' ' + state.viewY).length > 13 ? 'min(20px, 5vw)' : 'min(23px, 5.6vw)'}; white-space:nowrap; line-height:1;">${MONTHS[state.viewM]} ${state.viewY}</button><button data-move="1" class="hdr-arrow" aria-label="Mois suivant">${icon('chevronR',14)}</button></div>
@@ -5324,7 +5326,6 @@ function renderHeader(){
         <div class="hdr-btns" style="display:flex; gap:6px;">
           ${isSimple() ? (()=>{ const np = repasPromosNonVues(); return `<button data-repas-open="1" class="btn-ghost" style="padding:7px 11px; display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; position:relative;${np ? ' border-color:var(--gold);' : ''}" aria-label="Repas de la semaine${np ? `, ${np} nouvelles promos` : ''}">${icon('repas',16)} Repas${np ? `<span style="position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--gold); color:#1a1a1a; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center;">${np}</span>` : ''}</button>`; })() : ''}
           ${isSimple() ? `<button data-open-backup="settings" class="btn-ghost" style="padding:9px; display:flex; position:relative;" aria-label="Synchronisation">${icon('repeat',16)}</button>` : `<button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>`}
-          <button data-open-security="1" class="btn-ghost" style="padding:9px; display:flex;" aria-label="Sécurité">${icon('lock',16)}</button>
         </div>
       </div>
     </div>`;
