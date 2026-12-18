@@ -2378,8 +2378,9 @@ function renderCheckList(y, m){
       hasCaActivity() ? (d5 === 0 ? `${icon('calendar',12)} C'est le 5` : `${icon('calendar',12)} J-${d5} avant le 5`) : '',
     ].filter(Boolean);
     const land = `<svg class="chk-land" viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden="true" style="position:absolute; left:0; right:0; bottom:0; width:100%; height:26%;"><path d="M0 46 L50 24 L92 38 L140 14 L190 36 L236 20 L284 40 L330 18 L372 34 L400 26 L400 80 L0 80 Z" fill="${P.far}" opacity=".35"/><path d="M0 62 C90 50 170 60 250 55 C320 51 360 58 400 54 L400 80 L0 80 Z" fill="${P.hill}" opacity="${season==='hiver' ? .22 : .4}"/>${[[318,30],[340,40],[362,26],[54,28],[74,36]].map(([x,h])=>`<path d="M${x} ${64-h} L${x-h*.42} 64 L${x+h*.42} 64 Z" fill="${P.tree}" opacity=".7"/>`).join('')}</svg>`;
-    return `<div class="chk-ok" style="border-radius:18px; background:linear-gradient(170deg, color-mix(in srgb, ${P.ink} 30%, var(--surface)) 0%, var(--surface) 85%); border:1px solid color-mix(in srgb, ${P.ink} 50%, var(--line));">
+    return `<div class="chk-ok" style="border-radius:18px; background:linear-gradient(170deg, color-mix(in srgb, ${P.ink} 30%, var(--surface)) 0%, var(--surface) 85%); border:none;">
       ${land}
+      <button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="position:absolute; top:10px; right:10px; z-index:2; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; background:color-mix(in srgb, var(--surface) 70%, transparent); border:1px solid var(--line); color:var(--paperDim);">${icon('search',17)}</button>
       <div class="chk-in">
         <span class="chk-bear">${seasonBear(season, 64)}</span>
         <div style="min-width:0;">
@@ -6845,11 +6846,8 @@ function renderTransactions(){
           ${(()=>{ const big = filtered ? net : net + upNet; return propBear(big < 0 ? 'worried' : big < 150 ? 'neutral' : big < 600 ? 'content' : 'happy', 'receipt', 'right:58px;'); })()}
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div class="section-title" style="font-size:16px; margin:0;">${filtered ? 'Selon ta recherche' : when==='sur le mois' ? 'Gagné sur le mois' : `Gagné ce mois <span style="color:var(--accent); font-size:13px;">· estimé</span>`}</div>
-            <div style="display:flex; gap:6px;">
-              <button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="${iconBtn}">${icon('more',16)}</button>
-            </div>
           </div>
-          ${(()=>{ const big = filtered ? net : net + upNet; return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;"><button data-txtrend="1" aria-label="Voir les 4 derniers mois" class="mono tx-big" style="display:block; background:none; border:none; padding:0; text-align:left; font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--mint)'};">${big<0?'−':'+'}${fmt2(Math.abs(big))}</button><button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn} flex-shrink:0;">${icon('search',17)}</button></div>`; })()}
+          ${(()=>{ const big = filtered ? net : net + upNet; return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;"><button data-txtrend="1" aria-label="Voir les 4 derniers mois" class="mono tx-big" style="display:block; background:none; border:none; padding:0; text-align:left; font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--mint)'};">${big<0?'−':'+'}${fmt2(Math.abs(big))}</button><button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="${iconBtn} flex-shrink:0;">${icon('more',16)}</button></div>`; })()}
           ${progressBar({ value: outDone, target: inDone, color: ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--sage)', style: 'margin-top:12px;' })}
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">${opCount} opération${opCount>1?'s':''}${(()=>{ const last = donePart.map(t=>new Date(t.date)).sort((a,b)=>b-a)[0]; return last ? ` · dernière le ${last.toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : ''; })()}${(()=>{ const n = upPart.filter(t=>isRealIncExp(t)).length; return n ? ` · ${n} à venir` : ''; })()}</div>
         </div>
@@ -6862,7 +6860,7 @@ function renderTransactions(){
           ${tile('upOut','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `enveloppes, hors épargne` : `${nUpOut} prévue${nUpOut>1?'s':''} · hors épargne`)}`; })()}
         </div>
         <div class="env-recent" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
-          ${filtered ? '' : (()=>{ const n = checkItems(state.viewY, state.viewM).length; return `<div class="section-title" style="font-size:16px; margin:0 0 ${n ? 10 : 12}px; display:flex; align-items:center; gap:8px;">À vérifier${n ? `<span class="mono" style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent);">${n}</span>` : ''}</div>`; })()}
+          ${filtered ? '' : (()=>{ const n = checkItems(state.viewY, state.viewM).length; return `<div class="section-title" style="font-size:16px; margin:0 0 ${n ? 10 : 12}px; display:flex; align-items:center; gap:8px;">À vérifier${n ? `<span class="mono" style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent);">${n}</span><button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn} margin-left:auto;">${icon('search',17)}</button>` : ''}</div>`; })()}
           ${!filtered ? `<div class="env-scroll chk-list" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; padding-bottom:2px;">${renderCheckList(state.viewY, state.viewM)}</div>` : `
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Résultats</div>
           ${recentOps.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune opération ${filtered ? 'ne correspond' : 'pour l’instant'}.</div>`}
