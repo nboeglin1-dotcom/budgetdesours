@@ -67,7 +67,8 @@
   .header{background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--bg)) 0%, var(--bg) 100%) !important;}
   /* Mois dans l'en-tete (18/12/2026) : plus de ligne « mois » sous l'en-tete, la page gagne sa hauteur. */
   .mn-row{display:none !important;}
-  body{--mn-h:10px;}
+  .mn-row + *{margin-top:16px !important;}
+  body{--mn-h:26px;}
   .header .btn-ghost{width:36px; height:36px; padding:0 !important; border-radius:50% !important; justify-content:center; align-items:center; background:var(--surface) !important; border:1px solid color-mix(in srgb, var(--accent) 22%, transparent) !important; color:var(--accent) !important; box-shadow:0 1px 3px rgba(0,0,0,.07);}
   .brand-sub{font-size:10.5px; color:var(--paperDim); margin-top:2px;}
   /* iOS 26 « Liquid Glass » : dans l'app installée, iOS floute une bande d'environ 40 pt sous la barre d'état,
