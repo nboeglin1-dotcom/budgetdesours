@@ -419,6 +419,12 @@
   .tabbar .simple-add span{font-size:15px; font-weight:700;}
   .tabbar .simple-add{flex:none; flex-direction:row; gap:8px; width:calc(100% - 24px); max-width:420px; height:52px; border-radius:16px; background:var(--accent); color:var(--ink); font-size:15px; font-weight:700; justify-content:center; box-shadow:0 6px 18px -6px color-mix(in srgb, var(--accent) 60%, transparent);}
   .add-menu{border-top:2px solid color-mix(in srgb, var(--accent) 70%, transparent);}
+  /* « Tout est en ordre » (Transactions) : la carte remplit la place jusqu'en bas ; peu de place → ours a gauche. */
+  .chk-ok{height:100%; min-height:120px; box-sizing:border-box; position:relative; overflow:hidden; container-type:size;}
+  .chk-in{position:relative; z-index:1; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; padding:14px 16px 18%;}
+  .chk-in .chk-bear svg{width:min(128px, 40cqh); height:auto; display:block;}
+  .chk-in .chk-chips{justify-content:center;}
+  @container (max-height:210px){ .chk-in{flex-direction:row; text-align:left; gap:14px; padding:14px;} .chk-in .chk-bear svg{width:64px;} .chk-in .chk-chips{justify-content:flex-start;} .chk-land{display:none;} }
 </style>
 </head>
 <body>
@@ -2340,12 +2346,16 @@ function renderCheckList(y, m){
       seen ? `${icon('check',12)} ${seen} prélèvement${seen>1?'s':''} vu${seen>1?'s':''} sur le relevé` : '',
       hasCaActivity() ? (d5 === 0 ? `${icon('calendar',12)} C'est le 5` : `${icon('calendar',12)} J-${d5} avant le 5`) : '',
     ].filter(Boolean);
-    return `<div class="chk-ok" style="margin-top:2px; border-radius:18px; padding:14px; display:flex; align-items:center; gap:14px; background:linear-gradient(150deg, color-mix(in srgb, ${P.ink} 30%, var(--surface)) 0%, var(--surface) 80%); border:1px solid color-mix(in srgb, ${P.ink} 50%, var(--line));">
-      ${seasonBear(season, 64)}
-      <div style="flex:1; min-width:0;">
-        <div style="font-size:16px; font-weight:700; color:color-mix(in srgb, ${P.ink} 55%, var(--paper));">Tout est en ordre</div>
-        <div style="font-size:12.5px; color:var(--paperDim); margin:2px 0 ${chips.length ? 8 : 0}px; line-height:1.35;">Rien à vérifier, tu peux ranger le téléphone.</div>
-        ${chips.length ? `<div style="display:flex; flex-wrap:wrap; gap:6px;">${chips.map(c=>`<span style="display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; color:color-mix(in srgb, ${P.ink} 55%, var(--paper)); background:color-mix(in srgb, ${P.ink} 28%, var(--surface));">${c}</span>`).join('')}</div>` : ''}
+    const land = `<svg class="chk-land" viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden="true" style="position:absolute; left:0; right:0; bottom:0; width:100%; height:26%;"><path d="M0 46 L50 24 L92 38 L140 14 L190 36 L236 20 L284 40 L330 18 L372 34 L400 26 L400 80 L0 80 Z" fill="${P.far}" opacity=".35"/><path d="M0 62 C90 50 170 60 250 55 C320 51 360 58 400 54 L400 80 L0 80 Z" fill="${P.hill}" opacity="${season==='hiver' ? .22 : .4}"/>${[[318,30],[340,40],[362,26],[54,28],[74,36]].map(([x,h])=>`<path d="M${x} ${64-h} L${x-h*.42} 64 L${x+h*.42} 64 Z" fill="${P.tree}" opacity=".7"/>`).join('')}</svg>`;
+    return `<div class="chk-ok" style="border-radius:18px; background:linear-gradient(170deg, color-mix(in srgb, ${P.ink} 30%, var(--surface)) 0%, var(--surface) 85%); border:1px solid color-mix(in srgb, ${P.ink} 50%, var(--line));">
+      ${land}
+      <div class="chk-in">
+        <span class="chk-bear">${seasonBear(season, 64)}</span>
+        <div style="min-width:0;">
+          <div style="font-size:17px; font-weight:700; color:color-mix(in srgb, ${P.ink} 55%, var(--paper));">Tout est en ordre</div>
+          <div style="font-size:12.5px; color:var(--paperDim); margin:2px 0 ${chips.length ? 8 : 0}px; line-height:1.35;">Rien à vérifier, tu peux ranger le téléphone.</div>
+          ${chips.length ? `<div class="chk-chips" style="display:flex; flex-wrap:wrap; gap:6px;">${chips.map(c=>`<span style="display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:600; padding:3px 9px; border-radius:999px; color:color-mix(in srgb, ${P.ink} 55%, var(--paper)); background:color-mix(in srgb, ${P.ink} 28%, var(--surface));">${c}</span>`).join('')}</div>` : ''}
+        </div>
       </div>
     </div>`;
   }
@@ -6821,7 +6831,7 @@ function renderTransactions(){
         </div>
         <div class="env-recent" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           ${filtered ? '' : (()=>{ const n = checkItems(state.viewY, state.viewM).length; return `<div class="section-title" style="font-size:16px; margin:0 0 ${n ? 10 : 12}px; display:flex; align-items:center; gap:8px;">À vérifier${n ? `<span class="mono" style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent);">${n}</span>` : ''}</div>`; })()}
-          ${!filtered ? `<div class="env-scroll chk-list" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto;">${renderCheckList(state.viewY, state.viewM)}</div>` : `
+          ${!filtered ? `<div class="env-scroll chk-list" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; padding-bottom:2px;">${renderCheckList(state.viewY, state.viewM)}</div>` : `
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Résultats</div>
           ${recentOps.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune opération ${filtered ? 'ne correspond' : 'pour l’instant'}.</div>`}
           <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto;">
