@@ -406,6 +406,7 @@
   .home-balance::after, .tx-summary-card::after, .budgets-total-card::after, .obj-top::after{content:''; position:absolute; width:110px; height:110px; right:-30px; bottom:-70px; border-radius:50%;
     background:color-mix(in srgb, var(--accent) 14%, transparent); pointer-events:none;}
   .home-balance > *, .tx-summary-card > *, .budgets-total-card > *, .obj-top > *{position:relative; z-index:1;}
+  .budgets-total-card > .card-deco, .obj-top > .card-deco{position:absolute !important; z-index:0 !important;}
   /* La couleur des barres est posee en ligne (background) : le reflet doit passer par-dessus. */
   /* Barres simples (11/12/2026) : meme epaisseur et meme fond que la barre Fin de mois, avec un leger degrade de la meme
      teinte (plus claire a gauche). La barre Fin de mois de l'accueil reste a plat (frontiere du coussin plus nette). */
@@ -2039,6 +2040,43 @@ const SEASON_PALETTES = { hiver:{ sky:'#cfe3f6', far:'#8fb0d6', hill:'#eef4fb', 
               ete:{ sky:'#fff0c9', far:'#8cc7e2', hill:'#e8cf7e', tree:'#4f8f3f', fx:'#f5b730', ink:'#c98a12' },
               automne:{ sky:'#fbe2c8', far:'#d9a67a', hill:'#e0a35a', tree:'#b4532a', fx:'#e0752a', ink:'#b4532a' } };
 function seasonOf(m){ return [11,0,1].includes(m) ? 'hiver' : [2,3,4].includes(m) ? 'printemps' : [5,6,7].includes(m) ? 'ete' : 'automne'; }
+// Petits dessins des cartes du haut (18/12/2026), dans l'esprit de l'ours de « Fin de mois » : decor vivant qui reflete
+// les chiffres. Enveloppes = pots de miel remplis selon ce qui reste ; Objectifs = l'ours qui grimpe vers le drapeau.
+function honeyPots(rows){
+  const pots = rows.slice(0, 3);
+  if(!pots.length) return '';
+  const body = pots.map((r, k) => {
+    const x = 6 + k * 30, h = 34, y = 14, left = r.limit > 0 ? Math.max(0, Math.min(1, (r.limit - r.spent) / r.limit)) : 0;
+    const fh = Math.round((h - 6) * left), fy = y + h - 3 - fh;
+    return `<g>
+      <path d="M${x+2} ${y} h22 a2 2 0 0 1 2 2 v${h-4} a6 6 0 0 1 -6 6 h-14 a6 6 0 0 1 -6 -6 v${-(h-4)} a2 2 0 0 1 2 -2 Z" fill="#fff" fill-opacity=".55" stroke="#C99A4A" stroke-width="1.2"/>
+      ${fh > 0 ? `<path d="M${x+3} ${fy} h20 v${fh - 3} a4 4 0 0 1 -4 4 h-12 a4 4 0 0 1 -4 -4 Z" fill="#F2B544"/><path d="M${x+3} ${fy} h20" stroke="#FFD780" stroke-width="1.4"/>` : ''}
+      <rect x="${x}" y="${y - 6}" width="26" height="7" rx="2.5" fill="${r.color}"/>
+      <path d="M${x+5} ${y + 10} q4 4 0 8" stroke="#fff" stroke-opacity=".7" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    </g>`;
+  }).join('');
+  return `<svg class="card-deco" viewBox="0 0 98 56" width="70" height="40" aria-hidden="true" style="position:absolute; right:16px; top:50px; z-index:0; pointer-events:none;">${body}<path d="M84 4 q3 2 0 4 q-3 2 0 4" stroke="#F2B544" stroke-width="1.4" fill="none" opacity=".8"/></svg>`;
+}
+function goalClimb(pct){
+  const p = Math.max(0, Math.min(1, pct || 0));
+  // pente de (8,50) au sommet (78,10) ; l'ours est pose a p le long de la pente
+  const bx = 8 + 70 * p, by = 50 - 40 * p;
+  return `<svg class="card-deco" viewBox="0 -6 104 64" width="70" height="43" aria-hidden="true" style="position:absolute; right:18px; top:48px; z-index:0; pointer-events:none;">
+    <path d="M0 56 L40 30 L56 38 L78 10 L104 56 Z" fill="color-mix(in srgb, var(--sage) 35%, #fff)"/>
+    <path d="M72 18 L78 10 L84 18 L80 16 L76 19 Z" fill="#fff"/>
+    <path d="M8 50 L78 10" stroke="var(--sage)" stroke-width="1.4" stroke-dasharray="2 3" opacity=".7"/>
+    <line x1="78" y1="10" x2="78" y2="-4" stroke="#7a6a52" stroke-width="1.4"/>
+    <path d="M78 -4 L92 0 L78 4 Z" fill="var(--sage)"/>
+    <g transform="translate(${bx.toFixed(1)} ${(by - 10).toFixed(1)})">
+      <ellipse cx="0" cy="7" rx="6" ry="5.5" fill="#C9924F"/>
+      <circle cx="0" cy="-1" r="5.2" fill="#C9924F"/>
+      <circle cx="-3.8" cy="-5" r="2" fill="#C9924F"/><circle cx="3.8" cy="-5" r="2" fill="#C9924F"/>
+      <ellipse cx="0" cy="0.6" rx="2.6" ry="2" fill="#EFD9B4"/>
+      <circle cx="-1.8" cy="-2" r=".7" fill="#2b2b2b"/><circle cx="1.8" cy="-2" r=".7" fill="#2b2b2b"/>
+      <rect x="-5" y="3" width="10" height="5" rx="2" fill="#E8664D"/>
+    </g>
+  </svg>`;
+}
 function homeScene(mood = 'content'){
   const now = new Date(), m = now.getMonth();
   const season = seasonOf(m);
@@ -6966,6 +7004,7 @@ function renderBudgets(){
       const openList = openCat ? tx.filter(t=>((t.type==='expense' && t.category===openCat.id) || (t.type==='income' && t.refundEnv===openCat.id)) && !isTxStrictlyRecurring(t)).sort((a,b)=> new Date(b.date) - new Date(a.date)) : [];
       return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         <div class="card budgets-total-card" style="padding:14px 16px; margin:0;">
+          ${honeyPots(allExpenseCats.filter(c=>effectiveLimit(c.id) > 0).map(c=>({ color: c.color, limit: effectiveLimit(c.id), spent: byCat[c.id]||0 })))}
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div class="section-title" style="font-size:16px; margin:0;">Reste à dépenser</div>
             <div style="display:flex; gap:6px;">
@@ -7581,6 +7620,7 @@ function renderGoals(){
       const addBtn = `<button data-open="addGoal" aria-label="Nouvel objectif" style="${iconBtn}">${icon('plus',14)}</button>`;
       // Haut de l'onglet : l'epargne (le sujet des Objectifs) ; l'activite Skoot passe dans les cases.
       const topCard = `<div class="card obj-top" ${goals.length ? 'data-objpanel="depots" role="button" ' : ''}style="padding:14px 16px; margin:0;${goals.length ? ' cursor:pointer;' : ''}">
+          ${goals.length ? goalClimb(totalTarget > 0 ? totalSaved / totalTarget : 0) : ''}
           ${head('Total épargné', addBtn)}
           <div class="mono" style="font-size:32px; font-weight:600; letter-spacing:-.5px;">${fmt2(totalSaved)}</div>
           ${progressBar({ value: totalSaved, target: totalTarget, color: 'var(--sage)', style: 'margin-top:12px;' })}
