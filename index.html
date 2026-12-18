@@ -2094,11 +2094,11 @@ function propBear(mood, prop, pos = 'right:12px;', color = '#6FA287', size = 66)
   const hat = prop === 'hike' ? `<path d="M5.4 6.4 Q12 4.2 18.6 6.4 Q12 7.4 5.4 6.4 Z" fill="#6b5a3e"/><path d="M8.4 6 Q8.6 1.8 12 1.6 Q15.4 1.8 15.6 6 Q12 5.2 8.4 6 Z" fill="#8a7650"/><path d="M8.5 5.1 Q12 4.3 15.5 5.1" stroke="${color}" stroke-width=".9" fill="none"/>` : '';
   return `<span class="card-bear" aria-hidden="true" style="position:absolute; top:16px; ${pos} z-index:0; pointer-events:none; display:block;"><svg width="${Math.round(size*32/26)}" height="${size}" viewBox="0 0 32 26" fill="none">${art}<g transform="translate(0,2)">${head}${hat}</g></svg></span>`;
 }
-function homeScene(mood = 'content'){
+function homeScene(mood = 'content', opts = {}){
   const now = new Date(), m = now.getMonth();
   const season = seasonOf(m);
   const P = SEASON_PALETTES[season];
-  const isCur = state.viewY === now.getFullYear() && state.viewM === now.getMonth();
+  const isCur = !opts.noText && state.viewY === now.getFullYear() && state.viewM === now.getMonth();
   const left = new Date(now.getFullYear(), m + 1, 0).getDate() - now.getDate();
   const head = bearMascot(mood, 24).replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
   const fir = (x, h) => `<path d="M${x} ${56-h} L${x-h*.34} ${56-h*.4} L${x-h*.18} ${56-h*.4} L${x-h*.42} 56 L${x+h*.42} 56 L${x+h*.18} ${56-h*.4} L${x+h*.34} ${56-h*.4} Z" fill="${P.tree}"/>${season==='hiver' ? `<path d="M${x} ${56-h} L${x-h*.14} ${56-h*.75} L${x+h*.14} ${56-h*.75} Z" fill="#fff" opacity=".9"/>` : ''}`;
@@ -2106,7 +2106,7 @@ function homeScene(mood = 'content'){
     : [[118,14],[150,30],[182,10],[236,24],[268,8],[300,28],[386,12],[96,34]].map(([x,y],k)=> season==='hiver'
       ? `<circle cx="${x}" cy="${y}" r="${k%3?1.6:2.2}" fill="#fff" stroke="#8fb0d6" stroke-width=".7"/>`
       : `<ellipse cx="${x}" cy="${y}" rx="2.8" ry="1.6" fill="${P.fx}" transform="rotate(${k*41} ${x} ${y})" opacity=".85"/>`).join('');
-  return `<div class="home-scene" aria-hidden="true" style="position:relative; flex:1 1000 50px; height:auto; max-height:110px; min-height:0; margin-top:auto; overflow:hidden; pointer-events:none; container-type:size;">
+  return `<div class="home-scene" aria-hidden="true" style="position:relative; ${opts.style || 'flex:1 1000 50px; height:auto; max-height:110px; min-height:0; margin-top:auto;'} overflow:hidden; pointer-events:none; container-type:size;">
     <svg class="hs-big" viewBox="0 0 400 60" preserveAspectRatio="xMidYMax slice" style="position:absolute; inset:0; width:100%; height:100%; display:block; -webkit-mask-image:linear-gradient(to bottom, transparent 0%, #000 70%), linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%); -webkit-mask-composite:source-in; mask-image:linear-gradient(to bottom, transparent 0%, #000 70%), linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%); mask-composite:intersect;">
       <rect x="0" y="14" width="400" height="46" fill="${P.sky}" opacity=".55"/>
       <path d="M0 44 L46 30 L84 38 L130 24 L176 38 L222 28 L268 40 L314 26 L360 38 L400 32 L400 60 L0 60 Z" fill="${P.far}" opacity=".8"/>
@@ -2117,7 +2117,7 @@ function homeScene(mood = 'content'){
     ${isCur ? `<span class="mono hs-big" style="position:absolute; left:4px; bottom:6px; font-size:12px; font-weight:600; color:var(--paperDim); letter-spacing:.3px;">${left === 0 ? `<b style="color:${P.ink};">Dernier jour</b> du mois` : `<b style="color:${P.ink};">J-${left}</b> · fin de ${MONTHS[m].toLowerCase()}`}</span>` : ''}
     <div class="hs-mini" style="position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); height:30px; max-height:100%; display:none; align-items:center; justify-content:center; gap:8px; font-size:12px; color:var(--paperDim); border-radius:999px; background:linear-gradient(90deg, transparent, ${P.sky} 18%, ${P.sky} 82%, transparent);">
       <span style="color:${P.fx === '#ffffff' ? '#8fb0d6' : P.fx}; font-size:13px;">${season === 'hiver' ? '❄' : season === 'printemps' ? '✿' : season === 'ete' ? '☀' : '❦'}</span>
-      <span class="mono" style="font-weight:600; letter-spacing:.3px;">${isCur ? (left === 0 ? `<b style="color:${P.ink};">Dernier jour</b> du mois` : `<b style="color:${P.ink};">J-${left}</b> · fin de ${MONTHS[m].toLowerCase()}`) : MONTHS[state.viewM].toLowerCase()}</span>
+      <span class="mono" style="font-weight:600; letter-spacing:.3px;">${isCur ? (left === 0 ? `<b style="color:${P.ink};">Dernier jour</b> du mois` : `<b style="color:${P.ink};">J-${left}</b> · fin de ${MONTHS[m].toLowerCase()}`) : (opts.noText ? '' : MONTHS[state.viewM].toLowerCase())}</span>
       <svg width="34" height="16" viewBox="0 0 34 16" aria-hidden="true">${[[6,16,12],[17,16,16],[28,16,11]].map(([x,y,h])=>`<path d="M${x} ${y-h} L${x-h*.42} ${y} L${x+h*.42} ${y} Z" fill="${P.tree}"/>`).join('')}</svg>
     </div>
   </div>`;
@@ -7077,6 +7077,7 @@ function renderBudgets(){
             </div>`); }).join('')
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
           </div>
+          ${homeScene('content', { noText:true, style:'flex:0 0 64px; height:64px; min-height:0; margin-top:6px;' })}
         </div>`}` : ''}
       </div>`;
     })()}
