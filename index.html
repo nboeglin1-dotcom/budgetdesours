@@ -407,6 +407,9 @@
     background:color-mix(in srgb, var(--accent) 14%, transparent); pointer-events:none;}
   .home-balance > *, .tx-summary-card > *, .budgets-total-card > *, .obj-top > *{position:relative; z-index:1;}
   .budgets-total-card > .card-bear, .obj-top > .card-bear, .tx-summary-card > .card-bear{position:absolute !important; z-index:0 !important;}
+  /* Meme gabarit que la carte Fin de mois (18/12/2026) pour que l'ours ait la meme taille et la meme place partout. */
+  .tx-summary-card, .budgets-total-card, .obj-top{padding-top:21px !important; padding-bottom:16px !important;}
+  .tx-summary-card .section-title, .budgets-total-card .section-title, .obj-top .section-title{margin-bottom:8px !important;}
   /* La couleur des barres est posee en ligne (background) : le reflet doit passer par-dessus. */
   /* Barres simples (11/12/2026) : meme epaisseur et meme fond que la barre Fin de mois, avec un leger degrade de la meme
      teinte (plus claire a gauche). La barre Fin de mois de l'accueil reste a plat (frontiere du coussin plus nette). */
@@ -2043,7 +2046,7 @@ function seasonOf(m){ return [11,0,1].includes(m) ? 'hiver' : [2,3,4].includes(m
 // L'ours de l'appli dans chaque carte du haut (18/12/2026), au meme format que la meteo de « Fin de mois » (32x26) :
 // meme tete et memes humeurs (bearMascot), un accessoire par onglet. honey = pot de miel + abeille (Enveloppes),
 // hike = chapeau de rando, montagne et drapeau (Objectifs), receipt = ticket de caisse et pieces (Transactions).
-function propBear(mood, prop, pos = 'right:62px;', color = '#6FA287', size = 58){
+function propBear(mood, prop, pos = 'right:13px;', color = '#6FA287', size = 66){
   const head = bearMascot(mood, 24).replace(/^\s*<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
   const art = {
     honey: `<g transform="translate(0 0)">
@@ -2068,7 +2071,7 @@ function propBear(mood, prop, pos = 'right:62px;', color = '#6FA287', size = 58)
       </g>`,
   }[prop] || '';
   const hat = prop === 'hike' ? `<path d="M5.4 6.4 Q12 4.2 18.6 6.4 Q12 7.4 5.4 6.4 Z" fill="#6b5a3e"/><path d="M8.4 6 Q8.6 1.8 12 1.6 Q15.4 1.8 15.6 6 Q12 5.2 8.4 6 Z" fill="#8a7650"/><path d="M8.5 5.1 Q12 4.3 15.5 5.1" stroke="${color}" stroke-width=".9" fill="none"/>` : '';
-  return `<span class="card-bear" aria-hidden="true" style="position:absolute; top:10px; ${pos} z-index:0; pointer-events:none; display:block;"><svg width="${Math.round(size*32/26)}" height="${size}" viewBox="0 0 32 26" fill="none">${art}<g transform="translate(0,2)">${head}${hat}</g></svg></span>`;
+  return `<span class="card-bear" aria-hidden="true" style="position:absolute; top:17px; ${pos} z-index:0; pointer-events:none; display:block;"><svg width="${Math.round(size*32/26)}" height="${size}" viewBox="0 0 32 26" fill="none">${art}<g transform="translate(0,2)">${head}${hat}</g></svg></span>`;
 }
 function homeScene(mood = 'content'){
   const now = new Date(), m = now.getMonth();
@@ -2380,6 +2383,7 @@ function renderCheckList(y, m){
     const land = `<svg class="chk-land" viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden="true" style="position:absolute; left:0; right:0; bottom:0; width:100%; height:26%;"><path d="M0 46 L50 24 L92 38 L140 14 L190 36 L236 20 L284 40 L330 18 L372 34 L400 26 L400 80 L0 80 Z" fill="${P.far}" opacity=".35"/><path d="M0 62 C90 50 170 60 250 55 C320 51 360 58 400 54 L400 80 L0 80 Z" fill="${P.hill}" opacity="${season==='hiver' ? .22 : .4}"/>${[[318,30],[340,40],[362,26],[54,28],[74,36]].map(([x,h])=>`<path d="M${x} ${64-h} L${x-h*.42} 64 L${x+h*.42} 64 Z" fill="${P.tree}" opacity=".7"/>`).join('')}</svg>`;
     return `<div class="chk-ok" style="border-radius:18px; background:linear-gradient(170deg, color-mix(in srgb, ${P.ink} 30%, var(--surface)) 0%, var(--surface) 85%); border:none;">
       ${land}
+      <button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="position:absolute; top:52px; right:10px; z-index:2; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; background:color-mix(in srgb, var(--surface) 70%, transparent); border:1px solid var(--line); color:var(--paperDim);">${icon('more',16)}</button>
       <button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="position:absolute; top:10px; right:10px; z-index:2; display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; background:color-mix(in srgb, var(--surface) 70%, transparent); border:1px solid var(--line); color:var(--paperDim);">${icon('search',17)}</button>
       <div class="chk-in">
         <span class="chk-bear">${seasonBear(season, 64)}</span>
@@ -6843,11 +6847,11 @@ function renderTransactions(){
       const when = monthEndTs < endToday ? 'sur le mois' : monthStartTs > endToday ? 'rien encore' : 'à ce jour';
       return `<div class="env-page" style="display:flex; flex-direction:column; justify-content:flex-start; gap:12px; height:calc(var(--vvh, 100dvh) - var(--header-h, 76px) - var(--tabbar-h, 76px) - 84px); min-height:400px; margin-bottom:14px;">
         <div class="card tx-summary-card" style="padding:14px 16px; margin:0;">
-          ${(()=>{ const big = filtered ? net : net + upNet; return propBear(big < 0 ? 'worried' : big < 150 ? 'neutral' : big < 600 ? 'content' : 'happy', 'receipt', 'right:58px;'); })()}
+          ${(()=>{ const big = filtered ? net : net + upNet; return propBear(big < 0 ? 'worried' : big < 150 ? 'neutral' : big < 600 ? 'content' : 'happy', 'receipt'); })()}
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div class="section-title" style="font-size:16px; margin:0;">${filtered ? 'Selon ta recherche' : when==='sur le mois' ? 'Gagné sur le mois' : `Gagné ce mois <span style="color:var(--accent); font-size:13px;">· estimé</span>`}</div>
           </div>
-          ${(()=>{ const big = filtered ? net : net + upNet; return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;"><button data-txtrend="1" aria-label="Voir les 4 derniers mois" class="mono tx-big" style="display:block; background:none; border:none; padding:0; text-align:left; font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--mint)'};">${big<0?'−':'+'}${fmt2(Math.abs(big))}</button><button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="${iconBtn} flex-shrink:0;">${icon('more',16)}</button></div>`; })()}
+          ${(()=>{ const big = filtered ? net : net + upNet; return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;"><button data-txtrend="1" aria-label="Voir les 4 derniers mois" class="mono tx-big" style="display:block; background:none; border:none; padding:0; text-align:left; font-size:32px; font-weight:600; letter-spacing:-.5px; color:${big<0?'var(--coral)':'var(--mint)'};">${big<0?'−':'+'}${fmt2(Math.abs(big))}</button></div>`; })()}
           ${progressBar({ value: outDone, target: inDone, color: ratio>=1?'var(--coral)':ratio>0.8?'var(--gold)':'var(--sage)', style: 'margin-top:12px;' })}
           <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">${opCount} opération${opCount>1?'s':''}${(()=>{ const last = donePart.map(t=>new Date(t.date)).sort((a,b)=>b-a)[0]; return last ? ` · dernière le ${last.toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : ''; })()}${(()=>{ const n = upPart.filter(t=>isRealIncExp(t)).length; return n ? ` · ${n} à venir` : ''; })()}</div>
         </div>
@@ -6860,7 +6864,7 @@ function renderTransactions(){
           ${tile('upOut','Sorties à venir','var(--violet)', upOut > 0 ? '−' + fmt2(upOut) : '—', 'var(--paper)', envRest > 0 ? `enveloppes, hors épargne` : `${nUpOut} prévue${nUpOut>1?'s':''} · hors épargne`)}`; })()}
         </div>
         <div class="env-recent" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
-          ${filtered ? '' : (()=>{ const n = checkItems(state.viewY, state.viewM).length; return `<div class="section-title" style="font-size:16px; margin:0 0 ${n ? 10 : 12}px; display:flex; align-items:center; gap:8px;">À vérifier${n ? `<span class="mono" style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent);">${n}</span><button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn} margin-left:auto;">${icon('search',17)}</button>` : ''}</div>`; })()}
+          ${filtered ? '' : (()=>{ const n = checkItems(state.viewY, state.viewM).length; return `<div class="section-title" style="font-size:16px; margin:0 0 ${n ? 10 : 12}px; display:flex; align-items:center; gap:8px;">À vérifier${n ? `<span class="mono" style="font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent);">${n}</span><button data-toggle-txsearch="1" aria-label="Rechercher une opération" style="${iconBtn} margin-left:auto;">${icon('search',17)}</button><button data-toggle-txmore="1" aria-label="Plus : import du relevé, récurrences" style="${iconBtn}">${icon('more',16)}</button>` : ''}</div>`; })()}
           ${!filtered ? `<div class="env-scroll chk-list" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; padding-bottom:2px;">${renderCheckList(state.viewY, state.viewM)}</div>` : `
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Résultats</div>
           ${recentOps.length ? '' : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune opération ${filtered ? 'ne correspond' : 'pour l’instant'}.</div>`}
@@ -7000,12 +7004,9 @@ function renderBudgets(){
             const lim = allExpenseCats.reduce((a,c)=>a+effectiveLimit(c.id),0), sp = allExpenseCats.reduce((a,c)=>a+(byCat[c.id]||0),0);
             const over = allExpenseCats.some(c=>{ const l = effectiveLimit(c.id), x = byCat[c.id]||0; if(!(l>0)) return false; if(x > l) return true; const pj = envProjection({ spent:x, limit:l }, state.viewY, state.viewM); return pj != null && pj > l + 0.5; });
             const mood = lim > 0 && sp > lim ? 'worried' : over ? 'neutral' : lim > 0 && (lim - sp) / lim > 0.35 ? 'happy' : 'content';
-            return propBear(mood, 'honey', 'right:74px;'); })()}
+            return propBear(mood, 'honey'); })()}
           <div class="row" style="margin:0; flex-wrap:nowrap; align-items:flex-start;">
             <div class="section-title" style="font-size:16px; margin:0;">Reste à dépenser</div>
-            <div style="display:flex; gap:6px;">
-              ${isSimple() ? '' : `<button data-envlist="all" aria-label="Régler les enveloppes" style="${iconBtn}">Régler</button>`}
-            </div>
           </div>
           ${totalLimit<=0 ? `
             <div style="display:flex; flex-direction:column; align-items:center; text-align:center; padding:16px 8px 4px;">
@@ -7016,7 +7017,7 @@ function renderBudgets(){
           ${(()=>{ const pj = allExpenseCats.map(c=>({ spent: byCat[c.id]||0, limit: effectiveLimit(c.id) })).map(r=>envProjection(r, state.viewY, state.viewM) ?? r.spent);
             const tp = pj.reduce((a,b)=>a+b,0), any = allExpenseCats.some(c=>envProjection({ spent: byCat[c.id]||0, limit: effectiveLimit(c.id) }, state.viewY, state.viewM) != null);
             return progressBar({ value: totalSpent, target: totalLimit, proj: any ? tp : null, color: left<0 ? 'var(--coral)' : 'var(--sage)', projColor: tp > totalLimit + 0.5 ? 'var(--coral)' : 'var(--sage)', cls: 'env-total-bar', style: 'margin-top:12px;' }); })()}
-          <div style="font-size:12px; color:var(--paperDim); margin-top:6px;">sur ${fmt0(totalLimit)}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''}${left>0 ? ` · ≈ ${fmt0(left/daysLeft)}/jour` : ''}` : ' · mois terminé'}</div>`}
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--paperDim); margin-top:6px;"><span>sur ${fmt0(totalLimit)}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''}${left>0 ? ` · ≈ ${fmt0(left/daysLeft)}/jour` : ''}` : ' · mois terminé'}</span>${isSimple() ? '' : `<button data-envlist="all" aria-label="Régler les enveloppes" style="display:flex; align-items:center; gap:2px; background:none; border:none; padding:6px 0 6px 10px; margin:-6px 0; font-size:12px; color:var(--paperDim);">Régler ${icon('chevronR',13)}</button>`}</div>`}
         </div>
         ${renderChallengeCard()}
         ${allExpenseCats.length ? `
@@ -7620,8 +7621,8 @@ function renderGoals(){
             const fs = goals.filter(g=>!(g.target>0 && g.current>=g.target)).map(g=>goalForecast(g)).filter(Boolean);
             const mood = fs.some(f=>f.overdue) ? 'worried' : fs.some(f=>f.perMonthMore > GOAL_TOLERANCE) ? 'neutral' : 'happy';
             const g0 = goals.find(g=>/p[ée]rou|voyage/i.test(g.name||'')) || goals[0];
-            return propBear(mood, 'hike', 'right:62px;', g0 && g0.color); })() : ''}
-          ${head('Total épargné', addBtn)}
+            return propBear(mood, 'hike', undefined, g0 && g0.color); })() : ''}
+          ${head('Total épargné', '')}
           <div class="mono" style="font-size:32px; font-weight:600; letter-spacing:-.5px;">${fmt2(totalSaved)}</div>
           ${progressBar({ value: totalSaved, target: totalTarget, color: 'var(--sage)', style: 'margin-top:12px;' })}
           <div style="display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--paperDim); margin-top:6px;"><span>sur ${fmt0(totalTarget)} · ${goals.length} objectif${goals.length>1?'s':''}</span>${goals.length ? `<span style="display:flex; align-items:center; gap:2px;">Dépôts ${icon('chevronR',13)}</span>` : ''}</div>
@@ -7678,7 +7679,7 @@ function renderGoals(){
       const n = [showCa, showSp, showG].filter(Boolean).length;
       const title = n > 1 ? 'Détails' : showCa ? "Chiffre d'affaires" : showSp ? 'Virements' : 'Mes objectifs';
       const pills = (act || goals.length) ? `<div class="filter-pills tx-listbtns" style="background:var(--surfaceHi); width:100%;">${act ? objBtn('ca', 'Chiffre d’aff.', showCa) + objBtn('virements', 'Virements', showSp) : ''}${goals.length ? objBtn('goals', 'Objectifs', showG) : ''}</div>` : '';
-      return setPanel('obj', title, pills, `${showCa ? renderCaCard() : ''}${showSp ? renderShinePlan() : ''}${showG ? `<div class="goals-detail-card">${goals.map(goalCard).join('')}</div>` : ''}`);
+      return setPanel('obj', title, pills, `${showCa ? renderCaCard() : ''}${showSp ? renderShinePlan() : ''}${showG ? `<div class="goals-detail-card">${goals.map(goalCard).join('')}<button data-open="addGoal" class="btn-secondary" style="display:flex; align-items:center; justify-content:center; gap:6px; width:100%; margin-top:4px;">${icon('plus',14)} Nouvel objectif</button></div>` : ''}`);
     })()}
     ${act ? '' : `<button data-enable-ca="1" style="display:block; margin:6px auto 0; background:none; border:none; color:var(--paperDim); font-size:12px; text-decoration:underline;">Suivre une activité (chiffre d'affaires et virements)</button>`}
   `;
