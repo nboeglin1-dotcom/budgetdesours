@@ -567,4 +567,43 @@ test.describe('Synchronisation des repas', () => {
       assert.deepEqual(nico.errors, []); assert.deepEqual(mac.errors, []);
     } finally { await nico.close(); await mac.close(); }
   });
+
+  test('SY19 Fichier du mois exporté sur l’iPhone : le rappel disparaît sur le Mac, même si le Mac renvoie ses réglages en même temps', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, realData());
+    const mac = await phone(fake, demoData());
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      await activate(mac.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42', create:false });
+      await nico.page.evaluate(() => { mutateData(d => { d.lastExportDate = '2026-12-05T08:00:00.000Z'; }); });
+      await mac.page.evaluate(() => { mutateData(d => { d.budgets.loisirs = 155; }); });   // le Mac a un réglage pas encore envoyé
+      await nico.page.evaluate(() => syncNow());
+      await mac.page.evaluate(() => syncNow());
+      await nico.page.evaluate(() => syncNow());
+      assert.equal(await mac.page.evaluate(() => state.data.lastExportDate), '2026-12-05T08:00:00.000Z');
+      assert.equal(await nico.page.evaluate(() => state.data.lastExportDate), '2026-12-05T08:00:00.000Z');
+      assert.deepEqual(nico.errors, []); assert.deepEqual(mac.errors, []);
+    } finally { await nico.close(); await mac.close(); }
+  });
+
+  test('SY20 Appareils reliés avec l’ancienne version (sans empreinte) : le Mac reçoit réglages et fichier du mois sans écraser l’iPhone', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, realData());
+    const mac = await phone(fake, demoData());
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      await activate(mac.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42', create:false });
+      // État laissé par l'ancienne version : pas d'empreinte, empreinte du document calculée sans la date d'export.
+      const oldShadow = () => { const sh = syncShadow(); delete sh['doc:core']; const o = Object.assign({}, syncDocOf(state.data)); delete o.lastExportDate; sh['doc:main'] = syncHash(o); syncSaveShadow(sh); };
+      await nico.page.evaluate(oldShadow); await mac.page.evaluate(oldShadow);
+      await nico.page.evaluate(() => { mutateData(d => { d.lastExportDate = '2026-12-19T09:00:00.000Z'; d.budgets.loisirs = 175; }); });
+      await nico.page.evaluate(() => syncNow());
+      await mac.page.evaluate(() => syncNow());
+      await nico.page.evaluate(() => syncNow());
+      const r = p => p.evaluate(() => [state.data.lastExportDate, state.data.budgets.loisirs]);
+      assert.deepEqual(await r(mac.page), ['2026-12-19T09:00:00.000Z', 175]);
+      assert.deepEqual(await r(nico.page), ['2026-12-19T09:00:00.000Z', 175]);
+      assert.deepEqual(nico.errors, []); assert.deepEqual(mac.errors, []);
+    } finally { await nico.close(); await mac.close(); }
+  });
 });

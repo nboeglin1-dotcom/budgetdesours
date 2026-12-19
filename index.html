@@ -1155,6 +1155,16 @@ function syncHash(obj){
   let h = 5381; for(let i=0;i<str.length;i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
   return String(h) + ':' + str.length;
 }
+// Empreinte des reglages hors « fichier du mois » : sert a savoir si cet appareil a change ses reglages depuis le
+// dernier echange (la date d'export, fusionnee a part, ne compte pas).
+function syncDocCore(d){ const o = Object.assign({}, syncDocOf(d)); delete o.lastExportDate; delete o.syncOwner; return syncHash(o); }
+// Appareils deja relies avant le 19/12 : leur memoire d'echange n'a pas encore cette empreinte. Si leurs reglages n'ont
+// pas bouge depuis le dernier echange (ancien ou nouveau calcul), on la pose, sinon on laisse leurs changements partir.
+function syncMigrateCore(sh){
+  if(sh['doc:core'] || !sh['doc:main'] || !state.data) return;
+  const o = Object.assign({}, syncDocOf(state.data)); delete o.lastExportDate;
+  if(sh['doc:main'] === syncHash(o) || sh['doc:main'] === syncHash(syncDocOf(state.data))){ sh['doc:core'] = syncDocCore(state.data); syncSaveShadow(sh); }
+}
 function syncDocOf(d){
   const doc = {};
   Object.keys(d).forEach(k=>{ if(k !== 'transactions' && k !== 'repas' && !SYNC_LOCAL_KEYS.includes(k)) doc[k] = d[k]; });
@@ -1212,7 +1222,7 @@ function syncSchedulePush(){
   _syncTimer = setTimeout(()=>{ syncNow().catch(()=>{}); }, 1500);
 }
 async function syncPush(){
-  const c = syncCfg(); const sh = syncShadow();
+  const c = syncCfg(); const sh = syncShadow(); syncMigrateCore(sh);
   const rows = []; const next = {};
   const txs = state.data.transactions || [];
   const seen = new Set();
@@ -1233,12 +1243,12 @@ async function syncPush(){
     if(id.startsWith('tx:') && !seen.has(id) && sh[id] !== 'deleted'){ rows.push({ foyer_id:c.foyer, id, contenu: await syncEncrypt({}), supprime:true }); next[id] = 'deleted'; }
     else if(id.startsWith('tx:') && !seen.has(id)) next[id] = 'deleted';
   }
-  if(c.role !== 'secondaire' && isDemoDoc(state.data)){ if(sh['doc:main']) next['doc:main'] = sh['doc:main']; }
+  if(c.role !== 'secondaire' && isDemoDoc(state.data)){ if(sh['doc:main']) next['doc:main'] = sh['doc:main']; if(sh['doc:core']) next['doc:core'] = sh['doc:core']; }
   else if(c.role !== 'secondaire'){
     if(me && state.data.syncOwner !== me){ state.data.syncOwner = me; tagged = true; }
     const doc = syncDocOf(state.data); const h = syncHash(doc);
     if(sh['doc:main'] !== h) rows.push({ foyer_id:c.foyer, id:'doc:main', contenu: await syncEncrypt(doc), supprime:false });
-    next['doc:main'] = h;
+    next['doc:main'] = h; next['doc:core'] = syncDocCore(state.data);
   } else if(sh['doc:main']) next['doc:main'] = sh['doc:main'];
   // Repas (menu, liste, recettes) : les deux telephones ecrivent ; la derniere version envoyee gagne.
   if(state.data.repas){
@@ -1264,7 +1274,7 @@ async function syncPush(){
 }
 // --- reception ---
 async function syncPull(full = false, keepDoc = false){
-  const c = syncCfg(); const sh = syncShadow();
+  const c = syncCfg(); const sh = syncShadow(); syncMigrateCore(sh);
   // Petit recouvrement (2 min) : une ecriture validee juste apres notre derniere lecture n'est pas perdue.
   const since = !full && c.cursor ? new Date(new Date(c.cursor).getTime() - 120000).toISOString() : '1970-01-01T00:00:00Z';
   let changed = 0, cursor = c.cursor || null, offset = 0;
@@ -1301,29 +1311,34 @@ async function syncPull(full = false, keepDoc = false){
     if(rows.length < 500) break;
     offset += 500;
   }
-  let docChanged = false;
+  let docChanged = false, docChanged0 = false;
   // Reglages d'exemple en ligne : le vrai telephone principal renvoie les siens ; un appareil encore « d'exemple »
   // (Mac tout juste connecte) prend ceux du service des qu'ils sont bons.
+  let remoteDemo = false;
   if(docRemote && c.role !== 'secondaire'){
     try{
       const dr = await syncDecrypt(docRemote.contenu);
-      if(isDemoDoc(dr) && !isDemoDoc(state.data)) delete sh['doc:main'];
+      // Fichier du mois : la date la plus recente des deux appareils compte pour le foyer.
+      if(dr.lastExportDate && (!state.data.lastExportDate || dr.lastExportDate > state.data.lastExportDate)){ _syncApplying = true; state.data.lastExportDate = dr.lastExportDate; saveData(state.data); _syncApplying = false; docChanged0 = true; }
+      if(isDemoDoc(dr) && !isDemoDoc(state.data)){ delete sh['doc:main']; remoteDemo = true; }
       else if(!isDemoDoc(dr) && isDemoDoc(state.data)){ full = true; keepDoc = false; }
     }catch(e){}
   }
   // Deux appareils principaux (iPhone + Mac, 19/12/2026) : les reglages changes sur l'un arrivent sur l'autre, sauf
   // si cet appareil a lui-meme des reglages pas encore envoyes (ils partent au prochain envoi et l'emportent).
-  if(docRemote && c.role !== 'secondaire' && !full && sh['doc:main'] && syncHash(syncDocOf(state.data)) === sh['doc:main']) full = true, keepDoc = false;
+  if(docRemote && c.role !== 'secondaire' && !full && !remoteDemo && sh['doc:core'] && syncDocCore(state.data) === sh['doc:core']) full = true, keepDoc = false;
   if(docRemote && (c.role === 'secondaire' || (full && !keepDoc))){
     const doc = await syncDecrypt(docRemote.contenu);
     const h = syncHash(doc);
     if(sh['doc:main'] !== h){
       _syncApplying = true;
       const keep = {}; SYNC_LOCAL_KEYS.concat('repas').forEach(k=>{ if(k in state.data) keep[k] = state.data[k]; });
-      const txs = state.data.transactions;
+      const txs = state.data.transactions, prevExport = state.data.lastExportDate || null;
       state.data = Object.assign({}, doc, keep, { transactions: txs });
+      // Fichier du mois : on garde la date la plus recente (celle de cet appareil peut etre plus recente que l'envoyee).
+      if(prevExport && (!state.data.lastExportDate || prevExport > state.data.lastExportDate)) state.data.lastExportDate = prevExport;
       _syncApplying = false;
-      sh['doc:main'] = h; docChanged = true;
+      sh['doc:main'] = h; sh['doc:core'] = syncDocCore(state.data); docChanged = true;
     }
   }
   // Repas : la version recue remplace la locale, sauf si la locale a change ici et n'est pas encore partie.
@@ -1336,6 +1351,7 @@ async function syncPull(full = false, keepDoc = false){
       sh['repas:main'] = h;
     }
   }
+  if(docChanged0 && !docChanged) docChanged = true;
   if(changed || docChanged){
     _syncApplying = true;
     state.data.transactions = [...local.values()].sort((a,b)=> new Date(b.date) - new Date(a.date));
