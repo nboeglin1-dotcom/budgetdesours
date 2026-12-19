@@ -2533,12 +2533,22 @@ function renderChallengeCard(){
       ${barred ? progressBar({ value: Math.max(0, st.pct), target: 100, color: tone, style: 'margin-top:6px;' }) : ''}
     </span>`;
   };
-  return `<button class="card challenge-card" data-challenge-open="1" aria-label="Défis du mois : ${cs.map(c=>escapeHtml(challengeLabel(c))).join(' ; ')}" style="display:flex; align-items:center; gap:10px; padding:8px 12px; margin:0; text-align:left; color:var(--paper); width:100%; flex-shrink:0;${allWon ? ' background:color-mix(in srgb, var(--sage) 16%, var(--surface)); border-color:color-mix(in srgb, var(--sage) 45%, transparent);' : anyLost ? ' border-color:color-mix(in srgb, var(--coral) 40%, transparent);' : ''}">
-    <span style="flex-shrink:0; display:inline-flex; flex-direction:column; align-items:center; gap:2px; margin:-4px 0;">${bearMascot(mood, 32)}${streak ? `<span style="color:var(--gold); font-size:10.5px; white-space:nowrap; display:inline-flex; align-items:center; gap:2px;">${icon('star',10)}${streak}</span>` : ''}</span>
-    <span style="flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;">
-      <span style="font-size:11px; letter-spacing:.02em; color:${allWon ? 'var(--sage)' : 'var(--paperDim)'}; font-weight:${allWon ? 700 : 600};">${allWon ? `Défi${cs.length>1?'s':''} réussi${cs.length>1?'s':''}, bravo !` : `Défi${cs.length>1?'s':''} de ${MONTHS[m].toLowerCase()}`}</span>
-      ${cs.map((c,i)=>line(c, sts[i])).join('')}
+  // Version compacte (19/12/2026) : une seule ligne (ours, resume, une pastille par defi) ; le detail s'ouvre au tap.
+  const nLost = sts.filter(s=>s.lost).length, nWatch = sts.filter(s=>!s.lost && !s.won && !s.good && s.pct >= 80).length;
+  const plural = n => n > 1 ? 's' : '';
+  const summary = allWon ? `Défi${plural(cs.length)} réussi${plural(cs.length)}, bravo !`
+    : nLost ? `${nLost} défi${plural(nLost)} perdu${plural(nLost)}`
+    : nWatch ? `${nWatch} défi${plural(nWatch)} à surveiller`
+    : `${cs.length} défi${plural(cs.length)} en bonne voie`;
+  const dots = sts.map(st => `<span style="width:8px; height:8px; border-radius:50%; background:${st.lost ? 'var(--coral)' : st.won || st.good || st.pct < 80 ? 'var(--sage)' : 'var(--gold)'};"></span>`).join('');
+  return `<button class="card challenge-card" data-challenge-open="1" aria-label="Défis du mois : ${cs.map(c=>escapeHtml(challengeLabel(c))).join(' ; ')}" style="display:flex; align-items:center; gap:10px; padding:6px 12px; margin:0; text-align:left; color:var(--paper); width:100%; flex-shrink:0;${allWon ? ' background:color-mix(in srgb, var(--sage) 12%, var(--surface));' : ''}">
+    <span style="flex-shrink:0; display:inline-flex;">${bearMascot(mood, 26)}</span>
+    <span style="flex:1; min-width:0; display:flex; flex-direction:column; gap:1px;">
+      <span style="font-size:11px; color:var(--paperDim); font-weight:600;">Défis de ${MONTHS[m].toLowerCase()}${streak ? ` · <span style="color:var(--gold);">${icon('star',9)} ${streak}</span>` : ''}</span>
+      <span style="font-size:13.5px; font-weight:600; color:${nLost ? 'var(--coral)' : allWon ? 'var(--sage)' : 'var(--paper)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${summary}</span>
     </span>
+    <span style="display:flex; gap:4px; flex-shrink:0;">${dots}</span>
+    <span style="color:var(--paperDim); display:inline-flex;">${icon('chevronR',13)}</span>
   </button>`;
 }
 function renderChallengePanel(){
