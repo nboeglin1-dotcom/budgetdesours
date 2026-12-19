@@ -1109,7 +1109,7 @@ const SYNC_DEFAULT_URL = 'https://qvgqwiojnddwfbwfxann.supabase.co';
 const SYNC_DEFAULT_KEY = 'sb_publishable_jB1NTmiW5e9EQme48HtJIw_Lkq1Kq0y';
 const SYNC_SHADOW_KEY = 'solde-sync-shadow';
 // Champs propres a chaque telephone : jamais envoyes, jamais ecrases.
-const SYNC_LOCAL_KEYS = ['security', 'changesSinceExport', 'lastExportDate', 'exportReminderSnooze', 'lastNotifiedDate', 'notificationsEnabled', 'theme', 'lastMonthlyRecapShown', 'lastBankImport'];
+const SYNC_LOCAL_KEYS = ['security', 'changesSinceExport', 'exportReminderSnooze', 'lastNotifiedDate', 'notificationsEnabled', 'theme', 'lastMonthlyRecapShown', 'lastBankImport'];
 let _syncKey = null, _syncTimer = null, _syncBusy = false, _syncPullTimer = null, _syncApplying = false;
 
 function syncCfg(){ try{ return JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || 'null'); }catch(e){ return null; } }
@@ -1311,6 +1311,9 @@ async function syncPull(full = false, keepDoc = false){
       else if(!isDemoDoc(dr) && isDemoDoc(state.data)){ full = true; keepDoc = false; }
     }catch(e){}
   }
+  // Deux appareils principaux (iPhone + Mac, 19/12/2026) : les reglages changes sur l'un arrivent sur l'autre, sauf
+  // si cet appareil a lui-meme des reglages pas encore envoyes (ils partent au prochain envoi et l'emportent).
+  if(docRemote && c.role !== 'secondaire' && !full && sh['doc:main'] && syncHash(syncDocOf(state.data)) === sh['doc:main']) full = true, keepDoc = false;
   if(docRemote && (c.role === 'secondaire' || (full && !keepDoc))){
     const doc = await syncDecrypt(docRemote.contenu);
     const h = syncHash(doc);
@@ -1371,7 +1374,11 @@ async function syncNow(opts = {}){
     const demo = syncCfg().role !== 'secondaire' && isDemoDoc(state.data);
     // Une fois par appareil principal (19/12/2026) : renvoyer ses vrais reglages, au cas ou des reglages d'exemple
     // auraient ete mis en ligne par un autre appareil avant cette version.
-    try{ if(syncCfg().role !== 'secondaire' && !demo && !localStorage.getItem('solde-docfix-20261219')){ const sh1 = syncShadow(); delete sh1['doc:main']; syncSaveShadow(sh1); localStorage.setItem('solde-docfix-20261219', '1'); } }catch(e){}
+    // (seulement si les reglages en ligne sont bien ceux d'exemple : sinon on ecraserait ceux d'un autre appareil)
+    try{ if(syncCfg().role !== 'secondaire' && !demo && !localStorage.getItem('solde-docfix-20261219')){
+      const c0 = syncCfg(); const res = await syncFetch(`/rest/v1/elements?select=contenu&foyer_id=eq.${c0.foyer}&id=eq.doc:main`);
+      if(res.ok){ const rows = await res.json(); if(rows[0] && isDemoDoc(await syncDecrypt(rows[0].contenu))){ const sh1 = syncShadow(); delete sh1['doc:main']; syncSaveShadow(sh1); } localStorage.setItem('solde-docfix-20261219', '1'); }
+    } }catch(e){}
     const got = await syncPull(!!opts.full || demo, !!opts.keepDoc && !demo) + seedLocal.length;
     await syncFixAuthors();
     await syncPush();

@@ -65,7 +65,8 @@ function fakeSupabase(){
       const since = (u.searchParams.get('modifie_le') || 'gt.1970').replace(/^gt\./, '');
       const limit = Number(u.searchParams.get('limit') || 1000), offset = Number(u.searchParams.get('offset') || 0);
       if(foyer !== mine) return json(route, 200, []);   // règles d'accès : rien d'un autre foyer
-      const rows = [...elements.values()].filter(r => r.foyer_id === foyer && r.modifie_le > since).sort((a,b)=> a.modifie_le < b.modifie_le ? -1 : 1);
+      const idf = (u.searchParams.get('id') || '').replace(/^eq\./, '');
+      const rows = [...elements.values()].filter(r => r.foyer_id === foyer && r.modifie_le > since && (!idf || r.id === idf)).sort((a,b)=> a.modifie_le < b.modifie_le ? -1 : 1);
       return json(route, 200, rows.slice(offset, offset + limit).map(r => ({ id:r.id, contenu:r.contenu, supprime:r.supprime, modifie_le:r.modifie_le, modifie_par:r.modifie_par })));
     }
     return json(route, 404, { message:'not found ' + u.pathname });
@@ -519,12 +520,12 @@ test.describe('Synchronisation des repas', () => {
       const keys = () => [...fake.elements.values()].filter(r => !r.supprime).map(r => r.id).sort();
       assert.deepEqual(keys(), ['doc:main', 'tx:s1', 'tx:s2', 'tx:s3', 'tx:t1', 'tx:t2']);   // le bug
       // L'iPhone (encore en ancienne version) a déjà reçu les exemples avant la correction.
-      await nico.page.evaluate(() => { window.__a = isSeedTx; window.__b = isDemoDoc; isSeedTx = () => false; isDemoDoc = () => false; localStorage.removeItem('solde-docfix-20261219'); });
+      await nico.page.evaluate(() => { window.__a = isSeedTx; window.__b = isDemoDoc; isSeedTx = () => false; localStorage.setItem('solde-docfix-20261219', '1'); });
       await nico.page.evaluate(() => syncNow());
       assert.equal(await nico.page.evaluate(() => state.data.transactions.length), 5);
       // Correction : chaque appareil passe sur la nouvelle version.
       await mac.page.evaluate(() => { isSeedTx = window.__isSeedTx; isDemoDoc = window.__isDemoDoc; });
-      await nico.page.evaluate(() => { isSeedTx = window.__a; isDemoDoc = window.__b; });
+      await nico.page.evaluate(() => { isSeedTx = window.__a; isDemoDoc = window.__b; localStorage.removeItem('solde-docfix-20261219'); });
       await nico.page.evaluate(() => syncNow());
       assert.deepEqual(keys(), ['doc:main', 'tx:t1', 'tx:t2']);
       const n = await nico.page.evaluate(() => [state.data.transactions.map(t=>t.note).sort(), state.data.accounts[0].name]);
@@ -538,5 +539,32 @@ test.describe('Synchronisation des repas', () => {
       assert.deepEqual(keys(), ['doc:main', 'tx:t1', 'tx:t2']);
       assert.deepEqual(nico.errors, []); assert.deepEqual(julie.errors, []); assert.deepEqual(mac.errors, []);
     } finally { await nico.close(); await julie.close(); await mac.close(); }
+  });
+
+  test('SY18 Deux appareils principaux (iPhone + Mac) : réglages et « fichier du mois » passent de l’un à l’autre ; un réglage pas encore envoyé n’est pas écrasé', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, realData());
+    const mac = await phone(fake, demoData());
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      await activate(mac.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42', create:false });
+      // L'iPhone change une enveloppe et exporte le fichier du mois
+      await nico.page.evaluate(() => { mutateData(d => { d.budgets.alimentation = 777; d.lastExportDate = '2026-12-05T08:00:00.000Z'; }); });
+      await nico.page.evaluate(() => syncNow());
+      await mac.page.evaluate(() => syncNow());
+      assert.deepEqual(await mac.page.evaluate(() => [state.data.budgets.alimentation, state.data.lastExportDate]), [777, '2026-12-05T08:00:00.000Z']);
+      // Le Mac change un objectif : il arrive sur l'iPhone
+      await mac.page.evaluate(() => { mutateData(d => { d.goals[0].current = 2100; }); });
+      await mac.page.evaluate(() => syncNow());
+      await nico.page.evaluate(() => syncNow());
+      assert.equal(await nico.page.evaluate(() => state.data.goals[0].current), 2100);
+      // Changement local pas encore envoyé : pas écrasé par le service
+      await nico.page.evaluate(() => { mutateData(d => { d.budgets.loisirs = 99; }); });
+      await mac.page.evaluate(() => { mutateData(d => { d.budgets.alimentation = 700; }); });
+      await mac.page.evaluate(() => syncNow());
+      await nico.page.evaluate(() => syncNow());
+      assert.equal(await nico.page.evaluate(() => state.data.budgets.loisirs), 99);
+      assert.deepEqual(nico.errors, []); assert.deepEqual(mac.errors, []);
+    } finally { await nico.close(); await mac.close(); }
   });
 });
