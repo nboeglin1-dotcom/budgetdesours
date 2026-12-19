@@ -471,4 +471,72 @@ test.describe('Synchronisation des repas', () => {
       assert.deepEqual(nico.errors, []); assert.deepEqual(julie.errors, []);
     } finally { await nico.close(); await julie.close(); }
   });
+
+  // 19/12/2026 : un Mac tout neuf (donnees d'exemple) s'est connecte au foyer et a envoye ses exemples.
+  const demoData = () => baseData({
+    accounts: [{ id:'main', name:'Compte principal', color:'#D4A94F' }],
+    goals: [{ id:'gj', name:'Voyage au Japon', target:2500, current:640, color:'#8E7CC3', accountId:'main' }],
+    budgets: { alimentation:350, logement:800 },
+    transactions: [
+      tx({ id:'s1', type:'income', amount:2400, category:'salaire', note:'Salaire', date:D('2026-12-01') }),
+      tx({ id:'s2', amount:62, category:'alimentation', note:'Courses Monoprix', date:D('2026-12-04') }),
+      tx({ id:'s3', amount:45, category:'transport', note:'Pass Navigo', date:D('2026-12-03') }),
+    ],
+  });
+  const realData = () => { const d = nicoData(); d.accounts = [{ id:'main', name:'LCL Compte joint', color:'#D4A94F' }]; d.goals = [{ id:'gp', name:'Voyage au Pérou', target:10000, current:2069, color:'#5BB5C9' }]; return d; };
+
+  test('SY16 Nouvel appareil (données d’exemple) qui se connecte : il reçoit tout du foyer et n’envoie aucun exemple', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, realData());
+    const mac = await phone(fake, demoData());
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      await activate(mac.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42', create:false });
+      const m = await mac.page.evaluate(() => ({ err: state.syncError, notes: state.data.transactions.map(t=>t.note).sort(), acc: state.data.accounts[0].name, goals: state.data.goals.map(g=>g.name) }));
+      assert.equal(m.err, null);
+      assert.deepEqual(m.notes, ['Noël Hyènes', 'Salaire Julie']);
+      assert.equal(m.acc, 'LCL Compte joint');
+      assert.deepEqual(m.goals, ['Voyage au Pérou']);
+      assert.deepEqual([...fake.elements.keys()].map(k => k.split('|')[1]).sort(), ['doc:main', 'tx:t1', 'tx:t2']);
+      await nico.page.evaluate(() => syncNow());
+      assert.deepEqual(await nico.page.evaluate(() => [state.data.transactions.length, state.data.accounts[0].name]), [2, 'LCL Compte joint']);
+      assert.deepEqual(nico.errors, []); assert.deepEqual(mac.errors, []);
+    } finally { await nico.close(); await mac.close(); }
+  });
+
+  test('SY17 Exemples déjà envoyés (ancienne version) : le téléphone principal les retire et remet ses réglages ; Julie et le Mac se recalent', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, realData());
+    const julie = await phone(fake, baseData({ budgets:{} }));
+    const mac = await phone(fake, demoData());
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      // Ancienne version sur le Mac : elle ne reconnaissait pas les exemples.
+      await mac.page.evaluate(() => { window.__isSeedTx = isSeedTx; window.__isDemoDoc = isDemoDoc; isSeedTx = () => false; isDemoDoc = () => false; });
+      await activate(mac.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42', create:false });
+      const keys = () => [...fake.elements.values()].filter(r => !r.supprime).map(r => r.id).sort();
+      assert.deepEqual(keys(), ['doc:main', 'tx:s1', 'tx:s2', 'tx:s3', 'tx:t1', 'tx:t2']);   // le bug
+      // L'iPhone (encore en ancienne version) a déjà reçu les exemples avant la correction.
+      await nico.page.evaluate(() => { window.__a = isSeedTx; window.__b = isDemoDoc; isSeedTx = () => false; isDemoDoc = () => false; localStorage.removeItem('solde-docfix-20261219'); });
+      await nico.page.evaluate(() => syncNow());
+      assert.equal(await nico.page.evaluate(() => state.data.transactions.length), 5);
+      // Correction : chaque appareil passe sur la nouvelle version.
+      await mac.page.evaluate(() => { isSeedTx = window.__isSeedTx; isDemoDoc = window.__isDemoDoc; });
+      await nico.page.evaluate(() => { isSeedTx = window.__a; isDemoDoc = window.__b; });
+      await nico.page.evaluate(() => syncNow());
+      assert.deepEqual(keys(), ['doc:main', 'tx:t1', 'tx:t2']);
+      const n = await nico.page.evaluate(() => [state.data.transactions.map(t=>t.note).sort(), state.data.accounts[0].name]);
+      assert.deepEqual(n, [['Noël Hyènes', 'Salaire Julie'], 'LCL Compte joint']);
+      await julie.page.evaluate(() => syncNow());
+      const j = await julie.page.evaluate(() => [state.data.transactions.map(t=>t.note).sort(), state.data.accounts[0].name, state.data.goals.map(g=>g.name)]);
+      assert.deepEqual(j, [['Noël Hyènes', 'Salaire Julie'], 'LCL Compte joint', ['Voyage au Pérou']]);
+      await mac.page.evaluate(() => syncNow());
+      const m = await mac.page.evaluate(() => [state.data.transactions.map(t=>t.note).sort(), state.data.accounts[0].name]);
+      assert.deepEqual(m, [['Noël Hyènes', 'Salaire Julie'], 'LCL Compte joint']);
+      assert.deepEqual(keys(), ['doc:main', 'tx:t1', 'tx:t2']);
+      assert.deepEqual(nico.errors, []); assert.deepEqual(julie.errors, []); assert.deepEqual(mac.errors, []);
+    } finally { await nico.close(); await julie.close(); await mac.close(); }
+  });
 });

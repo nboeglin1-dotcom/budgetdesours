@@ -1098,6 +1098,12 @@ function pruneAutoBackups(keep){
    - Hors reseau, chacun travaille sur sa copie ; les changements partent au retour du reseau.
 */
 const SYNC_CFG_KEY = 'solde-sync-config';
+// Donnees d'exemple d'une appli neuve (19/12/2026) : un nouvel appareil (le Mac) s'est connecte avec elles et les a
+// envoyees au foyer. On les reconnait (note + montant + categorie exacts, et le compte/objectif d'exemple) pour ne
+// jamais les envoyer, les retirer partout, et remettre en ligne les vrais reglages du telephone principal.
+const SEED_SIGS = [['Salaire',2400,'salaire'],['Loyer',780,'logement'],['Courses Monoprix',62,'alimentation'],['Pass Navigo',45,'transport'],['Spotify + Netflix',15,'abonnements'],['Cinéma',38,'loisirs'],['Vêtements',120,'shopping'],['Mission graphisme',350,'freelance'],['Courses',54,'alimentation'],['Pharmacie',25,'sante'],['Charges du mois',1450,'logement'],['Divers',1680,'shopping']];
+function isSeedTx(t){ return !!t && SEED_SIGS.some(([n, a, c]) => t.note === n && Number(t.amount) === a && t.category === c); }
+function isDemoDoc(d){ return !!d && (d.accounts || []).length === 1 && d.accounts[0].name === 'Compte principal' && (d.goals || []).some(g => g.name === 'Voyage au Japon'); }
 // Service du foyer (la cle « publishable » est publique par nature : ce sont le chiffrement et les regles d'acces qui protegent).
 const SYNC_DEFAULT_URL = 'https://qvgqwiojnddwfbwfxann.supabase.co';
 const SYNC_DEFAULT_KEY = 'sb_publishable_jB1NTmiW5e9EQme48HtJIw_Lkq1Kq0y';
@@ -1213,18 +1219,22 @@ async function syncPush(){
   // Auteur : chaque operation creee sur ce telephone (jamais encore synchronisee) retient qui l'a saisie.
   const me = syncMe(); let tagged = false;
   for(const t of txs){
+    if(isSeedTx(t)) continue;   // donnees d'exemple : jamais envoyees (et retirees du service, voir plus bas)
     const id = 'tx:' + t.id; seen.add(id);
     if(!t.by && !(id in sh) && me){ t.by = me; tagged = true; }
     const h = syncHash(t);
     if(sh[id] !== h){ rows.push({ foyer_id:c.foyer, id, contenu: await syncEncrypt(t), supprime:false }); }
     next[id] = h;
   }
+  // Operations d'exemple vues dans le service : retirees (telephone principal).
+  if(c.role !== 'secondaire') for(const id of Object.keys(sh)){ if(sh[id] === 'seed'){ rows.push({ foyer_id:c.foyer, id, contenu: await syncEncrypt({}), supprime:true }); next[id] = 'deleted'; seen.add(id); } }
   // Operations supprimees ici depuis la derniere synchro.
   for(const id of Object.keys(sh)){
     if(id.startsWith('tx:') && !seen.has(id) && sh[id] !== 'deleted'){ rows.push({ foyer_id:c.foyer, id, contenu: await syncEncrypt({}), supprime:true }); next[id] = 'deleted'; }
     else if(id.startsWith('tx:') && !seen.has(id)) next[id] = 'deleted';
   }
-  if(c.role !== 'secondaire'){
+  if(c.role !== 'secondaire' && isDemoDoc(state.data)){ if(sh['doc:main']) next['doc:main'] = sh['doc:main']; }
+  else if(c.role !== 'secondaire'){
     if(me && state.data.syncOwner !== me){ state.data.syncOwner = me; tagged = true; }
     const doc = syncDocOf(state.data); const h = syncHash(doc);
     if(sh['doc:main'] !== h) rows.push({ foyer_id:c.foyer, id:'doc:main', contenu: await syncEncrypt(doc), supprime:false });
@@ -1282,6 +1292,8 @@ async function syncPull(full = false, keepDoc = false){
         continue;
       }
       const t = await syncDecrypt(r.contenu);
+      // Operation d'exemple arrivee par erreur : on ne la garde pas ; le telephone principal la retire du service.
+      if(isSeedTx(t)){ if(mine) local.delete(r.id); if(c.role !== 'secondaire') sh[r.id] = 'seed'; else sh[r.id] = 'deleted'; changed++; continue; }
       const h = syncHash(t);
       if(mine && syncHash(mine) === h){ sh[r.id] = h; continue; }
       local.set(r.id, t); sh[r.id] = h; changed++;
@@ -1290,6 +1302,15 @@ async function syncPull(full = false, keepDoc = false){
     offset += 500;
   }
   let docChanged = false;
+  // Reglages d'exemple en ligne : le vrai telephone principal renvoie les siens ; un appareil encore « d'exemple »
+  // (Mac tout juste connecte) prend ceux du service des qu'ils sont bons.
+  if(docRemote && c.role !== 'secondaire'){
+    try{
+      const dr = await syncDecrypt(docRemote.contenu);
+      if(isDemoDoc(dr) && !isDemoDoc(state.data)) delete sh['doc:main'];
+      else if(!isDemoDoc(dr) && isDemoDoc(state.data)){ full = true; keepDoc = false; }
+    }catch(e){}
+  }
   if(docRemote && (c.role === 'secondaire' || (full && !keepDoc))){
     const doc = await syncDecrypt(docRemote.contenu);
     const h = syncHash(doc);
@@ -1344,7 +1365,14 @@ async function syncNow(opts = {}){
   if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
   _syncBusy = true;
   try{
-    const got = await syncPull(!!opts.full, !!opts.keepDoc);
+    // Nettoyage (19/12/2026) : operations d'exemple deja recues sur cet appareil ; reglages d'exemple : relecture complete.
+    const seedLocal = (state.data.transactions || []).filter(isSeedTx);
+    if(seedLocal.length){ const sh0 = syncShadow(); _syncApplying = true; state.data.transactions = state.data.transactions.filter(t => !isSeedTx(t)); seedLocal.forEach(t => { if(sh0['tx:' + t.id] && syncCfg().role !== 'secondaire') sh0['tx:' + t.id] = 'seed'; }); syncSaveShadow(sh0); saveData(state.data); _syncApplying = false; _forecastCache = null; }
+    const demo = syncCfg().role !== 'secondaire' && isDemoDoc(state.data);
+    // Une fois par appareil principal (19/12/2026) : renvoyer ses vrais reglages, au cas ou des reglages d'exemple
+    // auraient ete mis en ligne par un autre appareil avant cette version.
+    try{ if(syncCfg().role !== 'secondaire' && !demo && !localStorage.getItem('solde-docfix-20261219')){ const sh1 = syncShadow(); delete sh1['doc:main']; syncSaveShadow(sh1); localStorage.setItem('solde-docfix-20261219', '1'); } }catch(e){}
+    const got = await syncPull(!!opts.full || demo, !!opts.keepDoc && !demo) + seedLocal.length;
     await syncFixAuthors();
     await syncPush();
     syncSaveCfg(Object.assign(syncCfg(), { lastOk: new Date().toISOString(), lastError: null, needLogin: false, restoreWins: false }));
@@ -1396,7 +1424,9 @@ async function syncActivate({ url, anonKey, email, password, phrase, role, code,
   } else {
     // D'abord ce qui est deja en ligne (reactivation, telephone reinstalle, saisies de Julie entre-temps) ;
     // les reglages de ce telephone l'emportent s'il en a, sinon on reprend ceux en ligne.
-    const hasLocal = (state.data.transactions || []).length > 0;
+    // Appli neuve (donnees d'exemple) : rien a garder, tout vient du service, reglages compris.
+    if(isDemoDoc(state.data)){ _syncApplying = true; state.data = Object.assign({}, state.data, { transactions: (state.data.transactions || []).filter(t => !isSeedTx(t)) }); _syncApplying = false; }
+    const hasLocal = !isDemoDoc(state.data) && (state.data.transactions || []).length > 0;
     await syncStep('Réception des données', () => syncPull(true, hasLocal));
     await syncStep('Envoi des données', () => syncPush());
   }
