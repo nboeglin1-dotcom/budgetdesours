@@ -5373,7 +5373,7 @@ function renderHeader(){
     <div class="header">
       <div class="row" style="margin-bottom:0;">
         <div class="brand">
-          <button data-open-security="1" class="mark mark-bear" aria-label="Sécurité" style="position:relative; cursor:pointer;">${bearMascot('content', 30)}<span class="mark-lock">${icon('lock',9)}</span></button>
+          <button data-open-security="1" class="mark mark-bear" aria-label="Sécurité" style="position:relative; cursor:pointer;">${bearMascot('content', 30)}<span class="mark-lock">${icon('lock',9)}</span>${isSimple() && syncCfg() && syncCfg().lastError ? '<span style="position:absolute; top:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:var(--coral); border:2px solid var(--bg);"></span>' : ''}</button>
           <div class="hdr-mblock" style="min-width:0; position:relative;">
             ${(()=>{ const t = new Date(), cur = state.viewY===t.getFullYear() && state.viewM===t.getMonth();
               return `<div class="hdr-mnav" style="display:flex; align-items:center; gap:${isSimple() ? 8 : 16}px;"><button data-move="-1" class="hdr-arrow" aria-label="Mois précédent">${icon('chevronL',14)}</button><button data-open-monthpicker="1" class="brand-name ledger hdr-month" style="background:none; border:none; padding:0; font-size:${isSimple() || (MONTHS[state.viewM] + ' ' + state.viewY).length > 13 ? 'min(20px, 5vw)' : 'min(23px, 5.6vw)'}; white-space:nowrap; line-height:1;">${MONTHS[state.viewM]} ${state.viewY}</button><button data-move="1" class="hdr-arrow" aria-label="Mois suivant">${icon('chevronR',14)}</button></div>
@@ -5390,7 +5390,7 @@ function renderHeader(){
         </div>
         <div class="hdr-btns" style="display:flex; gap:6px;">
           ${isSimple() ? (()=>{ const np = repasPromosNonVues(); return `<button data-repas-open="1" class="btn-ghost" style="display:flex; align-items:center; position:relative;${np ? ' border-color:var(--gold);' : ''}" aria-label="Repas de la semaine${np ? `, ${np} nouvelles promos` : ''}">${icon('repas',17)}${np ? `<span style="position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--gold); color:#1a1a1a; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center;">${np}</span>` : ''}</button>`; })() : ''}
-          ${isSimple() ? `<button data-open-backup="settings" class="btn-ghost" style="padding:9px; display:flex; position:relative;" aria-label="Synchronisation">${icon('repeat',16)}</button>` : `<button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>`}
+          ${isSimple() ? '' : `<button data-open-backup="1" class="btn-ghost${exportReminderMsg() && state.tab !== 'dashboard' ? ' has-dot' : ''}" style="padding:9px; display:flex; position:relative;" aria-label="Sauvegarde${exportReminderMsg() ? ' à faire' : ''}">${icon('shield',16)}</button>`}
         </div>
       </div>
     </div>`;
@@ -5415,6 +5415,15 @@ function renderLockScreen(){
   `;
 }
 
+// Version allegee : la synchro est automatique ; son reglage se trouve dans la fenetre de l'ours (plus de bouton dans l'en-tete).
+function simpleSyncLink(){
+  if(!isSimple()) return '';
+  const c = syncCfg(), err = c && c.lastError;
+  return `<button data-open-backup="settings" class="btn-ghost" style="width:100%; justify-content:space-between; margin-top:16px; display:flex; align-items:center; gap:10px;">
+    <span style="display:flex; align-items:center; gap:10px;">${icon('repeat',15)} Synchronisation</span>
+    <span style="display:flex; align-items:center; gap:6px; font-size:12px; color:${err ? 'var(--coral)' : 'var(--paperDim)'};"><span style="width:8px; height:8px; border-radius:50%; background:${err ? 'var(--coral)' : 'var(--mint)'};"></span>${err ? 'en échec' : 'automatique'} ${icon('chevronR',10)}</span>
+  </button>`;
+}
 function renderSecurityModal(){
   const sec = state.data.security || {};
   if(!sec.enabled){
@@ -5434,6 +5443,7 @@ function renderSecurityModal(){
             <button class="pin-key" data-setup-backspace="1">${icon('backspace',18)}</button>
           </div>
           <div style="font-size:12px; color:var(--paperDim); text-align:center; margin-top:14px;">${state.pinSetupStep==='confirm' ? 'Confirmez votre code' : 'Choisissez un code à 4 chiffres'}</div>
+          ${simpleSyncLink()}
         </div>
       </div>
     `;
@@ -5449,6 +5459,7 @@ function renderSecurityModal(){
           <div class="txrow"><div class="tx-left"><div class="swatch" style="background:rgba(79,191,139,.16); color:var(--mint);">${icon('faceid',16)}</div><div class="tx-note">Face ID / Touch ID activé</div></div></div>
         ` : `<button class="btn-primary" style="width:100%; justify-content:center; margin-top:12px;" data-enable-biometric="1">${icon('faceid',15)} Activer Face ID / Touch ID</button>`}
         <button class="btn-ghost" style="width:100%; justify-content:center; margin-top:14px; color:var(--coral); border-color:rgba(232,102,77,.35);" data-disable-lock="1">Désactiver le verrouillage</button>
+        ${simpleSyncLink()}
       </div>
     </div>
   `;
@@ -9117,7 +9128,7 @@ function bindEvents(){
     showToast('Virement automatique arrêté');
   }));
 
-  app.querySelectorAll('[data-open-backup]').forEach(el=>el.addEventListener('click', ()=>{ state.backupModalOpen = true; state.backupTab = el.dataset.openBackup === 'settings' ? 'settings' : 'save'; rerender(); }));
+  app.querySelectorAll('[data-open-backup]').forEach(el=>el.addEventListener('click', ()=>{ state.securityModalOpen = false; state.backupModalOpen = true; state.backupTab = el.dataset.openBackup === 'settings' ? 'settings' : 'save'; rerender(); }));
   // Synchronisation
   const syncReadDraft = () => { const g = id => (document.getElementById(id)||{}).value || ''; state.syncDraft = { url:g('syncUrl'), anonKey:g('syncKey'), email:g('syncEmail'), code:g('syncCode'), password:g('syncPass'), phrase:g('syncPhrase') }; return Object.assign({}, state.syncDraft); };
   app.querySelectorAll('[data-sync-form]').forEach(el=>el.addEventListener('click', ()=>{ state.syncForm = el.dataset.syncForm; state.syncError = null; rerender(); }));
