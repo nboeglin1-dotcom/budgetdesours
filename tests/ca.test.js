@@ -46,10 +46,10 @@ test.describe('Objectif de CA', () => {
       const v = await page.evaluate(() => state.data.caTracker.months['2026-10']);
       assert.equal(v, 4048.5);
       const txt = await page.textContent('.ca-card');
-      assert.match(txt, /Reste 52\s€/);
-      assert.match(txt, /≈ 26\s€\s*2 j\. ouvrés/);   // 52 € sur 2 jours ouvrés
+      assert.match(txt, /Reste 52\s€ en 2 j\. ouvrés/);
+      assert.match(txt, /Par jour\s*≈ 26\s€/);   // 52 € sur 2 jours ouvrés
       assert.match(txt, /1\s518/); // 4 048,50 × 0,375 ≈ 1 518 €
-      assert.match(txt, /≈ 1\s169\s€ net d.URSSAF/);
+      assert.match(txt, /Net\s*≈ 1\s169\s€/);
       // Champ vidé = mois effacé
       await page.fill('#caInput', '');
       await page.click('[data-save-ca]');
@@ -68,7 +68,7 @@ test.describe('Objectif de CA', () => {
       assert.equal(s.ca, 2000);
       assert.equal(s.payout, 750);
       assert.equal(s.remaining, 2100);
-      assert.match(await page.textContent('.ca-card'), /≈ 578\s€ net d.URSSAF/);
+      assert.match(await page.textContent('.ca-card'), /Net\s*≈ 578\s€/);
       assert.equal(await page.evaluate(() => state.data.caTracker.perso['2026-11']), 300);   // rien d'effacé
       assert.deepEqual(errors, []);
     }));
