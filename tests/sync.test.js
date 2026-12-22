@@ -606,4 +606,56 @@ test.describe('Synchronisation des repas', () => {
       assert.deepEqual(nico.errors, []); assert.deepEqual(mac.errors, []);
     } finally { await nico.close(); await mac.close(); }
   });
+
+  test('SY21 Fichier du mois : la date la plus récente gagne dans les deux sens (31 décembre, 1er janvier à 0h30 heure de Paris), jamais une plus ancienne', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, realData());
+    const mac = await phone(fake, demoData());
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      await activate(mac.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42', create:false });
+      const poser = (p, iso) => p.evaluate(iso => { mutateData(d => { d.lastExportDate = iso; }); }, iso);
+      const lire = p => p.evaluate(() => state.data.lastExportDate);
+      // iPhone : 1er janvier 0h30 (Paris) ; Mac : 31 décembre au matin, envoyé en dernier
+      await poser(nico.page, '2026-12-31T23:30:00.000Z');
+      await poser(mac.page, '2026-12-31T08:00:00.000Z');
+      for(const a of [nico, mac, nico]) await a.page.evaluate(() => syncNow());
+      assert.deepEqual([await lire(nico.page), await lire(mac.page)], ['2026-12-31T23:30:00.000Z', '2026-12-31T23:30:00.000Z']);
+      // Sens inverse : fichier fait ensuite sur le Mac
+      await poser(mac.page, '2027-02-01T09:00:00.000Z');
+      for(const a of [mac, nico, mac]) await a.page.evaluate(() => syncNow());
+      assert.deepEqual([await lire(nico.page), await lire(mac.page)], ['2027-02-01T09:00:00.000Z', '2027-02-01T09:00:00.000Z']);
+      assert.deepEqual(nico.errors, []); assert.deepEqual(mac.errors, []);
+    } finally { await nico.close(); await mac.close(); }
+  });
+
+  test('SY22 Téléphone de Julie : pas de bouton synchro dans l’en-tête ; point rouge sur l’ours et « en échec » seulement après un échec ; le réglage s’ouvre depuis l’ours', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, realData());
+    const julie = await phone(fake, baseData());
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      const { page } = julie;
+      const fermer = () => page.evaluate(() => { state.backupModalOpen = false; state.securityModalOpen = false; state.monthlyRecapOpen = false; rerender(); });
+      const point = () => page.$$eval('.mark-bear span[style*="var(--coral)"]', e => e.length);
+      await page.evaluate(() => syncNow()); await fermer();
+      assert.equal(await page.$$eval('.header [data-open-backup]', e => e.length), 0);
+      assert.equal(await point(), 0);
+      fake.state.offline = true;
+      await page.evaluate(() => syncNow()); await fermer();
+      assert.equal(await point(), 1);
+      await page.click('.mark-bear');
+      assert.match(await page.textContent('[data-open-backup="settings"]'), /Synchronisation\s*en échec/);
+      fake.state.offline = false;
+      await page.evaluate(() => syncNow()); await fermer();
+      assert.equal(await point(), 0);
+      await page.click('.mark-bear');
+      assert.match(await page.textContent('[data-open-backup="settings"]'), /Synchronisation\s*automatique/);
+      await page.click('[data-open-backup="settings"]');
+      assert.deepEqual(await page.evaluate(() => [state.securityModalOpen, state.backupModalOpen, state.backupTab]), [false, true, 'settings']);
+      assert.deepEqual(julie.errors, []);
+    } finally { await nico.close(); await julie.close(); }
+  });
 });

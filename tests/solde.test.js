@@ -1828,3 +1828,53 @@ test.describe('Verdict des objectifs : tolérance de 20 €, « hors surplus »,
       assert.deepEqual(errors, []);
     }));
 });
+
+/* ============ « Fichier du mois » et carte compacte des défis (19/12/2026) : fins de mois, 29 février, heure de Paris ============ */
+test.describe('Fichier du mois et carte des défis : changement de mois, d’année, 29 février, heure de Paris', () => {
+  const synchro = { 'solde-sync-config': JSON.stringify({ url:'https://fake.supabase.co', foyer:'f', session:{ access_token:'x' }, key:'k', role:'principal' }) };
+  const cinq = ym => Array.from({ length:6 }, (_, i) => tx({ amount:10 + i, category:'alimentation', date:D(`${ym}-1${i}`) }));
+  const rappel = (now, extra) => withAppValue({ now, storage:synchro, data: baseData(Object.assign({ transactions:cinq('2026-11') }, extra)) });
+  async function withAppValue(opts){
+    let v; await withApp(opts, async ({ page, errors }) => { v = await page.evaluate(() => exportReminderMsg()); assert.deepEqual(errors, []); });
+    return v;
+  }
+
+  test('FM1 Changement d’année : fichier fait le 31 décembre à 23h30 → rien à refaire en décembre ; en janvier, rappel le 5 à 0h30, pas le 4 à 23h30', async () => {
+    const x = { lastExportDate:'2026-12-31T22:30:00.000Z' };
+    assert.equal(await rappel('2026-12-31T23:45:00+01:00', x), null);
+    assert.equal(await rappel('2027-01-04T23:30:00+01:00', x), null);
+    assert.equal(await rappel('2027-01-05T00:30:00+01:00', x), 'Fichier du mois');
+  });
+
+  test('FM2 Fichier fait le 1er février à 0h30 (encore le 31 janvier en UTC) : il compte pour février ; un fichier de février de l’année d’avant ne compte pas', async () => {
+    assert.equal(await rappel('2027-02-06T10:00:00+01:00', { lastExportDate:'2027-01-31T23:30:00.000Z' }), null);
+    assert.equal(await rappel('2028-02-06T10:00:00+01:00', { lastExportDate:'2027-02-10T10:00:00.000Z' }), 'Fichier du mois');
+  });
+
+  test('FM3 Fichier fait le 29 février 2028 : rien ce jour-là, rappel le 5 mars ; « Plus tard » jusqu’au 7 inclus', async () => {
+    const x = { lastExportDate:'2028-02-29T10:00:00.000Z' };
+    assert.equal(await rappel('2028-02-29T20:00:00+01:00', x), null);
+    assert.equal(await rappel('2028-03-05T10:00:00+01:00', x), 'Fichier du mois');
+    const plusTard = Object.assign({ exportReminderSnooze:'2028-03-07' }, x);
+    assert.equal(await rappel('2028-03-07T23:30:00+01:00', plusTard), null);
+    assert.equal(await rappel('2028-03-08T00:30:00+01:00', plusTard), 'Fichier du mois');
+  });
+
+  test('DF5 Carte compacte chez Julie : « en bonne voie » le 31 décembre à 23h30, « réussi » le 1er janvier à 0h30 ; perdu, à surveiller', async () => {
+    const carte = async (now, depense) => {
+      let t;
+      await withApp({ now, storage:{ 'solde-simple':'1' }, data: baseData({ budgets:{ autres_d:150 }, rolloverEnabled:false, lastRolloverCheck:'2026-11',
+        challenges:{ '2026-12':[{ kind:'cap', cat:'autres_d', limit:150 }] }, transactions:[ tx({ amount:depense, category:'autres_d', date:D('2026-12-31') }) ] }) }, async ({ page, errors }) => {
+        await page.evaluate(() => setState({ tab:'budgets', monthlyRecapOpen:false, viewY:2026, viewM:11 }));
+        t = await page.textContent('.challenge-card');
+        assert.deepEqual(errors, []);
+      });
+      return t;
+    };
+    assert.match(await carte('2026-12-31T23:30:00+01:00', 30), /1 défi en bonne voie/);
+    assert.match(await carte('2026-12-31T23:30:00+01:00', 120), /1 défi à surveiller/);      // 80 % pile
+    assert.match(await carte('2026-12-31T23:30:00+01:00', 151), /1 défi perdu/);
+    assert.match(await carte('2027-01-01T00:30:00+01:00', 150), /Défi réussi, bravo/);         // limite pile : tenu
+    assert.match(await carte('2027-01-01T00:30:00+01:00', 151), /1 défi perdu/);
+  });
+});
