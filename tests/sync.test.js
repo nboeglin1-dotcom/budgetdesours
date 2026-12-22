@@ -658,4 +658,30 @@ test.describe('Synchronisation des repas', () => {
       assert.deepEqual(julie.errors, []);
     } finally { await nico.close(); await julie.close(); }
   });
+
+  test('SY23 Vraie dépense identique à un exemple (« Courses », 54 €) : gardée sur les deux téléphones et sur un Mac neuf, dont les exemples ne partent pas', async () => {
+    const fake = fakeSupabase();
+    const nico = await phone(fake, realData());
+    const julie = await phone(fake, baseData());
+    const d = demoData();
+    d.transactions = [ tx({ id:'s9', amount:54, category:'alimentation', note:'Courses', date:D('2027-01-14') }) ];
+    const mac = await phone(fake, d);
+    try{
+      await activate(nico.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42' });
+      const code = await nico.page.evaluate(() => syncCfg().foyer);
+      await activate(julie.page, 'secondaire', { email:'j@test.fr', pass:'motdepasse2', phrase:'phrase commune 42', code });
+      const ajouter = (p, t) => p.evaluate(t => mutateData(d => { d.transactions.push(t); }), t);
+      await ajouter(julie.page, tx({ id:'vj', amount:54, category:'alimentation', note:'Courses', date:D('2026-12-22') }));
+      await ajouter(julie.page, tx({ id:'vp', amount:25, category:'sante', note:'Pharmacie', date:D('2026-12-18') }));   // saisie après coup
+      await ajouter(nico.page, tx({ id:'vn', amount:54, category:'alimentation', note:'Courses', date:D('2027-01-14') }));  // même jour que l'exemple
+      for(const a of [julie, nico, julie, nico]) await a.page.evaluate(() => syncNow());
+      await activate(mac.page, 'principal', { email:'n@test.fr', pass:'motdepasse1', phrase:'phrase commune 42', create:false });
+      for(const a of [mac, nico, julie, mac]) await a.page.evaluate(() => syncNow());
+      for(const a of [nico, julie, mac]){
+        assert.deepEqual(await a.page.evaluate(() => state.data.transactions.map(t => t.id).sort()), ['t1', 't2', 'vj', 'vn', 'vp']);
+        assert.deepEqual(a.errors, []);
+      }
+      assert.deepEqual([...fake.elements.values()].filter(r => !r.supprime && r.id.startsWith('tx:')).map(r => r.id).sort(), ['tx:t1', 'tx:t2', 'tx:vj', 'tx:vn', 'tx:vp']);
+    } finally { await nico.close(); await julie.close(); await mac.close(); }
+  });
 });

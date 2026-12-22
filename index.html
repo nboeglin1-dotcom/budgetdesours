@@ -1101,8 +1101,14 @@ const SYNC_CFG_KEY = 'solde-sync-config';
 // Donnees d'exemple d'une appli neuve (19/12/2026) : un nouvel appareil (le Mac) s'est connecte avec elles et les a
 // envoyees au foyer. On les reconnait (note + montant + categorie exacts, et le compte/objectif d'exemple) pour ne
 // jamais les envoyer, les retirer partout, et remettre en ligne les vrais reglages du telephone principal.
-const SEED_SIGS = [['Salaire',2400,'salaire'],['Loyer',780,'logement'],['Courses Monoprix',62,'alimentation'],['Pass Navigo',45,'transport'],['Spotify + Netflix',15,'abonnements'],['Cinéma',38,'loisirs'],['Vêtements',120,'shopping'],['Mission graphisme',350,'freelance'],['Courses',54,'alimentation'],['Pharmacie',25,'sante'],['Charges du mois',1450,'logement'],['Divers',1680,'shopping']];
-function isSeedTx(t){ return !!t && SEED_SIGS.some(([n, a, c]) => t.note === n && Number(t.amount) === a && t.category === c); }
+const SEED_SIGS = [['Salaire',2400,'salaire',1],['Loyer',780,'logement',2],['Courses Monoprix',62,'alimentation',4],['Pass Navigo',45,'transport',3],['Spotify + Netflix',15,'abonnements',5],['Cinéma',38,'loisirs',8],['Vêtements',120,'shopping',10],['Mission graphisme',350,'freelance',12],['Courses',54,'alimentation',14],['Pharmacie',25,'sante',15],['Charges du mois',1450,'logement',20],['Divers',1680,'shopping',20]];
+// Correctif du 22/12/2026 : une vraie depense identique (« Courses », 54 €) etait prise pour un exemple et effacee partout.
+// Dans le foyer, un exemple doit aussi avoir la date d'un exemple : son jour exact du mois, avant le 20/12/2026.
+const SEED_BEFORE = new Date(2026, 11, 20).getTime();
+function hasSeedSig(t){ return !!t && SEED_SIGS.some(([n, a, c]) => t.note === n && Number(t.amount) === a && t.category === c); }
+function isSeedTx(t){ if(!hasSeedSig(t)) return false; const d = new Date(t.date); return d.getTime() < SEED_BEFORE && SEED_SIGS.some(([n, a, c, j]) => t.note === n && Number(t.amount) === a && t.category === c && d.getDate() === j); }
+// Sur un appareil encore rempli d'exemples : ceux qu'il a crees lui-meme (jamais echanges), quelle que soit leur date.
+function isLocalSeedTx(t, sh){ return isSeedTx(t) || (hasSeedSig(t) && isDemoDoc(state.data) && !(('tx:' + t.id) in sh)); }
 function isDemoDoc(d){ return !!d && (d.accounts || []).length === 1 && d.accounts[0].name === 'Compte principal' && (d.goals || []).some(g => g.name === 'Voyage au Japon'); }
 // Service du foyer (la cle « publishable » est publique par nature : ce sont le chiffrement et les regles d'acces qui protegent).
 const SYNC_DEFAULT_URL = 'https://qvgqwiojnddwfbwfxann.supabase.co';
@@ -1229,7 +1235,7 @@ async function syncPush(){
   // Auteur : chaque operation creee sur ce telephone (jamais encore synchronisee) retient qui l'a saisie.
   const me = syncMe(); let tagged = false;
   for(const t of txs){
-    if(isSeedTx(t)) continue;   // donnees d'exemple : jamais envoyees (et retirees du service, voir plus bas)
+    if(isLocalSeedTx(t, sh)) continue;   // donnees d'exemple : jamais envoyees (et retirees du service, voir plus bas)
     const id = 'tx:' + t.id; seen.add(id);
     if(!t.by && !(id in sh) && me){ t.by = me; tagged = true; }
     const h = syncHash(t);
@@ -1385,8 +1391,9 @@ async function syncNow(opts = {}){
   _syncBusy = true;
   try{
     // Nettoyage (19/12/2026) : operations d'exemple deja recues sur cet appareil ; reglages d'exemple : relecture complete.
-    const seedLocal = (state.data.transactions || []).filter(isSeedTx);
-    if(seedLocal.length){ const sh0 = syncShadow(); _syncApplying = true; state.data.transactions = state.data.transactions.filter(t => !isSeedTx(t)); seedLocal.forEach(t => { if(sh0['tx:' + t.id] && syncCfg().role !== 'secondaire') sh0['tx:' + t.id] = 'seed'; }); syncSaveShadow(sh0); saveData(state.data); _syncApplying = false; _forecastCache = null; }
+    const sh0 = syncShadow();
+    const seedLocal = (state.data.transactions || []).filter(t => isLocalSeedTx(t, sh0));
+    if(seedLocal.length){ _syncApplying = true; state.data.transactions = state.data.transactions.filter(t => !seedLocal.includes(t)); seedLocal.forEach(t => { if(sh0['tx:' + t.id] && syncCfg().role !== 'secondaire') sh0['tx:' + t.id] = 'seed'; }); syncSaveShadow(sh0); saveData(state.data); _syncApplying = false; _forecastCache = null; }
     const demo = syncCfg().role !== 'secondaire' && isDemoDoc(state.data);
     // Une fois par appareil principal (19/12/2026) : renvoyer ses vrais reglages, au cas ou des reglages d'exemple
     // auraient ete mis en ligne par un autre appareil avant cette version.
@@ -1448,7 +1455,7 @@ async function syncActivate({ url, anonKey, email, password, phrase, role, code,
     // D'abord ce qui est deja en ligne (reactivation, telephone reinstalle, saisies de Julie entre-temps) ;
     // les reglages de ce telephone l'emportent s'il en a, sinon on reprend ceux en ligne.
     // Appli neuve (donnees d'exemple) : rien a garder, tout vient du service, reglages compris.
-    if(isDemoDoc(state.data)){ _syncApplying = true; state.data = Object.assign({}, state.data, { transactions: (state.data.transactions || []).filter(t => !isSeedTx(t)) }); _syncApplying = false; }
+    if(isDemoDoc(state.data)){ _syncApplying = true; state.data = Object.assign({}, state.data, { transactions: (state.data.transactions || []).filter(t => !hasSeedSig(t)) }); _syncApplying = false; }
     const hasLocal = !isDemoDoc(state.data) && (state.data.transactions || []).length > 0;
     await syncStep('Réception des données', () => syncPull(true, hasLocal));
     await syncStep('Envoi des données', () => syncPush());
