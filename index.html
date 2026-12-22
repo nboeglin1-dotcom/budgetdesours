@@ -7552,8 +7552,9 @@ function renderShinePlan(){
       <input type="hidden" id="shineAfterInput" value="${afterOn ? '1' : '0'}">
       <input type="hidden" id="shineMotoInput" value="${motoOn ? '1' : '0'}">
       <div class="shine-flags" style="display:flex; gap:8px; margin-top:8px;">
-        ${sw('after', afterOn, 'Skoot reçu')}${motoShown ? sw('moto', motoOn, 'Moto reçue') : ''}
+        ${sw('after', afterOn, 'Skoot reçu')}
       </div>
+      ${motoShown ? `<button type="button" data-shine-flag="moto" aria-pressed="${motoOn}" style="display:flex; align-items:center; gap:7px; margin:8px 0 0; padding:2px 0; background:none; border:none; font-size:12px; color:${motoOn ? 'var(--sage)' : 'var(--paperDim)'};"><span style="width:14px; height:14px; border-radius:4px; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid ${motoOn ? 'var(--sage)' : 'var(--line)'}; background:${motoOn ? 'var(--sage)' : 'transparent'}; color:var(--surface); font-size:10px; font-weight:700;">${motoOn ? '✓' : ''}</span>${motoOn ? 'Remboursement moto déjà reçu sur Shine' : 'Remboursement moto déjà arrivé ?'}</button>` : ''}
       ${body}
     </div></div>`;
 }
