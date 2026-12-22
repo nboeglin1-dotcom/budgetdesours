@@ -269,7 +269,7 @@ test.describe('Objectif de CA', () => {
       await page.click('[data-tab="goals"]');
       await page.fill('#shineInput', '1500');
       await page.click('[data-save-shine]');
-      assert.match(await page.textContent('.ca-shine-card'), /Simulation : rien ne bouge ailleurs tant que Skoot n'est pas reçu/);
+      assert.match(await page.textContent('.ca-shine-card'), /simulation[\s\S]*Simulation : rien ne bouge tant que Skoot n'est pas reçu/);
       const r = await page.evaluate(() => ({ rule: state.data.recurring[0], jan: recurringOccurrencesInMonth(2027, 0).income }));
       assert.equal(r.rule.amount, 1010);
       assert.deepEqual(r.rule.exceptions, {});
