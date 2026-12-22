@@ -7982,9 +7982,9 @@ function renderGoalDeadlineModal(){
         <input id="goalDeadlineInput" type="date" class="field-input mono" value="${g.deadline ? localYMD(new Date(g.deadline)) : ''}">
         <div id="goalDeadlinePreview" style="margin:12px 0 18px; min-height:18px;"></div>
         <div class="row" style="margin:0 0 8px; align-items:baseline;"><span class="field-label" style="margin:0;">Versements prévus en plus du virement auto</span></div>
-        ${(g.planned||[]).length ? `<div style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">${(g.planned||[]).map((p,i)=>`<div style="display:flex; align-items:center; gap:8px; background:var(--surfaceHi); border:1px solid var(--line); border-radius:12px; padding:6px 6px 6px 12px;">
-            <span style="flex:1; min-width:0;"><span style="display:block; font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.label||'Versement')}</span><span style="display:block; font-size:11.5px; color:var(--paperDim);">${new Date(p.ym+'-01T12:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</span></span>
-            <input data-edit-goalplan="${i}" type="text" inputmode="decimal" value="${String(p.amount).replace('.', ',')}" aria-label="Montant de ${escapeHtml(p.label||'ce versement')}" class="mono" style="width:76px; text-align:right; font-size:14px; font-weight:600; color:var(--sage); background:var(--surface); border:1px solid var(--line); border-radius:9px; padding:7px 8px;">
+        ${(g.planned||[]).length ? `<div style="display:flex; flex-direction:column; gap:5px; margin-bottom:10px;">${(g.planned||[]).map((p,i)=>`<div style="display:flex; align-items:center; gap:6px; background:var(--surfaceHi); border:1px solid var(--line); border-radius:12px; padding:3px 2px 3px 12px;">
+            <span style="flex:1; min-width:0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><b style="font-weight:600;">${escapeHtml(p.label||'Versement')}</b> <span style="color:var(--paperDim);">· ${new Date(p.ym+'-01T12:00:00').toLocaleDateString('fr-FR',{month:'short',year:'numeric'})}</span></span>
+            <input data-edit-goalplan="${i}" type="text" inputmode="decimal" value="${String(p.amount).replace('.', ',')}" aria-label="Montant de ${escapeHtml(p.label||'ce versement')}" class="mono" style="width:70px; text-align:right; font-size:14px; font-weight:600; color:var(--sage); background:var(--surface); border:1px solid var(--line); border-radius:9px; padding:5px 8px;">
             <span style="font-size:12px; color:var(--paperDim);">€</span>
             <button data-del-goalplan="${i}" aria-label="Retirer" style="width:32px; height:32px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:var(--paperDim);">${icon('x',14)}</button>
           </div>`).join('')}</div>` : `<div style="font-size:12px; color:var(--paperDim); margin-bottom:10px;">13e mois, prime, épargne basculée… comptés jusqu'à leur mois.</div>`}
@@ -7994,7 +7994,7 @@ function renderGoalDeadlineModal(){
           <input id="goalPlanMonth" class="field-input mono" type="month" value="${(()=>{ const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()+1); return localYMD(d).slice(0,7); })()}" style="width:118px; margin:0; font-size:12.5px;">
           <button data-add-goalplan="${g.id}" aria-label="Ajouter ce versement" style="width:44px; height:44px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-radius:12px; background:var(--surfaceHi); border:1px solid var(--line); color:var(--paper);">${icon('plus',16)}</button>
         </div>
-        <button data-save-goaldeadline="${g.id}" class="btn-primary" style="width:100%; justify-content:center; margin-top:18px;">Enregistrer</button>
+        <button data-save-goaldeadline="${g.id}" class="btn-primary" style="width:100%; justify-content:center; margin-top:18px;">Terminé</button>
         ${g.deadline ? `<button data-remove-goaldeadline="${g.id}" style="display:block; margin:10px auto 0; background:none; border:none; font-size:12.5px; color:var(--coral); padding:6px;">Retirer l'échéance</button>` : ''}
       </div>
     </div>
@@ -9112,17 +9112,21 @@ function bindEvents(){
       const col = g.color || 'var(--sage)', tg = g.target || 0, cur = Math.max(0, g.current || 0);
       const w = v => tg > 0 ? Math.max(0, Math.min(100, v / tg * 100)) : 0, miss = f.gap < 0 ? -f.gap : 0;
       const hatch = c => `repeating-linear-gradient(135deg, ${c} 0 4px, color-mix(in srgb, ${c} 35%, transparent) 4px 8px)`;
-      const seg = (v, bg) => v > 0 ? `<span style="flex:0 0 ${w(v)}%; background:${bg};"></span>` : '';
+      const seg = (v, bg) => v > 0 ? `<span style="flex:0 0 ${w(v)}%; background:${bg}; border-right:2px solid var(--surfaceHi); box-sizing:border-box;"></span>` : '';
+      const n = v => fmt0(v).replace(/\s?€$/, '');
       const key = (bg, t) => `<span style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;"><span style="width:9px; height:9px; border-radius:2px; background:${bg};"></span>${t}</span>`;
       preview.innerHTML = dl < now ? '<span style="font-size:12.5px; color:var(--coral);">Cette date est déjà passée</span>'
         : `<div style="background:var(--surfaceHi); border:1px solid var(--line); border-radius:14px; padding:12px 14px;">
             <div style="display:flex; align-items:baseline; gap:6px;"><span class="mono" style="font-size:22px; font-weight:700; color:var(--paper);">${fmt0(f.projected)}</span><span style="font-size:12px; color:var(--paperDim);">prévus au ${dl.toLocaleDateString('fr-FR',{day:'numeric', month:'long', year:'numeric'})}</span></div>
-            <div style="display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--lineSoft); margin:10px 0 8px;">${seg(cur, col)}${seg(f.auto, `color-mix(in srgb, ${col} 55%, transparent)`)}${seg(f.planned, hatch(col))}${seg(miss, hatch('var(--coral)'))}</div>
-            <div style="display:flex; flex-wrap:wrap; gap:4px 10px; font-size:11.5px; color:var(--paperDim);">${key(col, `déjà ${fmt0(cur)}`)}${key(`color-mix(in srgb, ${col} 55%, transparent)`, `auto ${fmt0(f.auto)}`)}${f.planned ? key(hatch(col), `prévus ${fmt0(f.planned)}`) : ''}${miss ? key(hatch('var(--coral)'), `manque ${fmt0(miss)}`) : ''}</div>
+            <div style="display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--lineSoft); margin:10px 0 8px;">${seg(cur, col)}${seg(f.auto, `color-mix(in srgb, ${col} 45%, transparent)`)}${seg(f.planned, hatch(col))}${seg(miss, hatch('var(--coral)'))}</div>
+            <div style="display:flex; gap:9px; font-size:11px; color:var(--paperDim); white-space:nowrap; overflow:hidden;">${key(col, `déjà ${n(cur)}`)}${key(`color-mix(in srgb, ${col} 45%, transparent)`, `auto ${n(f.auto)}`)}${f.planned ? key(hatch(col), `prévus ${n(f.planned)}`) : ''}${miss ? key(hatch('var(--coral)'), `manque ${n(miss)}`) : ''}</div>
             <div style="font-size:12.5px; margin-top:8px; font-weight:600; color:${f.gap >= 0 ? 'var(--sage)' : 'var(--coral)'};">${f.gap >= 0 ? 'Dans les temps' : `Manque ${fmt0(miss)} · ≈ ${fmt0(f.perMonthMore)}/mois de plus sur ${f.monthsLeft} mois`}</div>
           </div>`;
     };
     goalDeadlineInput.addEventListener('input', updatePreview);
+    // Tout s'enregistre tout de suite, la date comme les versements prévus ; « Terminé » ne fait que fermer.
+    goalDeadlineInput.addEventListener('change', ()=>{ const v = goalDeadlineInput.value; if(!v) return;
+      mutateData(d=>{ const g = d.goals.find(g=>g.id===state.goalDeadlineModalId); if(g) g.deadline = new Date(v).toISOString(); }); });
     updatePreview();
   }
 
