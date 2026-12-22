@@ -134,8 +134,8 @@ test.describe('Objectif de CA', () => {
       await page.click('[data-tab="goals"]');
       await page.evaluate(() => { state.viewY = 2027; state.viewM = 1; rerender(); });
       const txt = await page.textContent('.ca-shine-card');
-      assert.match(txt, /Gardé pour août\s*150\s€/);
-      assert.match(txt, /reste sur Shine · 450\s€ sur 1\s200\s€/);
+      assert.match(txt, /Août\s*150\s€/);
+      assert.match(txt, /450\s€ sur 1\s200\s€/);
       await page.evaluate(() => { state.viewY = 2027; state.viewM = 7; rerender(); });
       assert.match(await page.textContent('.ca-shine-card'), /Réserve d'août libérée/);
       assert.deepEqual(errors, []);
@@ -158,8 +158,8 @@ test.describe('Objectif de CA', () => {
       await page.click('[data-tab="goals"]');
       await page.evaluate(() => { state.viewY = 2026; state.viewM = 10; rerender(); });
       const txt = await page.textContent('.ca-shine-card');
-      assert.match(txt, /Vers le LCL perso\s*400\s€/);
-      assert.match(txt, /Vers Bitstack\s*780\s€/);
+      assert.match(txt, /LCL perso\s*400\s€/);
+      assert.match(txt, /Bitstack\s*780\s€/);
       assert.match(txt, /DCA 450\s€ \+ essence 330\s€ : 22 jours × 15\s€/);
       // Réglages : DCA à 500 €, essence à 16 €/jour
       await page.evaluate(() => document.querySelector('.ca-card details').open = true);

@@ -7479,6 +7479,10 @@ const caField = (id, label, value, placeholder) => `
     <input id="${id}" type="text" inputmode="decimal" class="field-input" style="margin-bottom:0; font-size:14px;" placeholder="${placeholder}" value="${value}">
   </label>`;
 const caNum = v => escapeHtml(String(v).replace('.',','));
+// Cartes « Chiffre d'aff. » et « Virements » au gabarit des cartes d'objectif (22/12/2026) : fond teinté de la
+// couleur, pastille + titre, gros montant, une phrase, trois repères en petites cases.
+const objCardOpen = color => `<div style="padding:16px; margin-bottom:12px; border-radius:18px; background:linear-gradient(160deg, color-mix(in srgb, ${color} 14%, var(--surface)) 0%, var(--surface) 70%); border:1px solid color-mix(in srgb, ${color} 35%, var(--line));">`;
+const objStat = (label, value, sub = '', valueColor = 'var(--paper)') => `<div style="flex:1; min-width:0; text-align:left; background:var(--surfaceHi); border:1px solid var(--line); border-radius:12px; padding:8px 10px; color:var(--paper);"><div style="font-size:10.5px; color:var(--paperDim); text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${label}</div><div style="font-size:13px; font-weight:600; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:${valueColor};">${value}</div> ${sub ? `<div style="font-size:10.5px; color:var(--paperDim); margin-top:2px; line-height:1.3;">${sub}</div>` : ''}</div>`;
 
 function renderShinePlan(){
   const ct = state.data.caTracker || {};
@@ -7489,29 +7493,26 @@ function renderShinePlan(){
   const p = shineTransferPlan(y, m);
   const prevM = caM;
   const savedDate = snap ? snap.date.split('-').reverse().slice(0,2).join('/') : '';
-  let body;
+  let body, chips = '';
   if(p){
     const lines = [`Solde restant Shine le ${savedDate} : ${fmt0(p.amount)}`];
     if(!p.after){
       lines.push(p.hasCa ? `+ versement Skoot de ${MONTHS[p.caM].toLowerCase()}, net d'URSSAF et d'impôt (${String(Math.round(ct.urssaf*1000)/10).replace('.',',')} %) : ${fmt0(p.payoutNet)} (${fmt0(p.payout)} brut)` : `+ versement Skoot : CA de ${MONTHS[p.caM].toLowerCase()} pas encore saisi, compté 0 €`);
     }
     if(p.motoIn) lines.push(`+ remboursement moto Skoot, pas encore arrivé : ${fmt0(p.motoIn)}`);
-    lines.push(`− virement perso : ${fmt0(p.perso)}`);
+    lines.push(`− virement perso : ${fmt0(p.perso)}${p.motoActive ? ` (moto ${fmt0(ct.moto)} + ${fmt0(ct.persoBase)}${p.bitstackActive && p.dca ? ` − DCA ${fmt0(p.persoFull - p.perso)}` : ''})` : ' (crédit moto terminé)'}`);
     if(p.bitstackActive) lines.push(`− virement Bitstack : ${fmt0(p.bitstack)} (DCA ${fmt0(p.dca)} + essence ${fmt0(p.fuel)} : ${p.fuelDays} jours × ${fmt0(ct.fuelPerDay)})`);
     lines.push(`− plancher gardé sur Shine : ${fmt0(p.floor)}`);
     if(p.reserve) lines.push(`− réserve d'août gardée sur Shine : ${fmt0(p.reserve)}`);
     if(p.reserveReleased) lines.push(`(réserve d'août de ${fmt0(p.reserveReleased)} libérée : elle est dans le solde)`);
-    const row = (label, sub, amount, color) => `
-      <div style="padding:8px 0;">
-        <div class="row" style="margin:0; font-size:13.5px;"><span>${label}</span><strong class="mono" style="font-size:16px; color:${color};">${fmt0(amount)}</strong></div>
-        <div style="font-size:11.5px; color:var(--paperDim); margin-top:2px;">${sub}</div>
+    chips = `
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        ${objStat('LCL perso', fmt0(p.perso), p.motoActive ? 'moto comprise' : 'crédit moto fini')}
+        ${p.bitstackActive ? objStat('Bitstack', fmt0(p.bitstack), 'DCA + essence', 'var(--gold)') : ''}
+        ${p.reserve ? objStat('Août', fmt0(p.reserveAdded), `${fmt0(p.reserve)} sur ${fmt0(p.reserveTarget)}`, 'var(--paperDim)') : ''}
       </div>`;
     body = `
-      ${row('Vers le LCL perso', p.motoActive ? `moto ${fmt0(ct.moto)} + ${fmt0(ct.persoBase)}${p.bitstackActive && p.dca ? ` − DCA ${fmt0(p.persoFull - p.perso)}` : ''}` : 'crédit moto terminé', p.perso, 'var(--paper)')}
-      ${p.bitstackActive ? row('Vers Bitstack', `DCA ${fmt0(p.dca)} + essence ${fmt0(p.fuel)}`, p.bitstack, 'var(--gold)') : ''}
-      ${p.reserve ? row('Gardé pour août', `reste sur Shine · ${fmt0(p.reserve)} sur ${fmt0(p.reserveTarget)}`, p.reserveAdded, 'var(--paperDim)') : ''}
       ${p.reserveReleased ? `<div style="font-size:11.5px; color:var(--sage); padding:4px 0;">${icon('spark',11)} Réserve d'août libérée : les ${fmt0(p.reserveReleased)} gardés depuis janvier paient ces virements.</div>` : ''}
-      ${row('Vers le LCL commun', p.short ? `<span style="color:var(--coral);">Shine passerait ${fmt0(p.short)} sous ton plancher : rien ce mois-ci</span>` : `il restera ≈ ${fmt0(p.shineAfter)} sur Shine`, p.commun, p.short ? 'var(--coral)' : 'var(--sage)')}
       ${shineIsSimulation(y, m) ? `<div class="shine-sim" style="display:flex; gap:8px; align-items:center; margin:6px 0 0; padding:8px 10px; border-radius:10px; background:var(--surfaceHi); color:var(--paperDim); font-size:12px; line-height:1.4;">${icon('repeat',13)} <div><strong style="color:var(--paper);">Simulation</strong> : rien ne bouge ailleurs tant que Skoot n'est pas reçu.</div></div>` : ''}
       ${!p.hasCa ? `<div class="alert" style="margin:6px 0 0; font-size:12px;">${icon('alert',13)} <div>Saisis le CA de ${MONTHS[p.caM].toLowerCase()} pour un calcul juste.</div></div>` : ''}
       ${p.hasCa && shineRecurringRule() && !shineIsSimulation(y, m) ? `<div data-shine-sync style="font-size:11px; color:var(--paperDim); margin-top:4px;">${icon('repeat',11)} La récurrence « ${escapeHtml(shineRecurringRule().note || 'Virement Shine')} » du compte commun suit ce montant.</div>` : ''}
@@ -7526,12 +7527,15 @@ function renderShinePlan(){
   const motoOn = snap ? (typeof snap.moto === 'boolean' ? snap.moto : !!snap.after) : false;
   const motoShown = caMonthKey(y, m) <= ct.motoEnd;
   const sw = (field, on, label) => `<button type="button" data-shine-flag="${field}" aria-pressed="${on}" style="flex:1; display:flex; align-items:center; justify-content:center; gap:7px; padding:8px 6px; border-radius:10px; font-size:12.5px; font-weight:600; border:1px solid ${on ? 'var(--sage)' : 'var(--line)'}; background:${on ? 'color-mix(in srgb, var(--sage) 18%, transparent)' : 'transparent'}; color:${on ? 'var(--paper)' : 'var(--paperDim)'};"><span class="flag-box" style="width:15px; height:15px; border-radius:4px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; line-height:1; background:${on ? 'var(--sage)' : 'transparent'}; border:1.5px solid ${on ? 'var(--sage)' : 'var(--paperDim)'}; color:var(--bg);">${on ? '✓' : ''}</span>${label}</button>`;
+  const vcol = 'var(--sage)';
   return `
-    <div class="card ca-shine-card">
-      <div class="row" style="margin-bottom:2px;">
-        <div class="section-title" style="margin:0; font-size:15px;">Virements du 5 ${MONTHS[m].toLowerCase()}${y !== state.viewY ? ` ${y}` : ''}</div>
+    <div class="ca-shine-card">${objCardOpen(vcol)}
+      <div class="row" style="margin:0; align-items:center;">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0; font-size:14px; font-weight:600;"><span style="width:12px; height:12px; border-radius:50%; background:${vcol}; flex-shrink:0;"></span><span>Virements du 5 ${MONTHS[m].toLowerCase()}${y !== state.viewY ? ` ${y}` : ''}</span></div>
       </div>
-      ${p ? `<div style="font-size:11.5px; color:var(--paperDim);">Depuis Shine · solde saisi le ${savedDate}</div>` : ''}
+      ${p ? `<div style="display:flex; align-items:baseline; gap:6px; margin-top:8px;"><span class="mono" style="font-size:26px; font-weight:700; color:${p.short ? 'var(--coral)' : 'var(--paper)'};">${fmt0(p.commun)}</span><span style="font-size:12.5px; color:var(--paperDim);">vers le LCL commun</span></div>
+      <div style="font-size:12.5px; line-height:1.5; margin-top:4px;">${p.short ? `<span style="color:var(--coral);">Shine passerait ${fmt0(p.short)} sous ton plancher : rien ce mois-ci</span>` : `<span style="color:var(--paperDim);">Il restera ≈ ${fmt0(p.shineAfter)} sur Shine · solde du ${savedDate}</span>`}</div>` : ''}
+      ${chips}
       <span class="field-label" style="display:block; margin-top:10px;">Solde restant Shine</span>
       <div style="display:flex; gap:8px; align-items:stretch;">
         <input id="shineInput" type="text" inputmode="decimal" class="field-input" style="flex:1; min-width:0; margin-bottom:0; font-size:14px;" placeholder="ex : 1409,88" value="${snap ? caNum(snap.amount) : ''}">
@@ -7543,7 +7547,7 @@ function renderShinePlan(){
         ${sw('after', afterOn, 'Skoot reçu')}${motoShown ? sw('moto', motoOn, 'Moto reçue') : ''}
       </div>
       ${body}
-    </div>`;
+    </div></div>`;
 }
 // Suivi d'activite (chiffre d'affaires et virements du 5) : seulement pour qui a une activite. Il apparait
 // des qu'un CA a ete saisi, ou si on l'active ; sinon l'onglet Objectifs ne montre que l'epargne.
@@ -7559,28 +7563,24 @@ function renderCaCard(){
   const pct = s.target > 0 ? Math.min(100, Math.round(s.ca / s.target * 100)) : 0;
   const color = s.reached ? 'var(--sage)' : 'var(--gold)';
   const net = s.payout * (1 - (ct.urssaf ?? 0.23));
-  let status;
-  if(s.reached) status = `<span style="color:var(--sage); font-weight:600;">${icon('spark',11)} Atteint${s.ca > s.target ? ` · +${fmt0(s.ca - s.target)}` : ''}</span>`;
-  else if(s.when === 'past') status = `Manqué : ${fmt0(s.remaining)}`;
-  else status = `Reste ${fmt0(s.remaining)}`;
-  const perDayTile = s.reached ? caTile('Par jour', '—', 'var(--sage)')
-    : s.perDay === null ? caTile('Par jour', '—')
-    : caTile('Par jour', `≈ ${fmt0(s.perDay)}`, 'var(--gold)', `${s.daysLeft} j. ouvrés`);
+  const col = ct.color || COLORS.gold;
+  let verdict;
+  if(s.reached) verdict = `<span style="color:var(--sage);">${icon('spark',12)} Objectif atteint${s.ca > s.target ? ` · +${fmt0(s.ca - s.target)}` : ''}</span>`;
+  else if(s.when === 'past') verdict = `<span style="color:var(--coral);">Manqué : ${fmt0(s.remaining)}</span>`;
+  else verdict = `<span style="color:var(--paperDim);">Reste ${fmt0(s.remaining)}${s.perDay !== null ? ` · ≈ ${fmt0(s.perDay)} par jour ouvré` : ''}</span>`;
   return `
-    <div class="card ca-card">
-      <div class="row" style="margin-bottom:6px; flex-wrap:nowrap;">
-        <div class="section-title" style="margin:0; font-size:15px; white-space:nowrap; display:inline-flex; align-items:center; gap:8px;"><button data-cacolor-open="1" aria-label="Changer la couleur du chiffre d'affaires" style="width:22px; height:22px; margin:-7px; display:inline-flex; align-items:center; justify-content:center; background:none; border:none; padding:0;"><span style="width:10px; height:10px; border-radius:50%; background:${ct.color || COLORS.gold};"></span></button>Mon chiffre d'affaires</div>
-        <div style="font-size:11.5px; color:var(--paperDim); text-align:right;">${status}</div>
+    <div class="ca-card">${objCardOpen(col)}
+      <div class="row" style="margin:0; align-items:center;">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0; font-size:14px; font-weight:600;"><button data-cacolor-open="1" aria-label="Changer la couleur du chiffre d'affaires" style="width:12px; height:12px; border-radius:50%; background:${col}; flex-shrink:0; border:none; padding:0;"></button><span>Chiffre d'affaires</span></div>
       </div>
-      ${state.caColorOpen ? `<div class="color-row" style="margin:6px 0 8px;">${GOAL_PALETTE.map(c=>`<button data-cacolor-set="${c}" class="color-swatch" aria-label="Couleur" style="background:${c}; outline:${(ct.color || COLORS.gold).toLowerCase()===c.toLowerCase()?'2px solid var(--paper)':'none'}; outline-offset:2px;"></button>`).join('')}</div>` : ''}
-      <div class="row" style="align-items:baseline; margin-bottom:0;">
-        <div class="mono" style="font-size:26px; font-weight:700; color:${s.has?'var(--paper)':'var(--paperDim)'};">${fmt0(s.ca)}</div>
-        <div style="font-size:12.5px; color:var(--paperDim);">sur ${fmt0(s.target)}</div>
-      </div>
-      ${progressBar({ value: s.ca, target: s.target, color: ct.color || COLORS.gold, style: 'margin:10px 0 12px;' })}
-      <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px;">
-        ${perDayTile}
-        ${caTile(`Skoot · début ${MONTHS_SHORT[(m+1)%12].toLowerCase()}.`, fmt0(s.payout), 'var(--paper)', `≈ ${fmt0(net)} net d'URSSAF`)}
+      ${state.caColorOpen ? `<div class="color-row" style="margin:10px 0 2px;">${GOAL_PALETTE.map(c=>`<button data-cacolor-set="${c}" class="color-swatch" aria-label="Couleur" style="background:${c}; outline:${col.toLowerCase()===c.toLowerCase()?'2px solid var(--paper)':'none'}; outline-offset:2px;"></button>`).join('')}</div>` : ''}
+      <div style="display:flex; align-items:baseline; gap:6px; margin-top:8px;"><span class="mono" style="font-size:26px; font-weight:700; color:${s.has?'var(--paper)':'var(--paperDim)'};">${fmt0(s.ca)}</span><span style="font-size:12.5px; color:var(--paperDim);">sur ${fmt0(s.target)}</span></div>
+      ${progressBar({ value: s.ca, target: s.target, color: col, style: 'margin:12px 0 6px; height:10px;' })}
+      <div style="font-size:12.5px; line-height:1.5;">${verdict}</div>
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        ${objStat('Par jour', s.reached || s.perDay === null ? '—' : `≈ ${fmt0(s.perDay)}`, !s.reached && s.perDay !== null ? `${s.daysLeft} j. ouvrés` : '')}
+        ${objStat('Skoot', fmt0(s.payout), `début ${MONTHS_SHORT[(m+1)%12].toLowerCase()}.`)}
+        ${objStat('Net', `≈ ${fmt0(net)}`, `net d'URSSAF`)}
       </div>
       <span class="field-label" style="display:block; margin-top:10px;">CA Skoot à date</span>
       <div style="display:flex; gap:8px; align-items:stretch;">
@@ -7608,7 +7608,7 @@ function renderCaCard(){
         </div>
         <button class="add" data-save-ca-transfer-settings="1" style="width:100%; margin-top:8px; background:var(--surfaceHi); border:1px solid var(--line); color:var(--paper); border-radius:10px; padding:9px; font-size:12.5px; font-weight:600;">Enregistrer les virements</button>
       </details>
-    </div>`;
+    </div></div>`;
 }
 
 function renderGoals(){
