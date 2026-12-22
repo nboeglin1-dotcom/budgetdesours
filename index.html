@@ -7512,7 +7512,7 @@ function renderShinePlan(){
         ${objStat('Perso', fmt0(p.perso), '', 'var(--paper)', 'var(--teal)', true)}
         ${p.bitstackActive ? objStat('Bitstack', fmt0(p.bitstack), '', 'var(--paper)', 'var(--gold)', true) : ''}
         ${p.reserve ? objStat('Août', fmt0(p.reserveAdded), '', 'var(--paper)', 'var(--violet)', true) : ''}
-        ${p.short ? '' : objStat('Reste', fmt0(p.shineAfter), '', 'var(--paper)', 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--slate) 60%, transparent) 0 2px, color-mix(in srgb, var(--slate) 22%, transparent) 2px 4px)', true)}
+        ${p.short ? '' : objStat('Reste', fmt0(Math.max(0, p.shineAfter - (p.reserve ? p.reserveAdded : 0))), '', 'var(--paper)', 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--slate) 60%, transparent) 0 2px, color-mix(in srgb, var(--slate) 22%, transparent) 2px 4px)', true)}
       </div>`;
     body = `
       ${p.reserveReleased ? `<div style="font-size:11.5px; color:var(--sage); padding:4px 0;">${icon('spark',11)} Réserve d'août libérée : les ${fmt0(p.reserveReleased)} gardés depuis janvier paient ces virements.</div>` : ''}
@@ -7523,7 +7523,8 @@ function renderShinePlan(){
         <div style="font-size:11.5px; color:var(--paperDim); margin-top:6px; line-height:1.6;">${lines.map(escapeHtml).join('<br>')}</div>
       </details>`;
   } else {
-    body = `<div style="font-size:12.5px; color:var(--paperDim); line-height:1.5; margin:2px 0 4px;">Recopie le « Solde restant » affiché par Shine (cotisations déjà déduites) au moment des virements du 5 ${MONTHS[m].toLowerCase()} : l'app calcule ce que tu peux virer avec le CA de ${MONTHS[prevM].toLowerCase()}.</div>`;
+    body = '';
+    chips = `<div style="font-size:12.5px; color:var(--paperDim); line-height:1.5; margin:8px 0 0;">Recopie le « Solde restant » affiché par Shine (cotisations déjà déduites) au moment des virements du 5 ${MONTHS[m].toLowerCase()} : l'app calcule ce que tu peux virer avec le CA de ${MONTHS[prevM].toLowerCase()}.</div>`;
   }
   const afterOn = !!(snap && snap.after);
   const motoOn = snap ? (typeof snap.moto === 'boolean' ? snap.moto : !!snap.after) : false;
@@ -7539,7 +7540,7 @@ function renderShinePlan(){
       ${p ? `<div style="display:flex; align-items:baseline; gap:6px; margin-top:8px;"><span class="mono" style="font-size:26px; font-weight:700; color:${p.short ? 'var(--coral)' : 'var(--paper)'};">${fmt0(p.commun)}</span><span style="font-size:12.5px; color:var(--paperDim); display:inline-flex; align-items:center; gap:5px;"><span style="width:7px; height:7px; border-radius:50%; background:var(--mint);"></span>vers le LCL commun</span>${shineIsSimulation(y, m) ? `<span style="margin-left:auto; align-self:center; font-size:11px; font-weight:600; color:var(--gold); background:color-mix(in srgb, var(--gold) 16%, transparent); border-radius:99px; padding:3px 9px;">simulation</span>` : ''}</div>` : ''}
       ${p ? (()=>{ // Où part l'argent de Shine : commun, perso, Bitstack, août ; le reste (gris) reste sur Shine.
           const parts = [[p.commun, 'var(--mint)'], [p.perso, 'var(--teal)'], [p.bitstackActive ? p.bitstack : 0, 'var(--gold)'], [p.reserve ? p.reserveAdded : 0, 'var(--violet)']];
-          const rest = Math.max(0, p.shineAfter || 0), tot = parts.reduce((a, x) => a + x[0], 0) + rest;
+          const rest = Math.max(0, (p.shineAfter || 0) - (p.reserve ? p.reserveAdded : 0)), tot = parts.reduce((a, x) => a + x[0], 0) + rest;
           return tot > 0 ? objBar(parts.map(([v, c]) => ({ w: v / tot * 100, color: c })).concat([{ w: rest / tot * 100, color: 'var(--slate)', hatch: true }])) : ''; })() : ''}
       ${p && p.short ? `<div style="font-size:12.5px; line-height:1.5; color:var(--coral);">Shine passerait ${fmt0(p.short)} sous ton plancher : rien ce mois-ci</div>` : ''}
       ${chips}
