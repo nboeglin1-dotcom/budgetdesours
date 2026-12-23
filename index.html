@@ -7067,7 +7067,8 @@ function renderBudgets(){
   const tx = monthTx();
   const byCat = {};
   tx.filter(t=>t.type==='expense' && !isTxStrictlyRecurring(t)).forEach(t=>{ byCat[t.category]=(byCat[t.category]||0)+t.amount; });
-  tx.filter(t=>t.type==='income' && t.refundEnv).forEach(t=>{ byCat[t.refundEnv] = (byCat[t.refundEnv]||0) - t.amount; });   // remboursements et depots rattaches (peuvent depasser la depense)
+  const depCat = {};   // ce qui a ete depose dans chaque enveloppe (revenus rattaches), pour l'afficher
+  tx.filter(t=>t.type==='income' && t.refundEnv).forEach(t=>{ byCat[t.refundEnv] = (byCat[t.refundEnv]||0) - t.amount; depCat[t.refundEnv] = (depCat[t.refundEnv]||0) + t.amount; });   // remboursements et depots rattaches (peuvent depasser la depense)
   const hidden = state.data.hiddenBudgetCategories||[];
   const hiddenCount = hidden.length;
   const recurringCatIds = new Set((state.data.recurring||[]).filter(r=>r.type==='expense').map(r=>r.category));
@@ -7097,7 +7098,8 @@ function renderBudgets(){
       const totalSpent = allExpenseCats.reduce((s,c)=> s + (byCat[c.id]||0), 0);
       const left = totalLimit - totalSpent;
       const envIds = new Set(allExpenseCats.map(c=>c.id));
-      const recent = tx.filter(t=>t.type==='expense' && envIds.has(t.category) && !isTxStrictlyRecurring(t))
+      // Depots (revenus rattaches a une enveloppe) : dans la liste, en vert, pour les voir et pouvoir les supprimer.
+      const recent = tx.filter(t=>((t.type==='expense' && envIds.has(t.category)) || (t.type==='income' && t.refundEnv && envIds.has(t.refundEnv))) && !isTxStrictlyRecurring(t))
         .sort((a,b)=> new Date(b.date) - new Date(a.date)).slice(0, 15);
       const iconBtn = 'display:inline-flex; align-items:center; justify-content:center; gap:4px; min-width:32px; height:32px; padding:0 10px; border-radius:10px; background:none; border:1px solid var(--line); color:var(--paperDim); font-size:12px; font-weight:500;';
       const fmtD = d => new Date(d).toLocaleDateString('fr-FR',{day:'numeric', month:'short'});
@@ -7123,7 +7125,7 @@ function renderBudgets(){
           ${(()=>{ const pj = allExpenseCats.map(c=>({ spent: byCat[c.id]||0, limit: effectiveLimit(c.id) })).map(r=>envProjection(r, state.viewY, state.viewM) ?? r.spent);
             const tp = pj.reduce((a,b)=>a+b,0), any = allExpenseCats.some(c=>envProjection({ spent: byCat[c.id]||0, limit: effectiveLimit(c.id) }, state.viewY, state.viewM) != null);
             return progressBar({ value: totalSpent, target: totalLimit, proj: any ? tp : null, color: left<0 ? 'var(--coral)' : 'var(--sage)', projColor: tp > totalLimit + 0.5 ? 'var(--coral)' : 'var(--sage)', cls: 'env-total-bar', style: 'margin-top:12px;' }); })()}
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--paperDim); margin-top:6px;"><span>sur ${fmt0(totalLimit)}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''}${left>0 ? ` · ≈ ${fmt0(left/daysLeft)}/jour` : ''}` : ' · mois terminé'}</span>${isSimple() ? '' : `<button data-envlist="all" aria-label="Régler les enveloppes" style="display:flex; align-items:center; gap:2px; background:none; border:none; padding:6px 0 6px 10px; margin:-6px 0; font-size:12px; color:var(--paperDim);">Régler ${icon('chevronR',13)}</button>`}</div>`}
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; color:var(--paperDim); margin-top:6px;"><span>sur ${fmt0(totalLimit)}${(()=>{ const dt = allExpenseCats.reduce((a,c)=>a+(depCat[c.id]||0),0); return dt > 0 ? ` + ${fmt0(dt)}` : ''; })()}${daysLeft>0 ? ` · ${daysLeft} jour${daysLeft>1?'s':''}${left>0 ? ` · ≈ ${fmt0(left/daysLeft)}/jour` : ''}` : ' · mois terminé'}</span>${isSimple() ? '' : `<button data-envlist="all" aria-label="Régler les enveloppes" style="display:flex; align-items:center; gap:2px; background:none; border:none; padding:6px 0 6px 10px; margin:-6px 0; font-size:12px; color:var(--paperDim);">Régler ${icon('chevronR',13)}</button>`}</div>`}
         </div>
         ${renderChallengeCard()}
         ${allExpenseCats.length ? `
@@ -7136,8 +7138,8 @@ function renderBudgets(){
                 style="width:100%; height:100%; text-align:left; background:linear-gradient(150deg, color-mix(in srgb, ${c.color} 14%, var(--surface)) 0%, var(--surface) 70%); border:1px solid ${open ? c.color : `color-mix(in srgb, ${c.color} 30%, var(--line))`}; border-radius:18px; padding:12px 13px 11px; display:flex; flex-direction:column; gap:6px; color:var(--paper); min-width:0;">
                 <span style="display:flex; align-items:center; gap:7px; min-width:0; padding-right:26px;"><span style="width:10px; height:10px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span><span style="font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(c.label)}</span></span>
                 <span class="mono" style="font-size:20px; font-weight:600; letter-spacing:-.3px; color:${ov?'var(--coral)':'var(--paper)'};">${tileAmt((ov?'−':'')+fmt2(Math.abs(lft)))}</span>
-                <span style="font-size:12px; color:${ov?'var(--coral)':'var(--paperDim)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${ov ? `dépassé de ${fmt0(sp - lim)}` : `restants sur ${fmt0(lim)}`}</span>
-                <span aria-hidden="true" style="display:block; height:4px; border-radius:2px; background:var(--lineSoft); overflow:hidden; margin-top:2px;"><span style="display:block; height:100%; width:${lim > 0 ? Math.min(100, sp / lim * 100) : 0}%; border-radius:2px; background:${ov ? 'var(--coral)' : c.color};"></span></span>
+                <span style="font-size:12px; color:${ov?'var(--coral)':'var(--paperDim)'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${ov ? `dépassé de ${fmt0(sp - lim)}` : `restants sur ${fmt0(lim)}${depCat[c.id] > 0 ? ` + ${fmt0(depCat[c.id])}` : ''}`}</span>
+                <span aria-hidden="true" style="display:block; height:4px; border-radius:2px; background:var(--lineSoft); overflow:hidden; margin-top:2px;"><span style="display:block; height:100%; width:${lim > 0 ? Math.max(0, Math.min(100, sp / (lim + (depCat[c.id]||0)) * 100 + (depCat[c.id]||0) / (lim + (depCat[c.id]||0)) * 100)) : 0}%; border-radius:2px; background:${ov ? 'var(--coral)' : c.color};"></span></span>
               </button>
               <button class="env-tile-chev" data-envtab-open="${c.id}" aria-expanded="${open}" aria-label="Détail ${escapeHtml(c.label)}"
                 style="position:absolute; top:0; right:0; width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:none; border:none; color:${open ? c.color : 'var(--paperDim)'};">
@@ -7164,10 +7166,10 @@ function renderBudgets(){
         <div class="env-recent" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Dernières dépenses</div>
           <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
-          ${recent.length ? recent.map(t=>{ const c = catInfo(t.category); return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
+          ${recent.length ? recent.map(t=>{ const c = catInfo(t.type==='income' ? t.refundEnv : t.category); return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
               ${authorBadge(t) || `<span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>`}
-              <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)} · ${fmtD(t.date)}</span></span>
-              <span class="mono" style="font-size:14px; font-weight:600;">−${fmt2(t.amount)}</span>
+              <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)}${t.type==='income' ? ' · dépôt' : ''} · ${fmtD(t.date)}</span></span>
+              <span class="mono" style="font-size:14px; font-weight:600;${t.type==='income' ? ' color:var(--mint);' : ''}">${t.type==='income' ? '+' : '−'}${fmt2(t.amount)}</span>
             </div>`); }).join('')
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
           </div>
