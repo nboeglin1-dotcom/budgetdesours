@@ -6079,13 +6079,8 @@ function isSimple(){ try{ return localStorage.getItem('solde-simple') === '1'; }
 function renderTabbar(){
   const opt = (attrs, color, ic, label, sub) => `<button ${attrs} class="add-opt"><span class="add-opt-ic" style="background:${color};">${ic}</span><span class="add-opt-txt"><span class="add-opt-label">${label}</span><span class="add-opt-sub">${sub}</span></span></button>`;
   const addBtn = `<div class="tab-add-slot"><button class="tab-add${state.addMenu?' open':''}" data-toggle-addmenu="1" aria-label="Ajouter une opération">${icon('plus',24)}</button></div>`;
-  // Telephone de Julie : seulement le + central (depense ou remboursement) ; toucher une enveloppe marche toujours.
-  if(isSimple()) return `<div class="tabbar tabbar-solo">${addBtn}</div>
-  ${state.addMenu ? `<div class="add-menu-overlay" data-toggle-addmenu="1"></div>
-  <div class="add-menu">
-    ${opt('data-open="addTx" data-tx-type="expense"', 'var(--coral)', '<b>−</b>', 'Dépense', 'Courses, sorties, cadeaux…')}
-    ${opt('data-open="addTx" data-tx-type="income"', 'var(--sage)', '<b>+</b>', 'Revenu', 'Remboursement, rentrée d’argent')}
-  </div>` : ''}`;
+  // Telephone de Julie : seulement le + central, qui ouvre directement la saisie sur Depense (Revenu en haut de la fenetre).
+  if(isSimple()) return `<div class="tabbar tabbar-solo"><div class="tab-add-slot"><button class="tab-add" data-open="addTx" data-tx-type="expense" aria-label="Ajouter une dépense ou un revenu">${icon('plus',24)}</button></div></div>`;
   const items = [
     {id:'dashboard', label:'Accueil', ic:'dashboard'},
     {id:'transactions', label:'Transactions', ic:'swap'},

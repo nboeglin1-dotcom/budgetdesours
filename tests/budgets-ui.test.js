@@ -587,21 +587,19 @@ test('B27 Carte météo sans activité suivie (budget d’un enfant) : pas de tr
   } finally { await app.close(); }
 });
 
-test('B28 Julie : + central (Dépense / Revenu), dépense sur ses enveloppes, revenu déposé dans une enveloppe au-delà de la dépense', async () => {
+test('B28 Julie : + central (saisie directe sur Dépense), dépense sur ses enveloppes, revenu déposé dans une enveloppe au-delà de la dépense', async () => {
   const app = await openApp({ now:'2026-12-10T10:00:00+01:00', storage:{ 'solde-simple':'1' }, data: baseData({ budgets:{ loisirs:150, autres_d:100 }, lastRolloverCheck:'2026-12',
     transactions:[ tx({ amount:10, category:'loisirs', date:D('2026-12-02') }) ] }) });
   const { page, errors } = app;
   try{
     assert.equal(await page.$$eval('.tabbar button[data-tab]', e => e.length), 0);
-    await page.click('.tab-add');
-    const menu = await page.textContent('.add-menu');
-    assert.match(menu, /Dépense/); assert.match(menu, /Revenu/); assert.doesNotMatch(menu, /Épargne/);
-    await page.click('.add-opt >> nth=0');
+    await page.click('.tab-add');   // ouvre directement la saisie, sur Dépense
+    assert.equal(await page.evaluate(() => txFormState.type), 'expense');
     const chips = await page.$$eval('[data-tx-cat-quick]', e => e.map(x => x.dataset.txCatQuick).sort());
     assert.deepEqual(chips, ['autres_d', 'loisirs']);
     await page.click('[data-close-x-tx], .modal-head button').catch(()=>{});
     await page.evaluate(() => setState({ modal:null }));
-    await page.click('.tab-add'); await page.click('.add-opt >> nth=1');
+    await page.click('.tab-add'); await page.click('.type-toggle [data-tx-type="income"]');
     assert.match(await page.textContent('.modal-sheet'), /Dans quelle enveloppe/);
     await page.fill('#txAmount', '25'); await page.fill('#txNote', 'Cadeau');
     await page.click('[data-tx-refund="loisirs"]');
