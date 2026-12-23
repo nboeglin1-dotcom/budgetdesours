@@ -1,1 +1,11 @@
-{"maj":"2026-12-16","promos":[{"cle":"clementine","nom":"Clémentines de Corse IGP","magasin":"Lidl","offre":"-25 %","prix":"3,74 €","debut":"2026-12-10","fin":"2026-12-16"},{"cle":"patate_douce","nom":"Patates douces","magasin":"Lidl","offre":"-34 %","prix":"1,29 €","debut":"2026-12-10","fin":"2026-12-16"},{"cle":"saumon","nom":"Pavés de saumon avec peau 500 g","magasin":"Lidl","offre":"-20 %","prix":"8,23 €","debut":"2026-12-17","fin":"2026-12-21"}]}
+{"maj":"2026-12-23","promos":[
+{"cle":"clementine","nom":"Clémentines (caissette 2,3 kg)","magasin":"Lidl","offre":"-34 % Lidl Plus","prix":"3,29 €","debut":"2026-12-22","fin":"2026-12-27"},
+{"cle":"carotte","nom":"Carottes bio 1 kg","magasin":"Lidl","offre":"-25 % Lidl Plus","prix":"1,49 €","debut":"2026-12-22","fin":"2026-12-27"},
+{"cle":"haricots","nom":"Haricots verts éboutés 350 g","magasin":"Carrefour","offre":"-20 %","prix":"2,39 €","debut":"2026-12-22","fin":"2027-01-04"},
+{"cle":"pamplemousse","nom":"Pomelos Star Ruby","magasin":"Carrefour","offre":"3 pour 1,95 €","prix":"0,65 € pièce","debut":"2026-12-22","fin":"2027-01-04"},
+{"cle":"thon","nom":"Thon au naturel Petit Navire (lot de 2)","magasin":"Intermarché","offre":"-30 %","prix":"7,77 € le lot","debut":"2026-12-22","fin":"2026-12-31"},
+{"cle":"cuisse","nom":"Cuisses de poulet fermier IGP Loué","magasin":"Leclerc","offre":"25 % en ticket","prix":"6,99 €/kg","debut":"2026-12-22","fin":"2027-01-02"},
+{"cle":"poulet","nom":"Filets de poulet IGP Loué","magasin":"Leclerc","offre":"1 € en ticket","prix":"21,49 €/kg","debut":"2026-12-22","fin":"2027-01-02"},
+{"cle":"pdt","nom":"Pommes de terre Ratte du Touquet 1 kg","magasin":"Leclerc","offre":"1,99 €/kg","prix":"1,99 €","debut":"2026-12-22","fin":"2026-12-26"},
+{"cle":"orange","nom":"Oranges Naveline (filet 2 kg)","magasin":"Leclerc","offre":"0,99 €/kg","prix":"1,98 €","debut":"2026-12-22","fin":"2026-12-26"}
+]}
