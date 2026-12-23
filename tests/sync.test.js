@@ -120,7 +120,7 @@ test.describe('Synchronisation', () => {
       assert.deepEqual([...fake.elements.keys()].map(k => k.split('|')[1]).sort(), ['doc:main', 'tx:t1', 'tx:t2']);
 
       await activate(julie.page, 'secondaire', { email:'julie@test.fr', pass:'motdepasse2', phrase:'les ours du sentier', code });
-      const j = await julie.page.evaluate(() => ({ err: state.syncError, n: state.data.transactions.length, budgets: state.data.budgets, simple: isSimple(), sec: syncIsSecondary(), tabs: document.querySelectorAll('.tabbar button').length }));
+      const j = await julie.page.evaluate(() => ({ err: state.syncError, n: state.data.transactions.length, budgets: state.data.budgets, simple: isSimple(), sec: syncIsSecondary(), tabs: document.querySelectorAll('.tabbar button[data-tab]').length }));
       assert.equal(j.err, null);
       assert.equal(j.n, 2);
       assert.deepEqual(j.budgets, { alimentation:600, loisirs:150 });

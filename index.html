@@ -440,6 +440,8 @@
   /* Cartes a l'interieur des feuilles : meme degrade que les cases des onglets, en plus leger. */
   .panel-sheet .card{background:linear-gradient(150deg, color-mix(in srgb, var(--accent) 12%, var(--surfaceHi)) 0%, var(--surfaceHi) 70%); border-color:color-mix(in srgb, var(--accent) 22%, var(--line));}
   .modal-sheet .field-input:focus, .modal-sheet input:focus, .modal-sheet select:focus, .modal-sheet textarea:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);}
+  .tabbar.tabbar-solo{justify-content:center; background:transparent; border-top:none; box-shadow:none; pointer-events:none;}
+  .tabbar.tabbar-solo .tab-add-slot{flex:none; pointer-events:auto;}
   .tabbar-simple{justify-content:center; padding-top:10px;}
   .tabbar .simple-add span{font-size:15px; font-weight:700;}
   .tabbar .simple-add{flex:none; flex-direction:row; gap:8px; width:calc(100% - 24px); max-width:420px; height:52px; border-radius:16px; background:var(--accent); color:var(--ink); font-size:15px; font-weight:700; justify-content:center; box-shadow:0 6px 18px -6px color-mix(in srgb, var(--accent) 60%, transparent);}
@@ -6075,7 +6077,15 @@ function renderHiddenCatModal(){
 // Version allegee (iPhone de Julie) : seulement les enveloppes et un grand bouton pour ajouter une depense.
 function isSimple(){ try{ return localStorage.getItem('solde-simple') === '1'; }catch(e){ return false; } }
 function renderTabbar(){
-  if(isSimple()) return '';   // on touche directement une enveloppe pour ajouter une depense
+  const opt = (attrs, color, ic, label, sub) => `<button ${attrs} class="add-opt"><span class="add-opt-ic" style="background:${color};">${ic}</span><span class="add-opt-txt"><span class="add-opt-label">${label}</span><span class="add-opt-sub">${sub}</span></span></button>`;
+  const addBtn = `<div class="tab-add-slot"><button class="tab-add${state.addMenu?' open':''}" data-toggle-addmenu="1" aria-label="Ajouter une opération">${icon('plus',24)}</button></div>`;
+  // Telephone de Julie : seulement le + central (depense ou remboursement) ; toucher une enveloppe marche toujours.
+  if(isSimple()) return `<div class="tabbar tabbar-solo">${addBtn}</div>
+  ${state.addMenu ? `<div class="add-menu-overlay" data-toggle-addmenu="1"></div>
+  <div class="add-menu">
+    ${opt('data-open="addTx" data-tx-type="expense"', 'var(--coral)', '<b>−</b>', 'Dépense', 'Courses, sorties, cadeaux…')}
+    ${opt('data-open="addTx" data-tx-type="income"', 'var(--sage)', '<b>+</b>', 'Revenu', 'Remboursement, rentrée d’argent')}
+  </div>` : ''}`;
   const items = [
     {id:'dashboard', label:'Accueil', ic:'dashboard'},
     {id:'transactions', label:'Transactions', ic:'swap'},
@@ -6087,10 +6097,9 @@ function renderTabbar(){
         <span class="tab-ic">${icon(it.ic,21)}</span>
         <span class="tab-lb">${it.label}</span>
       </button>`;
-  const opt = (attrs, color, ic, label, sub) => `<button ${attrs} class="add-opt"><span class="add-opt-ic" style="background:${color};">${ic}</span><span class="add-opt-txt"><span class="add-opt-label">${label}</span><span class="add-opt-sub">${sub}</span></span></button>`;
   return `<div class="tabbar">
     ${items.slice(0,2).map(btn).join('')}
-    <div class="tab-add-slot"><button class="tab-add${state.addMenu?' open':''}" data-toggle-addmenu="1" aria-label="Ajouter une opération">${icon('plus',24)}</button></div>
+    ${addBtn}
     ${items.slice(2).map(btn).join('')}
   </div>
   ${state.addMenu ? `<div class="add-menu-overlay" data-toggle-addmenu="1"></div>
@@ -6124,7 +6133,8 @@ function envelopeStatusRaw(y, m){
     // Remboursement rattache a une enveloppe (ex. place de spectacle payee pour un ami) : il diminue ce qui y a ete depense.
     else if(t.type==='income' && t.refundEnv && sameMonth(t.date, y, m)) spentBy[t.refundEnv] = (spentBy[t.refundEnv]||0) - t.amount;
   });
-  Object.keys(spentBy).forEach(k=>{ if(spentBy[k] < 0) spentBy[k] = 0; });
+  // Plus de plancher a 0 (23/12/2026) : un revenu depose dans une enveloppe au-dela de ce qui y a ete depense
+  // l'augmente (ex. Julie met 20 € recus dans Loisirs : il lui reste 20 € de plus).
   const rows = catsForType('expense')
     .filter(c=> !hidden.includes(c.id) && !NOT_INC_EXP_CATS.has(c.id) && effectiveLimit(c.id) > 0)
     .map(c=>{
@@ -7057,7 +7067,7 @@ function renderBudgets(){
   const tx = monthTx();
   const byCat = {};
   tx.filter(t=>t.type==='expense' && !isTxStrictlyRecurring(t)).forEach(t=>{ byCat[t.category]=(byCat[t.category]||0)+t.amount; });
-  tx.filter(t=>t.type==='income' && t.refundEnv).forEach(t=>{ byCat[t.refundEnv] = Math.max(0, (byCat[t.refundEnv]||0) - t.amount); });   // remboursements rattaches
+  tx.filter(t=>t.type==='income' && t.refundEnv).forEach(t=>{ byCat[t.refundEnv] = (byCat[t.refundEnv]||0) - t.amount; });   // remboursements et depots rattaches (peuvent depasser la depense)
   const hidden = state.data.hiddenBudgetCategories||[];
   const hiddenCount = hidden.length;
   const recurringCatIds = new Set((state.data.recurring||[]).filter(r=>r.type==='expense').map(r=>r.category));
@@ -8106,9 +8116,17 @@ function renderAddTxModal(){
         <input id="txAmount" type="text" inputmode="decimal" autocomplete="off" class="field-input amount" placeholder="0,00 €" value="${String(txFormState.amount || '').replace('.', ',')}">
         <label class="field-label">Libellé</label>
         <input id="txNote" class="field-input" placeholder="Ex : Carrefour, pharmacie…" autocomplete="off" value="${escapeHtml(txFormState.note || '')}">
-        <div id="txCatHint" style="font-size:11.5px; color:var(--gold); margin:-8px 0 10px; min-height:0;">${txFormState.catHint && !txFormState.catTouched && txFormState.category===txFormState.catHint ? `Catégorie proposée : ${escapeHtml(catInfo(txFormState.catHint).label)}` : ''}</div>
-        <label class="field-label">Catégorie</label>
-        ${(()=>{
+        <div id="txCatHint" style="font-size:11.5px; color:var(--gold); margin:-8px 0 10px; min-height:0;">${!(isSimple() && txFormState.type==='income') && txFormState.catHint && !txFormState.catTouched && txFormState.category===txFormState.catHint ? `Catégorie proposée : ${escapeHtml(catInfo(txFormState.catHint).label)}` : ''}</div>
+        ${isSimple() && txFormState.type==='income' ? (()=>{
+          // Telephone de Julie : un revenu se depose dans une enveloppe (il augmente ce qui lui reste), ou nulle part.
+          const d = new Date(txFormState.date||Date.now());
+          const envs = envelopeStatus(d.getFullYear(), d.getMonth()).rows;
+          const chip = (id, label, color) => { const on = (txFormState.refundEnv||'')===id;
+            return `<button data-tx-refund="${id}" class="tx-chip${on?' on':''}" style="${on ? `border-color:${color}; background:color-mix(in srgb, ${color} 16%, transparent);` : ''}"><span style="width:8px; height:8px; border-radius:50%; background:${color};"></span>${escapeHtml(label)}</button>`; };
+          return `<label class="field-label">Dans quelle enveloppe ?</label>
+          <div class="tx-chips">${envs.map(r=>chip(r.id, r.label, r.color)).join('')}${chip('', 'Aucune', 'var(--slate, #7C89A6)')}</div>`;
+        })() : `<label class="field-label">Catégorie</label>`}
+        ${isSimple() && txFormState.type==='income' ? '' : (()=>{
           // Une seule grille de puces : la categorie choisie, puis les plus utilisees (hors epargne, qui a son
           // entree dans le +), et « Autre… » qui ouvre la liste complete.
           const counts = {};
@@ -8117,7 +8135,10 @@ function renderAddTxModal(){
           const frequent = cats.filter(c=>counts[c.id] && !SAVE.test(c.id)).sort((a,b)=>(counts[b.id]||0)-(counts[a.id]||0)).map(c=>c.id);
           const cur = cats.find(c=>c.id===txFormState.category);
           // Ordre stable (les plus utilisees) ; la categorie choisie hors du lot prend la derniere place.
-          const ids = frequent.slice(0, 6);
+          // Telephone de Julie : en depense, ses enveloppes d'abord (celles qu'elle voit sur sa page).
+          const hiddenC = state.data.hiddenBudgetCategories || [];
+          const envIds = isSimple() && txFormState.type==='expense' ? cats.filter(c=>!hiddenC.includes(c.id) && effectiveLimit(c.id) > 0).map(c=>c.id) : [];
+          const ids = envIds.length ? envIds.slice(0, 6) : frequent.slice(0, 6);
           if(cur && !ids.includes(cur.id)){ if(ids.length >= 6) ids.pop(); ids.push(cur.id); }
           const chip = id => { const c = catInfo(id), active = txFormState.category===id;
             return `<button data-tx-cat-quick="${id}" class="tx-chip${active?' on':''}" style="${active ? `border-color:${c.color}; background:color-mix(in srgb, ${c.color} 16%, transparent);` : ''}"><span style="width:8px; height:8px; border-radius:50%; background:${c.color};"></span>${escapeHtml(c.label)}</button>`; };
@@ -8153,7 +8174,7 @@ function renderAddTxModal(){
               </button>`).join('')}
           </div>` : ''}
 
-        ${txFormState.type==='income' && !/^(epargne_retour|virement_retour|salaire)$/.test(txFormState.category||'') && !txFormState.previewException && envelopeStatus(new Date(txFormState.date||Date.now()).getFullYear(), new Date(txFormState.date||Date.now()).getMonth()).rows.length ? `
+        ${!isSimple() && txFormState.type==='income' && !/^(epargne_retour|virement_retour|salaire)$/.test(txFormState.category||'') && !txFormState.previewException && envelopeStatus(new Date(txFormState.date||Date.now()).getFullYear(), new Date(txFormState.date||Date.now()).getMonth()).rows.length ? `
           <label class="field-label">Rembourse une dépense d'une enveloppe ?</label>
           <div class="cat-grid" style="margin-bottom:13px;">
             ${[{ id:'', label:'Non', color:'var(--slate, #7C89A6)' }, ...envelopeStatus(new Date(txFormState.date||Date.now()).getFullYear(), new Date(txFormState.date||Date.now()).getMonth()).rows].map(r=>`
@@ -8391,7 +8412,8 @@ function bindEvents(){
   app.querySelectorAll('[data-open]').forEach(el=>el.addEventListener('click', ()=>{
     state.addMenu = false;
     if(el.dataset.open==='addTx'){ txFormState = { type:'expense', category:EXPENSE_CATS[0].id, date:defaultTxDate(), recurring:false, frequency:'monthly', note:'', amount:'', editingId:null, photo:null, accountId: state.activeAccountFilter || txFormState.accountId || 'main' }; state.txAdvancedOpen = false; state.txDuplicateWarning = false;
-      if(el.dataset.txType==='income'){ txFormState.type = 'income'; txFormState.category = INCOME_CATS[0].id; }
+      if(el.dataset.txType==='income'){ txFormState.type = 'income'; txFormState.category = isSimple() ? 'autres_i' : INCOME_CATS[0].id; }
+      else if(isSimple()){ const n = new Date(), e = envelopeStatus(n.getFullYear(), n.getMonth()).rows; if(e.length && !e.some(r=>r.id===txFormState.category)) txFormState.category = e[0].id; }
       if(el.dataset.txCat){ txFormState.category = el.dataset.txCat; txFormState.catTouched = true; } }
     if(el.dataset.open==='addGoal'){ goalFormState = { color: COLORS.sage }; }
     state.modalReturnY = window.scrollY;           // position avant le clavier, pour y revenir a la fermeture
@@ -8670,6 +8692,8 @@ function bindEvents(){
   app.querySelectorAll('[data-tx-type]').forEach(el=>el.addEventListener('click', ()=>{
     txFormState.type = el.dataset.txType;
     txFormState.category = (el.dataset.txType==='expense'?EXPENSE_CATS:INCOME_CATS)[0].id;
+    if(isSimple() && el.dataset.txType==='income') txFormState.category = 'autres_i';
+    if(isSimple() && el.dataset.txType==='expense'){ const n = new Date(txFormState.date||Date.now()), e = envelopeStatus(n.getFullYear(), n.getMonth()).rows; if(e.length) txFormState.category = e[0].id; }
     // Libelle deja tape : on repropose une categorie du bon sens.
     if(txFormState.note && !txFormState.editingId){ const g = guessCategoryFromText(txFormState.note, txFormState.type); if(g){ txFormState.category = g; txFormState.catHint = g; txFormState.catTouched = false; } }
     rerender();
