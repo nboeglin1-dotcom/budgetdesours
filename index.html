@@ -7163,7 +7163,7 @@ function renderBudgets(){
           <div class="env-scroll" style="flex:1 1 0; min-height:0; height:auto; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
           ${recent.length ? recent.map(t=>{ const c = catInfo(t.type==='income' ? t.refundEnv : t.category); return envSwipeRow(t, `<div class="env-recent-row" style="display:flex; align-items:center; gap:10px; width:100%; border-bottom:1px solid var(--lineSoft); padding:5px 0; color:var(--paper); min-height:44px;">
               ${authorBadge(t) || `<span style="width:9px; height:9px; border-radius:50%; background:${c.color}; flex-shrink:0;"></span>`}
-              <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)}${t.type==='income' ? ' · dépôt' : ''} · ${fmtD(t.date)}</span></span>
+              <span style="flex:1; min-width:0; display:flex; flex-direction:column;"><span style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.note || c.label)}</span><span style="font-size:12px; color:var(--paperDim);">${escapeHtml(c.label)}${t.type==='income' ? ' · rentrée' : ''} · ${fmtD(t.date)}</span></span>
               <span class="mono" style="font-size:14px; font-weight:600;${t.type==='income' ? ' color:var(--mint);' : ''}">${t.type==='income' ? '+' : '−'}${fmt2(t.amount)}</span>
             </div>`); }).join('')
             : `<div style="font-size:13px; color:var(--paperDim); padding:10px 0;">Aucune dépense ce mois-ci.</div>`}
@@ -8195,11 +8195,12 @@ function renderAddTxModal(){
           const photoTile = txFormState.photo
             ? `<div class="tx-opt on" style="position:relative;"><img src="${txFormState.photo}" style="width:34px; height:34px; object-fit:cover; border-radius:8px;"><span class="tx-opt-txt"><b>Justificatif</b><span>photo jointe</span></span><button data-remove-photo="1" aria-label="Retirer la photo" style="position:absolute; top:6px; right:6px; width:22px; height:22px; border-radius:50%; background:var(--coral); color:#fff; display:flex; align-items:center; justify-content:center;">${icon('x',12)}</button></div>`
             : `<label for="txPhotoInput" class="tx-opt"><span class="tx-opt-ic">${icon('tag',16)}</span><span class="tx-opt-txt"><b>Justificatif</b><span>ajouter une photo</span></span></label><input id="txPhotoInput" type="file" accept="image/*" capture="environment" style="display:none;">`;
-          const recTile = isPreviewEdit ? '' : alreadyRecurring
+          // Telephone de Julie : pas de « Répéter » (elle ne cree pas de recurrence), seulement le justificatif.
+          const recTile = isPreviewEdit || (isSimple() && !alreadyRecurring) ? '' : alreadyRecurring
             ? `<div class="tx-opt on"><span class="tx-opt-ic">${icon('repeat',16)}</span><span class="tx-opt-txt"><b>Récurrente</b><span>automatique</span></span></div>`
             : `<button data-toggle-recurring="1" class="tx-opt${txFormState.recurring?' on':''}"><span class="tx-opt-ic">${icon('repeat',16)}</span><span class="tx-opt-txt"><b>Répéter</b><span>${txFormState.recurring ? freqLabel(txFormState.frequency).toLowerCase() : 'une seule fois'}</span></span></button>`;
           return `<label class="field-label tx-opt-label">Options</label>
-            <div class="tx-opts">${photoTile}${recTile}</div>
+            <div class="tx-opts"${recTile ? '' : ' style="grid-template-columns:1fr;"'}>${photoTile}${recTile}</div>
             ${txFormState.recurring && !alreadyRecurring && !isPreviewEdit ? `<div class="freq-row" style="margin-top:8px;">${['weekly','monthly','yearly'].map(f=>`<button data-freq="${f}" class="${txFormState.frequency===f?'active':''}">${freqLabel(f)}</button>`).join('')}</div>` : ''}`;
         })()}
         ${state.txDuplicateWarning ? `
