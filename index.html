@@ -10021,6 +10021,27 @@ function animateBalance(el, target){
     }
     e.preventDefault();
   }, { passive:false });
+  // Mac : glisser a deux doigts sur le trackpad (evenements wheel, pas touch) change d'onglet, comme au doigt
+  // sur iPhone. Un geste = un onglet : l'inertie qui suit est ignoree jusqu'a une pause ou une nouvelle impulsion.
+  let wSum = 0, wLast = 0, wAbs = 0, wLock = 0;
+  document.addEventListener('wheel', (e)=>{
+    if(e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)*1.6) return;
+    const t = e.target;
+    if(!t.closest || !t.closest('#app .page') || t.closest('.trend-scroll, .month-nav, .modal-overlay') || document.querySelector('.modal-overlay')) return;
+    e.preventDefault();
+    const now = performance.now(), abs = Math.abs(e.deltaX);
+    if(now - wLast > 150){ wSum = 0; wLock = 0; }
+    else if(wLock && now - wLock > 350 && abs > wAbs*1.5 + 8){ wSum = 0; wLock = 0; }
+    wLast = now; wAbs = abs;
+    if(wLock) return;
+    wSum += e.deltaX;
+    if(Math.abs(wSum) < 65) return;
+    wLock = now;
+    const order = ['dashboard','transactions','budgets','goals'];
+    const idx = order.indexOf(state.tab), next = idx + (wSum > 0 ? 1 : -1);
+    if(idx < 0 || !order[next]) return;
+    setState({ tab: order[next] }); window.scrollTo(0, 0);
+  }, { passive:false });
   // Champ d'une fenetre de saisie : une fois le clavier sorti, on le ramene dans la partie visible.
   document.addEventListener('focusin', (e)=>{
     const el = e.target;
