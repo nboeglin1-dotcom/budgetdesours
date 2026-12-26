@@ -18,7 +18,8 @@ test('G1 Cartes d’épargne : total, virements auto par mois, sans ajout ni ret
   try{
     await page.click('[data-tab="goals"]');
     const total = await page.textContent('.goals-total-card');
-    assert.match(total, /Effort en plus\s*0\s€\s*tout est dans les temps/);   // remplace « Auto / mois », en double avec l'accueil (05/12/2026)
+    assert.match(total, /Déposé ce mois\s*0,00\s€\s*puis 500\s€ le 9 nov\./);   // remplacent « Effort en plus » et « Échéance » (26/12/2026)
+    assert.match(total, /Voyage test\s*≈ 5\s250\s€\s*fin juillet, sur 4\s000\s€/);   // 1 250 + 8 × 500, même prévision que le détail
     await page.$eval('.obj-list [data-objpanel="goals"]', b => b.click());   // une ligne ouvre le détail des objectifs
     // Lignes de l'onglet sur une seule ligne (17/12/2026) : le verdict est dans le détail.
     const det = await page.textContent('.goals-detail-card');
@@ -32,6 +33,20 @@ test('G1 Cartes d’épargne : total, virements auto par mois, sans ajout ni ret
     await page.click('[data-open-goaltransfer="g1"]');
     assert.equal(await page.evaluate(() => state.editingGoalTransferId), 'g1');
     assert.deepEqual(errors, []);
+  } finally { await app.close(); }
+});
+
+test('G1b Case de l’objectif principal : même prévision que le détail malgré un gros retrait récent, virements du même jour additionnés', async () => {
+  const app = await openApp({ now:'2026-12-26T18:50:00+01:00', storage:{ 'solde-ui-prefs':'{}' }, data: baseData({
+    goals:[{ ...goals[0], name:'Pérou', target:10000, current:2100, deadline:'2027-08-31T00:00:00.000Z', planned:[{ ym:'2027-01', amount:800 }] }, { id:'g3', name:'Réserve', target:5000, current:2000, color:'#7FB685', accountId:'main', deadline:'2027-06-30T00:00:00.000Z' }],
+    goalTransfers:[{ id:'r1', goalId:'g1', amount:500, frequency:'monthly', nextDate:'2027-01-09T08:00:00.000Z' }, { id:'r2', goalId:'g3', amount:300, frequency:'monthly', nextDate:'2027-01-09T09:00:00.000Z' }],
+    transactions:[{ id:'w', type:'income', category:'epargne_retour', amount:1300, date:'2026-09-25T10:00:00.000Z', goalId:'g1', accountId:'main', note:'' }] }) });
+  try{
+    await app.page.click('[data-tab="goals"]');
+    const total = await app.page.textContent('.goals-total-card');
+    assert.match(total, /puis 800\s€ le 9 janv\./);
+    assert.match(total, /Pérou\s*≈ 6\s900\s€\s*fin août, sur 10\s000\s€/);   // 2 100 + 8 × 500 + 800
+    assert.deepEqual(app.errors, []);
   } finally { await app.close(); }
 });
 

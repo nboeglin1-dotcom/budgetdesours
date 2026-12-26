@@ -7350,6 +7350,16 @@ function goalForecast(g, d = state.data, now = new Date()){
   return { auto, planned, projected, gap, monthsLeft, overdue: dl < now, perMonthMore: gap < 0 ? Math.ceil(-gap / monthsLeft / 10) * 10 : 0,
     label: dl.toLocaleDateString('fr-FR',{month:'short', year:'numeric'}) };
 }
+// Prochains virements automatiques vers les objectifs non atteints : total du premier jour a venir (hors arrondis).
+function nextGoalTransfer(d = state.data, now = new Date()){
+  const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const open = new Set((d.goals||[]).filter(g=>!(g.target>0 && g.current>=g.target)).map(g=>g.id));
+  const l = (d.goalTransfers||[]).filter(r=>open.has(r.goalId) && r.amount>0 && r.nextDate && new Date(r.nextDate) >= day0)
+    .sort((a,b)=>new Date(a.nextDate)-new Date(b.nextDate));
+  if(!l.length) return null;
+  const day = localYMD(new Date(l[0].nextDate));
+  return { date:new Date(l[0].nextDate), amount:l.filter(r=>localYMD(new Date(r.nextDate)) === day).reduce((a,r)=>a+Number(r.amount), 0) };
+}
 // Verdict d'un objectif (14/12/2026) : ecart toleré de 20 € (« il manquera 5 € » sur 5 000 €, c'est tenu) ;
 // pour l'objectif qui recoit le surplus du 5, la projection est « hors surplus » (on ne peut pas le connaitre a l'avance).
 const GOAL_TOLERANCE = 20;
@@ -7779,13 +7789,20 @@ function renderGoals(){
       const tiles = goals.length || act ? `<div class="env-grid" style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px;">
           ${act ? tile('ca', 'Chiffre d’aff.', caCol, fmt2(ca.ca), ca.has ? 'var(--paper)' : 'var(--paperDim)', ca.reached ? `atteint · +${fmt0(ca.ca - ca.target)}` : `sur ${fmt0(ca.target)} · reste ${fmt0(Math.max(0, ca.target - ca.ca))}`, ca.target > 0 ? { pct: ca.ca / ca.target, color: caCol } : null) : ''}
           ${act ? surplusTile : ''}
-          ${(()=>{ let more = 0, late = 0;
-            goals.forEach(g=>{ if(g.target>0 && g.current>=g.target) return; const f = goalForecast(g); if(f && f.gap < 0){ more += f.perMonthMore || 0; late++; } });
-            return tile('goals', 'Effort en plus', late ? 'var(--coral)' : 'var(--sage)', late ? `+${fmt0(more)}/mois` : '0 €', late ? 'var(--coral)' : 'var(--paper)', late ? 'pour finir à temps' : 'tout est dans les temps'); })()}
-          ${(()=>{ const now = new Date(); const next = goals.filter(g=>g.deadline && !(g.target>0 && g.current>=g.target) && new Date(g.deadline) >= now).sort((a,b)=>new Date(a.deadline)-new Date(b.deadline))[0];
-            if(!next) return tile('goals', 'Échéance', 'var(--rose)', '—', 'var(--paper)', 'aucune date fixée');
-            const dl = new Date(next.deadline); const mo = (dl.getFullYear()-now.getFullYear())*12 + dl.getMonth()-now.getMonth();
-            return tile('goals', 'Échéance', 'var(--rose)', mo <= 0 ? 'ce mois-ci' : `dans ${mo} mois`, 'var(--paper)', escapeHtml(next.name)); })()}
+          ${(()=>{ // Déposé dans le mois affiché, net des retraits ; en dessous, le prochain virement auto (26/12/2026 : remplace « Effort en plus »).
+            const sum = (y, m) => depotRows().filter(t=>sameMonth(t.date, y, m)).reduce((a,t)=>a + (t.category === 'epargne_retour' ? -t.amount : t.amount), 0);
+            const vy = state.viewY, vm = state.viewM, py = vm === 0 ? vy - 1 : vy, pm = (vm + 11) % 12;
+            const v = sum(vy, vm);
+            const n = isCurView ? nextGoalTransfer() : null;
+            return tile('depots', isCurView ? 'Déposé ce mois' : `Déposé en ${MONTHS[vm].toLowerCase()}`, 'var(--sage)', fmt2(v), v > 0 ? 'var(--sage)' : 'var(--paper)',
+              n ? `puis ${fmt0(n.amount)} le ${n.date.toLocaleDateString('fr-FR',{day:'numeric', month:'short'})}` : `${fmt0(sum(py, pm))} en ${MONTHS[pm].toLowerCase()}`); })()}
+          ${(()=>{ // Ou en sera l'objectif principal a son echeance : meme prevision que le detail (26/12/2026 : remplace « Échéance »).
+            const open = goals.filter(g=>!(g.target>0 && g.current>=g.target)), dest = surplusDest();
+            const c = open.map(g=>({ g, f:goalForecast(g) })).filter(x=>x.f && !x.f.overdue).sort((a,b)=>new Date(a.g.deadline)-new Date(b.g.deadline));
+            const x = c.find(x=>dest !== 'commun' && x.g.id === dest.id) || c[0];
+            if(!x) return tile('goals', 'À l’arrivée', 'var(--rose)', '—', 'var(--paper)', 'aucune date fixée');
+            const ok = x.f.gap >= -GOAL_TOLERANCE, when = new Date(x.g.deadline).toLocaleDateString('fr-FR',{month:'long'});
+            return tile('goals', escapeHtml(x.g.name), x.g.color, `≈ ${fmt0(ok ? Math.max(x.f.projected, x.g.target) : x.f.projected)}`, ok ? 'var(--sage)' : 'var(--paper)', `fin ${when}, sur ${fmt0(x.g.target)}`); })()}
         </div>` : '';
       const list = goals.length ? `<div class="env-recent obj-list" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Mes objectifs</div>
