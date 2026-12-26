@@ -7802,7 +7802,7 @@ function renderGoals(){
             const x = c.find(x=>dest !== 'commun' && x.g.id === dest.id) || c[0];
             if(!x) return tile('goals', 'À l’arrivée', 'var(--rose)', '—', 'var(--paper)', 'aucune date fixée');
             const ok = x.f.gap >= -GOAL_TOLERANCE, when = new Date(x.g.deadline).toLocaleDateString('fr-FR',{month:'long'});
-            return tile('goals', escapeHtml(x.g.name), x.g.color, `≈ ${fmt0(ok ? Math.max(x.f.projected, x.g.target) : x.f.projected)}`, ok ? 'var(--sage)' : 'var(--paper)', `fin ${when}, sur ${fmt0(x.g.target)}`); })()}
+            return tile('goals', escapeHtml(x.g.name), x.g.color, `<span class="mono"><span style="font-size:.72em; opacity:.6; font-weight:500;">≈</span> ${fmt0(ok ? Math.max(x.f.projected, x.g.target) : x.f.projected)}</span>`, x.g.color, `fin ${when}, sur ${fmt0(x.g.target)}`); })()}
         </div>` : '';
       const list = goals.length ? `<div class="env-recent obj-list" style="flex:1 1 auto; margin-top:12px; min-height:0; display:flex; flex-direction:column;">
           <div class="section-title" style="font-size:16px; margin:0 0 18px;">Mes objectifs</div>
